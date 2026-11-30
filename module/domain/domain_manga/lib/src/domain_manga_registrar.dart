@@ -221,7 +221,6 @@ class DomainMangaRegistrar extends Registrar {
     locator.registerFactory(
       () => UpdateChapterUseCase(
         chapterDao: locator(),
-        logBox: locator(),
         listenSettingIncognitoUseCase: locator(),
       ),
     );
