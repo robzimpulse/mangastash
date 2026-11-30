@@ -4,7 +4,6 @@
 /// historical schemas. Keeping the checks in a pure function over
 /// [CommonDatabase] means the same rules apply to the wasm VFS used on web.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
