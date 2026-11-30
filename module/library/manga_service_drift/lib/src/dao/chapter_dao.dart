@@ -1,3 +1,8 @@
+// ChapterDao: chapter + image persistence for the drift database. In addition
+// to the aggregate upsert/search/remove operations, it exposes two atomic
+// single-statement mutations (last-read advance and scoped image removal) used
+// by UpdateChapterUseCase so concurrent reader events cannot clobber each
+// other. Usage: inject through core_storage and call the methods by name.
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:meta/meta.dart';
@@ -236,6 +241,46 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
 
       return data;
     });
+  }
+
+  /// Atomically advances a chapter's last-read timestamp.
+  ///
+  /// Writes only [chapterTables.lastReadAt]; images and every other column
+  /// stay untouched. The `never move backwards` guard lives in the WHERE
+  /// clause, so a late reader close cannot undo a newer read. A missing
+  /// chapter id is a no-op. Usage: `await updateLastRead(chapterId: id, at:
+  /// DateTime.now())`.
+  Future<void> updateLastRead({
+    required String chapterId,
+    required DateTime at,
+  }) async {
+    final statement = update(chapterTables)
+      ..where(
+        (t) =>
+            t.id.equals(chapterId) &
+            (t.lastReadAt.isNull() | t.lastReadAt.isSmallerThanValue(at)),
+      );
+    await statement.write(ChapterTablesCompanion(lastReadAt: Value(at)));
+  }
+
+  /// Deletes only [webUrls] belonging to [chapterId] in one statement.
+  ///
+  /// The chapter and url filters are AND-ed — unlike [ImageDao.remove], whose
+  /// filters are OR-ed and would wipe every image of the chapter — so an
+  /// identical url on another chapter survives. An empty [webUrls] returns
+  /// without a query and `order` gaps are left as-is (reads only sort).
+  /// Usage: `await removeImages(chapterId: id, webUrls: urls)`.
+  Future<void> removeImages({
+    required String chapterId,
+    required List<String> webUrls,
+  }) async {
+    if (webUrls.isEmpty) return;
+
+    final statement = delete(imageTables)
+      ..where(
+        (t) => t.chapterId.equals(chapterId) & t.webUrl.isIn(webUrls),
+      );
+    await statement.go();
   }
 
   Future<List<ChapterModel>> getNeighbourChapters({
