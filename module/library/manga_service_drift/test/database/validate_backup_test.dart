@@ -125,6 +125,34 @@ void main() {
     );
   });
 
+  /// A data page is overwritten while the header, `user_version` and
+  /// `sqlite_master` stay intact, so only `PRAGMA quick_check` can reject it.
+  /// On web this is the only check that catches it (no `VACUUM INTO` there).
+  test('rejects a backup with a corrupt data page', () {
+    late int pageSize;
+    final filled = mutateBytes(current, (db) {
+      pageSize = db.select('PRAGMA page_size').first.columnAt(0) as int;
+      db.execute(
+        'CREATE TABLE filler(v TEXT); '
+        'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n '
+        "WHERE i < 300) INSERT INTO filler SELECT printf('%0200d', i) FROM n;",
+      );
+    });
+    final pages = filled.length ~/ pageSize;
+    final offset = (pages - 3) * pageSize + 100;
+    final corrupt = Uint8List.fromList(filled)
+      ..fillRange(offset, offset + 400, 0xff);
+
+    InvalidBackupException? thrown;
+    try {
+      validateBackup(openBytes(corrupt), schemaVersion: 7);
+    } on InvalidBackupException catch (e) {
+      thrown = e;
+    }
+    expect(thrown, isA<InvalidBackupException>());
+    expect(thrown!.reason, startsWith('quick_check'));
+  });
+
   test('rejects missing required table', () {
     final missing = mutateBytes(
       current,
