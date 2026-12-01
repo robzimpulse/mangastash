@@ -1,3 +1,7 @@
+// ChapterDao tests (#212): seeds chapters/images in an in-memory drift DB and
+// verifies the atomic last-read update and image-removal operations, including
+// cross-chapter isolation, never-backwards timestamps and concurrency.
+// Usage: `fvm flutter test test/dao/chapter_dao_test.dart` from this module.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
 import 'package:manga_service_drift/src/database/memory_executor.dart';
@@ -326,6 +330,129 @@ void main() {
         final result = await stream.first;
         expect(result, isNotNull);
       });
+    });
+  });
+
+  group('Atomic updates (#212)', () {
+    // Drift stores DateTime as milliseconds; compare at second precision.
+    DateTime seconds(DateTime value) => DateTime.fromMillisecondsSinceEpoch(
+      (value.millisecondsSinceEpoch ~/ 1000) * 1000,
+    );
+
+    setUp(() async {
+      await dao.adds(
+        values: {for (final (chapter, images) in chapters) chapter: images},
+      );
+    });
+
+    tearDown(() async => await db.clear());
+
+    test('updateLastRead sets a null lastReadAt', () async {
+      const nullRead = (
+        ChapterTablesCompanion(
+          id: Value('id_null_read'),
+          title: Value('title_null_read'),
+          mangaId: Value('manga_id_new'),
+          webUrl: Value('web_url_null_read'),
+        ),
+        ['null_read_image_0'],
+      );
+      await dao.adds(values: {nullRead.$1: nullRead.$2});
+
+      final at = DateTime.now();
+      await dao.updateLastRead(chapterId: 'id_null_read', at: at);
+
+      final stored = await dao.search(ids: ['id_null_read']);
+      expect(stored.single.chapter?.lastReadAt, isNotNull);
+      expect(seconds(stored.single.chapter!.lastReadAt!), equals(seconds(at)));
+    });
+
+    test('updateLastRead ignores an older time', () async {
+      final original = chapters.first.$1.lastReadAt.value!;
+      await dao.updateLastRead(
+        chapterId: 'id_0',
+        at: original.subtract(const Duration(days: 1)),
+      );
+
+      final stored = await dao.search(ids: ['id_0']);
+      expect(seconds(stored.single.chapter!.lastReadAt!), equals(seconds(original)));
+    });
+
+    test('updateLastRead leaves images untouched', () async {
+      List<(String, int, String)> snapshot(List<ImageDrift> images) =>
+          images.map((e) => (e.id, e.order, e.webUrl)).toList();
+
+      final before = snapshot(await imageDao.search(chapterIds: ['id_0']));
+      await dao.updateLastRead(chapterId: 'id_0', at: DateTime.now());
+      final after = snapshot(await imageDao.search(chapterIds: ['id_0']));
+
+      expect(after, equals(before));
+    });
+
+    test('removeImages deletes only the given urls of the given chapter',
+        () async {
+      final id0Images = chapters.first.$2;
+      final id1Images = chapters[1].$2;
+      await imageDao.adds('id_0', values: [...id0Images, 'shared_url']);
+      await imageDao.adds('id_1', values: [...id1Images, 'shared_url']);
+
+      await dao.removeImages(
+        chapterId: 'id_0',
+        webUrls: ['chapter_id_0_image_url_3', 'shared_url'],
+      );
+
+      final remaining = await imageDao.search(chapterIds: ['id_0']);
+      expect(remaining, hasLength(9));
+      expect(
+        remaining.map((e) => e.webUrl),
+        equals(id0Images.where((e) => e != 'chapter_id_0_image_url_3')),
+      );
+
+      final other = await imageDao.search(chapterIds: ['id_1']);
+      expect(other.map((e) => e.webUrl), contains('shared_url'));
+    });
+
+    test('removeImages with empty urls is a no-op', () async {
+      final before = await imageDao.all;
+      await dao.removeImages(chapterId: 'id_0', webUrls: const []);
+      expect(await imageDao.all, equals(before));
+    });
+
+    test('unknown chapter id is a no-op', () async {
+      await expectLater(
+        dao.updateLastRead(chapterId: 'missing', at: DateTime.now()),
+        completes,
+      );
+      await expectLater(
+        dao.removeImages(chapterId: 'missing', webUrls: ['anything']),
+        completes,
+      );
+      expect((await dao.all).length, equals(chapters.length));
+      expect((await imageDao.all).length, equals(chapters.length * 10));
+    });
+
+    test('concurrent updates keep every change', () async {
+      final at = DateTime.now().add(const Duration(days: 1));
+      await Future.wait([
+        dao.removeImages(
+          chapterId: 'id_0',
+          webUrls: ['chapter_id_0_image_url_1'],
+        ),
+        dao.removeImages(
+          chapterId: 'id_0',
+          webUrls: ['chapter_id_0_image_url_2'],
+        ),
+        dao.updateLastRead(chapterId: 'id_0', at: at),
+      ]);
+
+      final remaining = await imageDao.search(chapterIds: ['id_0']);
+      expect(remaining, hasLength(8));
+      final urls = remaining.map((e) => e.webUrl).toList();
+      expect(urls, isNot(contains('chapter_id_0_image_url_1')));
+      expect(urls, isNot(contains('chapter_id_0_image_url_2')));
+
+      final stored = await dao.search(ids: ['id_0']);
+      expect(seconds(stored.single.chapter!.lastReadAt!), equals(seconds(at)));
     });
   });
 }
