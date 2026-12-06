@@ -8,7 +8,6 @@
 // Run: fvm flutter test test/src/route_popup_dialog/text_field_dialog_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/src/route_popup_dialog/text_field_dialog.dart';
 
@@ -19,7 +18,10 @@ void main() {
 
   Widget app() => MaterialApp(
     home: Navigator(
-      onPopPage: (route, result) => route.didPop(result),
+      // The dialog page is popped by the caller's onSubmitted callback
+      // (context.pop) — the callback never runs in these tests, so the
+      // pages handling here is a no-op.
+      onDidRemovePage: (_) {},
       pages: [
         const MaterialPage(child: Scaffold(body: SizedBox.shrink())),
         TextFieldDialog(
