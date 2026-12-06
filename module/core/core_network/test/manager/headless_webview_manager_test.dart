@@ -17,11 +17,9 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-// Reuses the script runner suite's webview fake: the image path goes
-// through the same _loadPage/_createWebview machinery, and the factory's
-// disposeHangs / loadHangs / renderProcess knobs are exactly what the
-// teardown tests below need.
-import 'source_script_runner_test.dart';
+// The shared headless-webview fake (see test/mock/fake_webview_factory.dart)
+// is also used by the manager's image-path suite (issue #217 review).
+import '../mock/fake_webview_factory.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
 
