@@ -31,6 +31,7 @@
 /// [parseScriptLocation] extracts `line:column` of the first script frame from
 /// a WebKit (`fn@mangastash-source.js:12:9`) or Chromium
 /// (`at fn (mangastash-source.js:7:15)`) stack.
+/// [jsLiteral] is the shared JSON-to-JS string-literal encoder.
 /// Usage: the runner evaluates `buildSourceHarness(...)` in the page, awaits the
 /// handler call, and on `sourceError` feeds `stack` to [parseScriptLocation]
 /// and falls back to the posted `line`/`column`.
@@ -43,7 +44,7 @@ library;
 import 'dart:convert';
 
 /// JSON literal that is also safe as a JS string literal (U+2028/2029 escaped).
-String _literal(Object? value) {
+String jsLiteral(Object? value) {
   return jsonEncode(
     value,
   ).replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
@@ -68,12 +69,12 @@ String buildSourceHarness({
   return '''
 (function () {
   $ctxJs
-  var callId = ${_literal(callId)};
-  var fn = ${_literal(function)};
-  var baseUrl = ${_literal(baseUrl)};
-  var searchTerm = ${_literal(searchTerm)};
-  var argsJson = ${_literal(argsJson)};
-  var code = ${_literal(code)};
+  var callId = ${jsLiteral(callId)};
+  var fn = ${jsLiteral(function)};
+  var baseUrl = ${jsLiteral(baseUrl)};
+  var searchTerm = ${jsLiteral(searchTerm)};
+  var argsJson = ${jsLiteral(argsJson)};
+  var code = ${jsLiteral(code)};
   function post(name, payload) {
     window.flutter_inappwebview.callHandler(name, payload);
   }
