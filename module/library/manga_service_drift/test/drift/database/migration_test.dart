@@ -1,6 +1,6 @@
 // dart format width=80
 // Drift migration tests for every schema step (generated scaffold plus
-// hand-written data-integrity tests; v6 to v7 added for issue #115).
+// hand-written data-integrity tests; v7 to v8 added for issue #218).
 // Usage: `fvm flutter test test/drift/database/migration_test.dart` from the
 // manga_service_drift module directory.
 // ignore_for_file: unused_local_variable, unused_import
@@ -18,6 +18,7 @@ import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -574,5 +575,99 @@ void main() {
         expect(await newDb.select(newDb.sourceScriptTables).get(), isEmpty);
       },
     );
+  });
+
+  // v8 (issue #218) rebuilds chapter_tables to drop the title-bearing
+  // unique keys. Rows, ids and image children must survive the rebuild
+  // unchanged, and the rebuilt table must accept two chapters of one manga
+  // sharing a title — the collision that motivated the change. The sibling
+  // is inserted through the live companions (the versioned fixtures have
+  // none): a failed drop would resurface here as a UNIQUE constraint error.
+  test('v7 to v8 rebuilds chapter_tables, keeps rows and drops title keys',
+      () async {
+    final schema = await verifier.schemaAt(7);
+    final oldDb = v7.DatabaseAtV7(schema.newConnection());
+    await oldDb.batch((batch) {
+      batch.insertAll(oldDb.mangaTables, [
+        v7.MangaTablesData(
+          createdAt: 1000,
+          updatedAt: 1000,
+          id: 'manga_1',
+          title: 'Manga 1',
+          coverUrl: 'https://example.com/cover_1.jpg',
+          author: 'Author 1',
+          artist: 'Artist 1',
+          status: 'ongoing',
+          description: 'Description 1',
+          webUrl: 'https://example.com/manga_1',
+          source: 'Asura Scans',
+        ),
+      ]);
+      batch.insertAll(oldDb.chapterTables, [
+        v7.ChapterTablesData(
+          createdAt: 1000,
+          updatedAt: 1000,
+          id: 'chapter_1',
+          mangaId: 'manga_1',
+          title: 'Chapter 1',
+          volume: '1',
+          chapter: '1',
+          translatedLanguage: 'en',
+          scanlationGroup: 'Group A',
+          webUrl: 'https://example.com/manga_1/chapter-1-group-a',
+          readableAt: 2000,
+          publishAt: 2000,
+          lastReadAt: 3000,
+        ),
+      ]);
+      batch.insertAll(oldDb.imageTables, [
+        v7.ImageTablesData(
+          createdAt: 1000,
+          updatedAt: 1000,
+          id: 'image_1',
+          order: 0,
+          chapterId: 'chapter_1',
+          webUrl: 'https://example.com/image_1.jpg',
+        ),
+      ]);
+    });
+    await oldDb.close();
+
+    final db = AppDatabase(
+      executor: MemoryExecutor(executor: schema.newConnection()),
+    );
+    await verifier.migrateAndValidate(db, 8);
+
+    // Rows survive with ids, titles and last-read intact; the image child
+    // still points at its (unchanged) parent id. Drift stores DateTime as
+    // unix seconds.
+    final chapters = await db.select(db.chapterTables).get();
+    expect(chapters, hasLength(1));
+    expect(chapters.single.id, 'chapter_1');
+    expect(chapters.single.title, 'Chapter 1');
+    expect(chapters.single.scanlationGroup, 'Group A');
+    expect(
+      chapters.single.lastReadAt,
+      DateTime.fromMillisecondsSinceEpoch(3000 * 1000),
+    );
+
+    final images = await db.select(db.imageTables).get();
+    expect(images, hasLength(1));
+    expect(images.single.chapterId, 'chapter_1');
+
+    // The point of v8: the same title under a different web URL no longer
+    // collides — under v7's {mangaId, title} key this insert overwrote the
+    // first row (or failed its images FK on the new UUID path).
+    await db.into(db.chapterTables).insert(
+      const ChapterTablesCompanion(
+        id: Value('chapter_2'),
+        mangaId: Value('manga_1'),
+        title: Value('Chapter 1'),
+        webUrl: Value('https://example.com/manga_1/chapter-1-group-b'),
+      ),
+    );
+    expect(await db.select(db.chapterTables).get(), hasLength(2));
+
+    await db.close();
   });
 }
