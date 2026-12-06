@@ -35,21 +35,22 @@ class Sources {
     return values.firstWhereOrNull((e) => e.name == name);
   }
 
-  /// Mirrors `SourceRegistry.fromHost`: hosts compare through
-  /// `normalizedHostOf` (lowercased, one leading `www.` stripped) and the
-  /// script header's secondary `hosts` resolve too (issue #220 — the old
-  /// exact `baseUrl`-host comparison matched neither). Delegates to the
-  /// bound registry so there is one definition of host matching; before a
-  /// registry is bound only the built-in MangaDex source resolves.
+  /// Mirrors `SourceRegistry.fromHost` over [values]: both the source's
+  /// `baseUrl` and its script-header `hosts` compare through
+  /// `normalizedHostOf` (lowercased, one leading `www.` stripped), so
+  /// `www.`-prefixed and secondary hosts resolve like the moved-source
+  /// predicate judges them (issue #220 — the old exact `baseUrl`-host
+  /// comparison matched neither). Scans [values] directly, like [fromName]:
+  /// test doubles stub `values`, not the registry's own lookup.
   static SourceExternal? fromHost(String host) {
-    final registry = _registry;
-    if (registry != null) return registry.fromHost(host);
-
     final normalized = normalizedHostOf('https://$host');
     if (normalized == null) return null;
 
-    return _fallback.firstWhereOrNull(
-      (e) => normalizedHostOf(e.baseUrl) == normalized,
+    return values.firstWhereOrNull(
+      (e) => {
+        normalizedHostOf(e.baseUrl),
+        ...e.hosts.map((h) => normalizedHostOf('https://$h')),
+      }.contains(normalized),
     );
   }
 }
