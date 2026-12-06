@@ -825,7 +825,16 @@ class HeadlessWebviewManager
         String? html;
         String? title;
         try {
-          (html, title) = await snapshot().timeout(effectiveTimeout);
+          // The bridge wait is the image path's long phase: a renderer
+          // death after the page loaded must fail the fetch at once too,
+          // not wait out the whole timeout (issue #217, review on #231).
+          final result = await Future.any<Object>([
+            snapshot().timeout(effectiveTimeout),
+            rendererLost.future.then<Object>(
+              (_) => throw const _RendererGoneException(),
+            ),
+          ]);
+          (html, title) = result as (String?, String?);
         } catch (e, st) {
           delegate.set(error: e, stackTrace: st, loading: false);
           // Bounded like the script runs' teardown (#217): a hung native
