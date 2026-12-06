@@ -20,7 +20,16 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   }) : super(initialState);
 
   Future<void> addBackupFromDatabase() async {
-    await addBackupFromData(data: await _database.backup());
+    // The database dump runs BEFORE addBackupFromData raises its flag, so
+    // guard here: a second tap while the dump runs would run a second
+    // backup (issue #221).
+    if (state.isLoadingBackup) return;
+    emit(state.copyWith(isLoadingBackup: true));
+    try {
+      await addBackupFromData(data: await _database.backup());
+    } finally {
+      emit(state.copyWith(isLoadingBackup: false));
+    }
   }
 
   /// Writes [data] as a new timestamped backup file, prunes old backups past
@@ -54,10 +63,13 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   Future<void> refreshListBackup() async {
     final dir = _getBackupPathUseCase.backupPath;
     emit(state.copyWith(isLoadingListBackup: true));
-    final files = await _listBackupFiles(dir);
-    emit(
-      state.copyWith(listBackup: files, isLoadingListBackup: false),
-    );
+    try {
+      final files = await _listBackupFiles(dir);
+      emit(state.copyWith(listBackup: files));
+    } finally {
+      // A listing error must not strand the flag (#221).
+      emit(state.copyWith(isLoadingListBackup: false));
+    }
   }
 
   /// Backup files of [dir] named `*.sqlite`, sorted oldest-first — the same

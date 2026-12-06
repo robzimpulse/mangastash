@@ -1,0 +1,42 @@
+// Tests for LibraryMangaScreenState.filteredMangas (issue #221): the query
+// must lowercase both sides — the old code lowercased the manga titles but
+// compared against the raw query, so any uppercase character in a query
+// matched nothing.
+//
+// Run: fvm flutter test test/src/library_manga_screen/library_manga_screen_state_test.dart
+import 'package:entity_manga/entity_manga.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ui_browse/src/library_manga_screen/library_manga_screen_state.dart';
+
+void main() {
+  const mangas = [
+    Manga(id: '1', title: 'Solo Leveling'),
+    Manga(id: '2', title: 'berserk'),
+  ];
+
+  test('an uppercase query matches case-insensitively (#221)', () {
+    const state = LibraryMangaScreenState(
+      isSearchActive: true,
+      mangaTitle: 'SOLO',
+      mangas: mangas,
+    );
+
+    expect(state.filteredMangas.map((manga) => manga.id), ['1']);
+  });
+
+  test('a lowercase query keeps matching (#221)', () {
+    const state = LibraryMangaScreenState(
+      isSearchActive: true,
+      mangaTitle: 'solo',
+      mangas: mangas,
+    );
+
+    expect(state.filteredMangas.map((manga) => manga.id), ['1']);
+  });
+
+  test('search inactive returns everything (#221)', () {
+    const state = LibraryMangaScreenState(mangas: mangas);
+
+    expect(state.filteredMangas, hasLength(2));
+  });
+}

@@ -305,7 +305,14 @@ class DataStorageScreen extends StatelessWidget {
   void _onTapDeleteBackup(BuildContext context, File file) async {
     final confirm = await onDeleteBackupConfirmation?.call();
     if (!context.mounted || confirm != true) return;
-    await _cubit(context)?.deleteBackup(file);
+    try {
+      await _cubit(context)?.deleteBackup(file);
+    } catch (error) {
+      log('delete backup failed', error: error);
+      if (!context.mounted) return;
+      context.showSnackBar(message: 'Failed delete backup');
+      return;
+    }
     if (!context.mounted) return;
     context.showSnackBar(message: 'Success delete backup');
   }
@@ -319,21 +326,29 @@ class DataStorageScreen extends StatelessWidget {
         .castOrNull<RenderBox>()
         .let((box) => box.localToGlobal(Offset.zero) & box.size);
 
-    final result = await SharePlus.instance.share(
-      ShareParams(
-        sharePositionOrigin: sharePositionOrigin,
-        files: [
-          XFile.fromData(
-            await file.readAsBytes(),
-            name: file.name,
-            mimeType: 'text/plain',
-            path: file.path,
-            length: await file.length(),
-            lastModified: await file.lastModified(),
-          ),
-        ],
-      ),
-    );
+    final ShareResult result;
+    try {
+      result = await SharePlus.instance.share(
+        ShareParams(
+          sharePositionOrigin: sharePositionOrigin,
+          files: [
+            XFile.fromData(
+              await file.readAsBytes(),
+              name: file.name,
+              mimeType: 'text/plain',
+              path: file.path,
+              length: await file.length(),
+              lastModified: await file.lastModified(),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      log('share backup failed', error: error);
+      if (!context.mounted) return;
+      context.showSnackBar(message: 'Failed share backup database');
+      return;
+    }
 
     if (!context.mounted) return;
     switch (result.status) {
@@ -347,10 +362,17 @@ class DataStorageScreen extends StatelessWidget {
   }
 
   void _onTapSaveBackup(BuildContext context, File file) async {
-    await fileSaverUseCase.execute(
-      filename: file.filename,
-      data: await file.readAsBytes(),
-    );
+    try {
+      await fileSaverUseCase.execute(
+        filename: file.filename,
+        data: await file.readAsBytes(),
+      );
+    } catch (error) {
+      log('save backup failed', error: error);
+      if (!context.mounted) return;
+      context.showSnackBar(message: 'Failed save backup to file');
+      return;
+    }
     if (!context.mounted) return;
     context.showSnackBar(message: 'Success save backup to file');
   }

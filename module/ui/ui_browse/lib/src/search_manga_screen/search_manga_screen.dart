@@ -128,6 +128,10 @@ class _SearchMangaScreenState extends State<SearchMangaScreen> {
         }
 
         return DefaultTabController(
+          // Keyed on the length: sources can change while this screen is
+          // mounted, and a TabBar/TabBarView length mismatch crashes
+          // without recreating the controller (#221).
+          key: ValueKey(state.sources.length),
           length: state.sources.length,
           child: ScaffoldScreen(
             appBar: AppBar(
