@@ -77,7 +77,7 @@ class AppDatabase extends _$AppDatabase {
       super(executor.build());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -128,8 +128,51 @@ class AppDatabase extends _$AppDatabase {
           // TableMigration is drift's @experimental API; shipped migrations
           // depend on it, so the analyzer's experimental_member_use is
           // acknowledged here.
-          // ignore: experimental_member_use
-          await m.alterTable(TableMigration(chapterTables));
+          //
+          // chapter_tables cannot use TableMigration here: it recreates the
+          // table from the LIVE Dart definition, and v8 (#218) dropped its
+          // title-bearing unique keys — every intermediate version 3..7
+          // would end up with the v8 shape (a v2 device upgrading to, say,
+          // v6 would run with fewer constraints than its version claims,
+          // and migrateAndValidate fails the pair). The statement below
+          // pins the exact v3 shape instead — same technique as the
+          // historical `path` column in from1To2, whose live definition
+          // drifted the same way. Keep the columns, the five unique keys
+          // and the FK byte-equivalent to drift_schema_v3.json: the
+          // migration tests introspect this DDL and compare it against
+          // the v3 fixtures. image/library/relationship are still
+          // recreated via TableMigration because their live definitions
+          // never drifted from v3.
+          await customStatement(
+            'CREATE TABLE chapter_tables_new ('
+            'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
+            'id TEXT NOT NULL, manga_id TEXT NULL, title TEXT NULL, '
+            'volume TEXT NULL, chapter TEXT NULL, '
+            'translated_language TEXT NULL, scanlation_group TEXT NULL, '
+            '"webUrl" TEXT NULL, readable_at INTEGER NULL, '
+            'publish_at INTEGER NULL, last_read_at INTEGER NULL, '
+            'PRIMARY KEY (id), '
+            'UNIQUE (manga_id, webUrl, title), UNIQUE (manga_id, title), '
+            'UNIQUE (manga_id, webUrl), UNIQUE (webUrl, title), '
+            'UNIQUE (webUrl), '
+            'FOREIGN KEY (manga_id) REFERENCES manga_tables (id) '
+            'ON DELETE CASCADE)',
+          );
+          await customStatement(
+            'INSERT INTO chapter_tables_new (created_at, updated_at, id, '
+            'manga_id, title, volume, chapter, translated_language, '
+            'scanlation_group, "webUrl", readable_at, publish_at, '
+            'last_read_at) '
+            'SELECT created_at, updated_at, id, manga_id, title, volume, '
+            'chapter, translated_language, scanlation_group, "webUrl", '
+            'readable_at, publish_at, last_read_at FROM chapter_tables',
+          );
+          // FK enforcement is off during migration steps (beforeOpen turns
+          // it on afterwards), so DROP cannot cascade-delete image rows.
+          await customStatement('DROP TABLE chapter_tables');
+          await customStatement(
+            'ALTER TABLE chapter_tables_new RENAME TO chapter_tables',
+          );
           // ignore: experimental_member_use
           await m.alterTable(TableMigration(imageTables));
           // ignore: experimental_member_use
@@ -273,6 +316,20 @@ class AppDatabase extends _$AppDatabase {
           // v7 (issue #115): editable JavaScript source scripts. A new
           // table only — no existing data is touched.
           await m.createTable(schema.sourceScriptTables);
+        },
+        from7To8: (m, schema) async {
+          // v8 (issue #218): chapter uniqueness keys on the web URL only.
+          // v7's title-bearing keys ({mangaId, webUrl, title},
+          // {mangaId, title}, {webUrl, title}) collided for distinct
+          // chapters sharing a title (the same number published by
+          // different scanlation groups, "", "Extra"), and
+          // ChapterDao.adds' DO UPDATE then overwrote the earlier row or
+          // failed its images FK. SQLite cannot drop a table-level UNIQUE:
+          // rebuild the table. The new keys are a subset of the old ones,
+          // so no existing row violates them; row ids are copied, keeping
+          // image_tables children and lastReadAt intact.
+          // ignore: experimental_member_use (see from2To3)
+          await m.alterTable(TableMigration(chapterTables));
         },
       ),
     );

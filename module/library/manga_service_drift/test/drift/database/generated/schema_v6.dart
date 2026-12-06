@@ -84,36 +84,30 @@ class ImageTables extends Table with TableInfo<ImageTables, ImageTablesData> {
   ImageTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return ImageTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}id'],
-          )!,
-      order:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}order'],
-          )!,
-      chapterId:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}chapter_id'],
-          )!,
-      webUrl:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}web_url'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      order: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order'],
+      )!,
+      chapterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapter_id'],
+      )!,
+      webUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}web_url'],
+      )!,
     );
   }
 
@@ -513,21 +507,18 @@ class ChapterTables extends Table
   ChapterTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return ChapterTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}id'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
       mangaId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}manga_id'],
@@ -664,40 +655,36 @@ class ChapterTablesData extends DataClass
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       id: Value(id),
-      mangaId:
-          mangaId == null && nullToAbsent
-              ? const Value.absent()
-              : Value(mangaId),
-      title:
-          title == null && nullToAbsent ? const Value.absent() : Value(title),
-      volume:
-          volume == null && nullToAbsent ? const Value.absent() : Value(volume),
-      chapter:
-          chapter == null && nullToAbsent
-              ? const Value.absent()
-              : Value(chapter),
-      translatedLanguage:
-          translatedLanguage == null && nullToAbsent
-              ? const Value.absent()
-              : Value(translatedLanguage),
-      scanlationGroup:
-          scanlationGroup == null && nullToAbsent
-              ? const Value.absent()
-              : Value(scanlationGroup),
-      webUrl:
-          webUrl == null && nullToAbsent ? const Value.absent() : Value(webUrl),
-      readableAt:
-          readableAt == null && nullToAbsent
-              ? const Value.absent()
-              : Value(readableAt),
-      publishAt:
-          publishAt == null && nullToAbsent
-              ? const Value.absent()
-              : Value(publishAt),
-      lastReadAt:
-          lastReadAt == null && nullToAbsent
-              ? const Value.absent()
-              : Value(lastReadAt),
+      mangaId: mangaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mangaId),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      volume: volume == null && nullToAbsent
+          ? const Value.absent()
+          : Value(volume),
+      chapter: chapter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(chapter),
+      translatedLanguage: translatedLanguage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(translatedLanguage),
+      scanlationGroup: scanlationGroup == null && nullToAbsent
+          ? const Value.absent()
+          : Value(scanlationGroup),
+      webUrl: webUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(webUrl),
+      readableAt: readableAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readableAt),
+      publishAt: publishAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(publishAt),
+      lastReadAt: lastReadAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastReadAt),
     );
   }
 
@@ -766,12 +753,12 @@ class ChapterTablesData extends DataClass
     title: title.present ? title.value : this.title,
     volume: volume.present ? volume.value : this.volume,
     chapter: chapter.present ? chapter.value : this.chapter,
-    translatedLanguage:
-        translatedLanguage.present
-            ? translatedLanguage.value
-            : this.translatedLanguage,
-    scanlationGroup:
-        scanlationGroup.present ? scanlationGroup.value : this.scanlationGroup,
+    translatedLanguage: translatedLanguage.present
+        ? translatedLanguage.value
+        : this.translatedLanguage,
+    scanlationGroup: scanlationGroup.present
+        ? scanlationGroup.value
+        : this.scanlationGroup,
     webUrl: webUrl.present ? webUrl.value : this.webUrl,
     readableAt: readableAt.present ? readableAt.value : this.readableAt,
     publishAt: publishAt.present ? publishAt.value : this.publishAt,
@@ -786,20 +773,20 @@ class ChapterTablesData extends DataClass
       title: data.title.present ? data.title.value : this.title,
       volume: data.volume.present ? data.volume.value : this.volume,
       chapter: data.chapter.present ? data.chapter.value : this.chapter,
-      translatedLanguage:
-          data.translatedLanguage.present
-              ? data.translatedLanguage.value
-              : this.translatedLanguage,
-      scanlationGroup:
-          data.scanlationGroup.present
-              ? data.scanlationGroup.value
-              : this.scanlationGroup,
+      translatedLanguage: data.translatedLanguage.present
+          ? data.translatedLanguage.value
+          : this.translatedLanguage,
+      scanlationGroup: data.scanlationGroup.present
+          ? data.scanlationGroup.value
+          : this.scanlationGroup,
       webUrl: data.webUrl.present ? data.webUrl.value : this.webUrl,
-      readableAt:
-          data.readableAt.present ? data.readableAt.value : this.readableAt,
+      readableAt: data.readableAt.present
+          ? data.readableAt.value
+          : this.readableAt,
       publishAt: data.publishAt.present ? data.publishAt.value : this.publishAt,
-      lastReadAt:
-          data.lastReadAt.present ? data.lastReadAt.value : this.lastReadAt,
+      lastReadAt: data.lastReadAt.present
+          ? data.lastReadAt.value
+          : this.lastReadAt,
     );
   }
 
@@ -1168,21 +1155,18 @@ class MangaTables extends Table with TableInfo<MangaTables, MangaTablesData> {
   MangaTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return MangaTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}id'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
@@ -1296,26 +1280,30 @@ class MangaTablesData extends DataClass implements Insertable<MangaTablesData> {
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       id: Value(id),
-      title:
-          title == null && nullToAbsent ? const Value.absent() : Value(title),
-      coverUrl:
-          coverUrl == null && nullToAbsent
-              ? const Value.absent()
-              : Value(coverUrl),
-      author:
-          author == null && nullToAbsent ? const Value.absent() : Value(author),
-      artist:
-          artist == null && nullToAbsent ? const Value.absent() : Value(artist),
-      status:
-          status == null && nullToAbsent ? const Value.absent() : Value(status),
-      description:
-          description == null && nullToAbsent
-              ? const Value.absent()
-              : Value(description),
-      webUrl:
-          webUrl == null && nullToAbsent ? const Value.absent() : Value(webUrl),
-      source:
-          source == null && nullToAbsent ? const Value.absent() : Value(source),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      coverUrl: coverUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverUrl),
+      author: author == null && nullToAbsent
+          ? const Value.absent()
+          : Value(author),
+      artist: artist == null && nullToAbsent
+          ? const Value.absent()
+          : Value(artist),
+      status: status == null && nullToAbsent
+          ? const Value.absent()
+          : Value(status),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      webUrl: webUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(webUrl),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
     );
   }
 
@@ -1391,8 +1379,9 @@ class MangaTablesData extends DataClass implements Insertable<MangaTablesData> {
       author: data.author.present ? data.author.value : this.author,
       artist: data.artist.present ? data.artist.value : this.artist,
       status: data.status.present ? data.status.value : this.status,
-      description:
-          data.description.present ? data.description.value : this.description,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
       webUrl: data.webUrl.present ? data.webUrl.value : this.webUrl,
       source: data.source.present ? data.source.value : this.source,
     );
@@ -1655,21 +1644,18 @@ class LibraryTables extends Table
   LibraryTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return LibraryTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      mangaId:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}manga_id'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      mangaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}manga_id'],
+      )!,
     );
   }
 
@@ -1929,30 +1915,26 @@ class TagTables extends Table with TableInfo<TagTables, TagTablesData> {
   TagTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return TagTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}id'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
       tagId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}tag_id'],
       ),
-      name:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}name'],
-          )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -2010,11 +1992,13 @@ class TagTablesData extends DataClass implements Insertable<TagTablesData> {
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       id: Value(id),
-      tagId:
-          tagId == null && nullToAbsent ? const Value.absent() : Value(tagId),
+      tagId: tagId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tagId),
       name: Value(name),
-      source:
-          source == null && nullToAbsent ? const Value.absent() : Value(source),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
     );
   }
 
@@ -2253,26 +2237,22 @@ class RelationshipTables extends Table
   RelationshipTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return RelationshipTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      tagId:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}tag_id'],
-          )!,
-      mangaId:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}manga_id'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      tagId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tag_id'],
+      )!,
+      mangaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}manga_id'],
+      )!,
     );
   }
 
@@ -2570,26 +2550,22 @@ class JobTables extends Table with TableInfo<JobTables, JobTablesData> {
   JobTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return JobTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}id'],
-          )!,
-      type:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}type'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -2665,20 +2641,18 @@ class JobTablesData extends DataClass implements Insertable<JobTablesData> {
       updatedAt: Value(updatedAt),
       id: Value(id),
       type: Value(type),
-      source:
-          source == null && nullToAbsent ? const Value.absent() : Value(source),
-      chapterId:
-          chapterId == null && nullToAbsent
-              ? const Value.absent()
-              : Value(chapterId),
-      mangaId:
-          mangaId == null && nullToAbsent
-              ? const Value.absent()
-              : Value(mangaId),
-      imageUrl:
-          imageUrl == null && nullToAbsent
-              ? const Value.absent()
-              : Value(imageUrl),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
+      chapterId: chapterId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(chapterId),
+      mangaId: mangaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mangaId),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
     );
   }
 
@@ -2974,31 +2948,26 @@ class FileTables extends Table with TableInfo<FileTables, FileTablesData> {
   FileTablesData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return FileTablesData(
-      createdAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}created_at'],
-          )!,
-      updatedAt:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.int,
-            data['${effectivePrefix}updated_at'],
-          )!,
-      id:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}id'],
-          )!,
-      webUrl:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}web_url'],
-          )!,
-      relativePath:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}relative_path'],
-          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      webUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}web_url'],
+      )!,
+      relativePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}relative_path'],
+      )!,
     );
   }
 
@@ -3094,10 +3063,9 @@ class FileTablesData extends DataClass implements Insertable<FileTablesData> {
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       id: data.id.present ? data.id.value : this.id,
       webUrl: data.webUrl.present ? data.webUrl.value : this.webUrl,
-      relativePath:
-          data.relativePath.present
-              ? data.relativePath.value
-              : this.relativePath,
+      relativePath: data.relativePath.present
+          ? data.relativePath.value
+          : this.relativePath,
     );
   }
 
