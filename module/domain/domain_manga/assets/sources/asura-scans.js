@@ -50,8 +50,10 @@ const source = {
       entries.push(['status', params.status.join(',')]);
     }
 
-    // Not percent-encoded on purpose: identical to the Dart url() it replaces.
-    return 'https://asurascans.com/browse?' + entries.map(([k, v]) => `${k}=${v}`).join('&');
+    // Values are percent-encoded so titles containing `&`, `#`, `=` or `+`
+    // arrive as one query value (issue #220); the raw join was a carry-over
+    // from the Dart url() this replaced.
+    return 'https://asurascans.com/browse?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   },
 
   // Card anchor is the single `series-card` class; the site's card class list

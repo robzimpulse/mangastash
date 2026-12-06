@@ -146,10 +146,21 @@ class SourceRegistry {
     return _values.firstWhereOrNull((e) => e.name == name);
   }
 
-  /// The source whose `baseUrl` host is [host], or null.
+  /// The source whose normalised host matches [host], or null. The source's
+  /// `baseUrl` and every script-header `hosts` entry run through
+  /// `normalizedHostOf` (lowercased, one leading `www.` stripped), so
+  /// `www.`-prefixed and secondary hosts resolve here exactly like the
+  /// moved-source predicate judges them (issue #220: fromHost predated
+  /// both).
   SourceExternal? fromHost(String host) {
+    final normalized = normalizedHostOf('https://$host');
+    if (normalized == null) return null;
+
     return _values.firstWhereOrNull(
-      (e) => Uri.tryParse(e.baseUrl)?.host == host,
+      (e) => {
+        normalizedHostOf(e.baseUrl),
+        ...e.hosts.map((h) => normalizedHostOf('https://$h')),
+      }.contains(normalized),
     );
   }
 
