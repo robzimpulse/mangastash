@@ -12,8 +12,16 @@ import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
 import 'package:core_network/src/mixin/user_agent_mixin.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart'
+    hide Storage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+// Reuses the script runner suite's webview fake: the image path goes
+// through the same _loadPage/_createWebview machinery, and the factory's
+// disposeHangs / loadHangs / renderProcess knobs are exactly what the
+// teardown tests below need.
+import 'source_script_runner_test.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
 
@@ -193,6 +201,92 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       verifyNever(() => cache.getFileFromCache(any()));
+    });
+  });
+
+  group('HeadlessWebviewManager._fetch teardown (#217)', () {
+    const url = 'https://example.com/image.png';
+
+    FakeHtmlCacheManager cache() {
+      final cache = FakeHtmlCacheManager();
+      when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
+      return cache;
+    }
+
+    test(
+      'a hung native dispose is bounded and cannot poison the image key',
+      timeout: const Timeout(Duration(seconds: 12)),
+      () async {
+        final factory = FakeWebviewFactory()..disposeHangs = true;
+        final manager = HeadlessWebviewManager(
+          log: log,
+          htmlCacheManager: cache(),
+          webviewFactory: factory.call,
+        );
+
+        // The snapshot times out at 100ms and the native dispose hangs:
+        // the old unbounded _disposeWebview held _fetch — and with it the
+        // _cImage dedupe key — forever. Now it settles at disposeTimeout.
+        await expectLater(
+          manager.image(url, timeout: const Duration(milliseconds: 100)),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        // The key was dropped: the next call starts a fresh fetch instead
+        // of awaiting the wedged future forever.
+        await expectLater(
+          manager.image(url, timeout: const Duration(milliseconds: 100)),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(factory.calls, 2);
+      },
+    );
+
+    test('wires renderer-loss into the image page load (#217)', () async {
+      final factory = FakeWebviewFactory()..loadHangs = true;
+      final manager = HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: cache(),
+        webviewFactory: factory.call,
+      );
+
+      final fetching = manager.image(url, timeout: const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      // A renderer death while the page loads fails the fetch at once with
+      // the renderer-gone error. On the unwired image path this waits out
+      // the whole 3s timeout and surfaces as a TimeoutException instead.
+      final renderProcess = factory.renderProcess.single;
+      renderProcess.gone!(
+        renderProcess.controller,
+        RenderProcessGoneDetail(didCrash: false),
+      );
+      await expectLater(
+        fetching,
+        throwsA(isNot(isA<TimeoutException>())),
+      );
+
+      await manager.dispose();
+    });
+
+    test('dispose() clears the tracked webview map (#217)', () async {
+      final factory = FakeWebviewFactory();
+      final manager = HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: cache(),
+        webviewFactory: factory.call,
+      );
+
+      final fetching = manager.image(url, timeout: const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(manager.trackedWebviewCount, 1);
+
+      // dispose()'s loop bypasses _disposeWebview, so the map used to keep
+      // every disposed instance.
+      await manager.dispose();
+      expect(manager.trackedWebviewCount, 0);
+
+      await expectLater(fetching, throwsA(anything));
     });
   });
 
