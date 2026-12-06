@@ -586,6 +586,33 @@ void main() {
       expect(registry.fromHost('unknown.com'), isNull);
     });
 
+    test('fromHost normalises www. and matches script header hosts (#220)', () async {
+      // The old fromHost compared `Uri.tryParse(baseUrl)?.host == host`
+      // exactly: no `www.` stripping and no look at the script header's
+      // secondary `hosts`, unlike the moved-source predicate that judges
+      // the same hosts.
+      const edited = '// ==MangaStashSource==\n'
+          '// {"id": "asura-scans", "name": "Asura Scans", '
+          '"baseUrl": "https://asurascans.com", "version": 2, '
+          '"contract": 1, "hosts": '
+          '["old.asurascans.com", "cdn.asurascans.com"]}\n'
+          '// ==/MangaStashSource==\n'
+          '// shipped\n';
+      assetMap['packages/domain_manga/assets/sources/asura-scans.js'] = edited;
+      final registry = await create();
+
+      expect(registry.fromHost('asurascans.com')?.name, 'Asura Scans');
+      // www.-prefixed hosts strip to the bare name.
+      expect(registry.fromHost('www.asurascans.com')?.name, 'Asura Scans');
+      // Secondary script-header hosts resolve too.
+      expect(registry.fromHost('old.asurascans.com')?.name, 'Asura Scans');
+      expect(registry.fromHost('cdn.asurascans.com')?.name, 'Asura Scans');
+      expect(registry.fromHost('www.cdn.asurascans.com')?.name, 'Asura Scans');
+      // Case-insensitive on both sides.
+      expect(registry.fromHost('ASURASCANS.COM')?.name, 'Asura Scans');
+      expect(registry.fromHost('unknown.com'), isNull);
+    });
+
     test('values are fresh before entries emits', () async {
       final registry = await create();
       final seen = <String?>[];
