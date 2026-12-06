@@ -133,27 +133,36 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
   }
 
   Future<void> sync() async {
-    /// remove [FileDrift] record that file not exists on storage
-    await remove(
-      ids: [
-        for (final result in await _all)
-          if (!(await file(result, checkFile: false).then((e) => e.exists())))
-            result.id,
-      ],
-    );
+    // Runs inside a transaction so the row-cleanup and file-cleanup phases
+    // are one atomic unit (#219). Note: the concurrent-race the issue
+    // describes is unreachable in practice — addFromFile's transaction
+    // holds the connection lock across the file copy, so sync's statements
+    // already queue behind it on every executor this app uses (sequential
+    // native, isolate-shared, wasm worker). The wrap is defense-in-depth:
+    // it keeps the phases consistent if that ever changes.
+    return transaction(() async {
+      /// remove [FileDrift] record that file not exists on storage
+      await remove(
+        ids: [
+          for (final result in await _all)
+            if (!(await file(result, checkFile: false).then((e) => e.exists())))
+              result.id,
+        ],
+      );
 
-    /// remove [File] that do not exists on database
-    final files = await directory().then((e) => e.list().toList());
-    final existing = await search(
-      relativePaths: [
-        ...[for (final file in files) file.filename].nonNulls,
-      ],
-    );
-    for (final file in files) {
-      if (!existing.any((e) => e.relativePath == file.filename)) {
-        await file.delete();
+      /// remove [File] that do not exists on database
+      final files = await directory().then((e) => e.list().toList());
+      final existing = await search(
+        relativePaths: [
+          ...[for (final file in files) file.filename].nonNulls,
+        ],
+      );
+      for (final file in files) {
+        if (!existing.any((e) => e.relativePath == file.filename)) {
+          await file.delete();
+        }
       }
-    }
+    });
   }
 
   Future<List<FileDrift>> remove({
