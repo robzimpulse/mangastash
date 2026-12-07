@@ -170,6 +170,44 @@ void main() {
         );
         expect(storedImages, hasLength(images.length));
       });
+
+      test('Distinct chapters may share a title (#218)', () async {
+        // v8 dropped the title-bearing unique keys: two chapters of the
+        // same manga with identical titles but distinct ids/webUrls (the
+        // same number republished by another scanlation group) both
+        // persist, and the first keeps its images. Under the v7 keys the
+        // second insert collided on {mangaId, title} and overwrote the
+        // first row.
+        const first = ChapterTablesCompanion(
+          id: Value('dup_id_1'),
+          title: Value('Extra'),
+          mangaId: Value('manga_id_1'),
+          webUrl: Value('dup_web_url_1'),
+        );
+        const second = ChapterTablesCompanion(
+          id: Value('dup_id_2'),
+          title: Value('Extra'),
+          mangaId: Value('manga_id_1'),
+          webUrl: Value('dup_web_url_2'),
+        );
+
+        await dao.adds(values: {first: const ['dup_image_url_1']});
+        await dao.adds(values: {second: const []});
+
+        final stored = await dao.search(titles: ['Extra']);
+        expect(stored, hasLength(2));
+        expect(
+          stored.map((e) => e.chapter?.webUrl).toSet(),
+          equals({'dup_web_url_1', 'dup_web_url_2'}),
+        );
+
+        final kept = await dao.search(ids: [first.id.value]);
+        expect(kept.single.chapter?.webUrl, equals('dup_web_url_1'));
+        expect(
+          kept.single.images.map((e) => e.webUrl),
+          equals(['dup_image_url_1']),
+        );
+      });
     });
 
     group('With New Value', () {
