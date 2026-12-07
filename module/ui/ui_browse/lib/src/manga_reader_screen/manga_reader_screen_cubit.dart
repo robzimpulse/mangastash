@@ -44,11 +44,17 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
 
   @override
   Future<void> close() async {
-    final chapterId = state.chapterId;
-    if (chapterId != null) {
-      await _updateChapterUseCase.updateLastRead(chapterId: chapterId);
+    try {
+      final chapterId = state.chapterId;
+      if (chapterId != null) {
+        await _updateChapterUseCase.updateLastRead(chapterId: chapterId);
+      }
+    } finally {
+      // A failing updateLastRead must not skip the cubit's own teardown
+      // (#215): super.close() cancels this cubit's tracked subscriptions
+      // and marks it closed — skipping it leaks both.
+      await super.close();
     }
-    await super.close();
   }
 
   Future<void> init({bool useCache = true}) async {
@@ -66,24 +72,33 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
 
     emit(state.copyWith(isLoadingNeighbourChapters: true));
 
-    final nextChapter = await _getNeighbourChapterUseCase.execute(
-      chapterId: chapterId,
-      count: 1,
-      direction: NextChapterDirection.next,
-    );
-    final prevChapter = await _getNeighbourChapterUseCase.execute(
-      chapterId: chapterId,
-      count: 1,
-      direction: NextChapterDirection.previous,
-    );
+    try {
+      final nextChapter = await _getNeighbourChapterUseCase.execute(
+        chapterId: chapterId,
+        count: 1,
+        direction: NextChapterDirection.next,
+      );
+      final prevChapter = await _getNeighbourChapterUseCase.execute(
+        chapterId: chapterId,
+        count: 1,
+        direction: NextChapterDirection.previous,
+      );
 
-    emit(
-      state.copyWith(
-        previousChapterId: prevChapter.firstOrNull?.id,
-        nextChapterId: nextChapter.firstOrNull?.id,
-        isLoadingNeighbourChapters: false,
-      ),
-    );
+      emit(
+        state.copyWith(
+          previousChapterId: prevChapter.firstOrNull?.id,
+          nextChapterId: nextChapter.firstOrNull?.id,
+          isLoadingNeighbourChapters: false,
+        ),
+      );
+    } catch (e) {
+      // Only a DB error under the neighbour lookup can land here
+      // (#215 triage): surface it and let finally reset the flag, or the
+      // edge-drag spinners strand forever.
+      emit(state.copyWith(error: () => e is Exception ? e : Exception(e)));
+    } finally {
+      emit(state.copyWith(isLoadingNeighbourChapters: false));
+    }
   }
 
   Future<void> _prefetchNeighbourChapter() async {
@@ -131,22 +146,29 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
 
     emit(state.copyWith(isLoading: true));
 
-    final response = await _getChapterUseCase.execute(
-      chapterId: chapterId,
-      mangaId: mangaId,
-      source: source,
-      useCache: useCache,
-    );
+    // GetChapterUseCase catches everything today, so this is defensive
+    // (#215 triage): a throw must still reset the loading flag or the
+    // reader strands on an infinite spinner.
+    try {
+      final response = await _getChapterUseCase.execute(
+        chapterId: chapterId,
+        mangaId: mangaId,
+        source: source,
+        useCache: useCache,
+      );
 
-    if (response is Success<Chapter>) {
-      emit(state.copyWith(chapter: response.data));
+      if (response is Success<Chapter>) {
+        emit(state.copyWith(chapter: response.data));
+      }
+
+      if (response is Error<Chapter>) {
+        emit(state.copyWith(error: () => response.error));
+      }
+    } catch (e) {
+      emit(state.copyWith(error: () => e is Exception ? e : Exception(e)));
+    } finally {
+      emit(state.copyWith(isLoading: false));
     }
-
-    if (response is Error<Chapter>) {
-      emit(state.copyWith(error: () => response.error));
-    }
-
-    emit(state.copyWith(isLoading: false));
   }
 
   void recrawl({required BuildContext context, required String url}) async {
