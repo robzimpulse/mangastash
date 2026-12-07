@@ -182,7 +182,19 @@ describe('searchUrl', () => {
         page: 2,
         includedTags: ['action', 'fantasy'],
       }),
-      'https://asurascans.com/browse?q=solo leveling&page=2&genres=action,fantasy',
+      'https://asurascans.com/browse?q=solo%20leveling&page=2&genres=action%2Cfantasy',
+    );
+  });
+
+  test('reserved characters in the title are percent-encoded (#220)', async () => {
+    assert.equal(
+      await runBlank(SCRIPT, 'searchUrl', {
+        title: 'A & B #1',
+        page: 1,
+      }),
+      // The old raw join produced ...?q=A & B #1&page=1 — the site saw the
+      // query end at the first `&`.
+      'https://asurascans.com/browse?q=A%20%26%20B%20%231&page=1',
     );
   });
 
@@ -220,7 +232,7 @@ describe('searchUrl', () => {
         status: ['ongoing', 'completed'],
         includedTags: [],
       }),
-      'https://asurascans.com/browse?q=&page=3&status=ongoing,completed',
+      'https://asurascans.com/browse?q=&page=3&status=ongoing%2Ccompleted',
     );
   });
 });

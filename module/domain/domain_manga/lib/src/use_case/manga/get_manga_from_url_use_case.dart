@@ -18,6 +18,7 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import '../../extension/data_scrapped_extension.dart';
 import '../../extension/map_network_error.dart';
 import '../../extension/scrapped_validation_extension.dart';
+import '../../extension/source_moved_extension.dart';
 import '../../manager/source_registry.dart';
 import '../../mixin/sync_mangas_mixin.dart';
 
@@ -72,6 +73,16 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
       final raw = await _mangaDao.search(webUrls: [url]);
       final manga = Manga.fromDatabase(raw.firstOrNull);
 
+      // Moved-source freeze (issue #206), the same gate GetMangaUseCase
+      // applies first: a stored manga whose webUrl the resolved source no
+      // longer serves is returned as-is — useCache and propertiesFilled
+      // are ignored and no scrape runs, so a new-domain result can never
+      // attach to it (issue #220: this use case was missed when the gate
+      // was added).
+      if (manga != null && resolved.movedHostOf(manga.webUrl) != null) {
+        return Success(manga);
+      }
+
       if (manga != null && manga.propertiesFilled && useCache) {
         return Success(manga);
       }
@@ -79,7 +90,11 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
       final results = await sync(
         dao: _mangaDao,
         values: [
-          await _scrapping(source: resolved, url: (manga?.webUrl).or(url)),
+          await _scrapping(
+            source: resolved,
+            url: (manga?.webUrl).or(url),
+            useCache: useCache,
+          ),
         ],
         logBox: _logBox,
       );

@@ -28,10 +28,11 @@ class GetAllChapterUseCase {
       const SearchChapterParameter(offset: 0, page: 1, limit: 500),
     );
 
-    /// force other source to use cache on every page since only
-    /// mangadex use true pagination, while other source provide all
-    /// chapter on the first fetch
-    final fetchCache = source.builtIn ? useCache : true;
+    // Honor the caller's useCache for every source (issue #220): a refresh
+    // or prefetch (useCache: false) must actually refetch. Only MangaDex
+    // paginates — scraped sources return everything on page 1 — so an
+    // uncached pass costs a single request.
+    final fetchCache = useCache;
 
     final chapters = <Chapter>[];
     var fetchedPages = 0;

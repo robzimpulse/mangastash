@@ -100,4 +100,54 @@ void main() {
       () => source.manga(url: any(named: 'url'), useCache: any(named: 'useCache')),
     );
   });
+
+  test('freezes a stored manga on a host the source no longer serves (#220)', () async {
+    // GetMangaUseCase applies the moved-host freeze gate; this use case was
+    // missed when the gate was added, so a paste of the moved URL scraped a
+    // new-domain result and attached it to the frozen row.
+    const movedUrl = 'https://moved.example.com/manga/one-piece.49';
+    final stored = MangaModel(
+      manga: MangaDrift(
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+        id: 'm-1',
+        title: 'One Piece',
+        coverUrl: 'https://moved.example.com/cover.jpg',
+        author: 'Author',
+        artist: 'Artist',
+        status: 'ongoing',
+        description: 'Description',
+        webUrl: movedUrl,
+        source: 'Manga Katana',
+      ),
+    );
+    when(
+      () => mangaDao.search(webUrls: any(named: 'webUrls')),
+    ).thenAnswer((_) async => [stored]);
+
+    final result = await useCase.execute(
+      source: source,
+      url: movedUrl,
+      useCache: false,
+    );
+
+    final manga = (result as Success<Manga>).data;
+    expect(manga.id, 'm-1');
+    expect(manga.webUrl, movedUrl);
+    verifyNever(
+      () => source.manga(url: any(named: 'url'), useCache: any(named: 'useCache')),
+    );
+    verifyNever(() => mangaDao.adds(values: any(named: 'values')));
+  });
+
+  test('forwards useCache to the scrape (#220)', () async {
+    when(
+      () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+    ).thenAnswer((_) async => const MangaScrapped());
+
+    await useCase.execute(source: source, url: _mangaUrl, useCache: false);
+
+    verify(() => source.manga(url: _mangaUrl, useCache: false)).called(1);
+    verifyNever(() => source.manga(url: _mangaUrl, useCache: true));
+  });
 }
