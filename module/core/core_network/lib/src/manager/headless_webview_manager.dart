@@ -159,6 +159,34 @@ void handleRejectedImage(
   completer.safeCompleteError(Exception('Error fetch image'));
 }
 
+/// The script injected into the page that fetches [url] with [headers] and
+/// posts the data-url result through the `resolved`/`reject` bridge handlers.
+///
+/// Every Dart value is emitted through [jsLiteral] (JSON encoding plus
+/// U+2028/2029 escaping) so arbitrary URLs and header maps stay valid JS
+/// literals: raw interpolation here produced a SyntaxError whose only
+/// symptom was the fetch hanging until its timeout (#213).
+@visibleForTesting
+String imageScript({required String url, Map<String, String>? headers}) {
+  final fetchOptions =
+      headers != null ? ', ${jsLiteral({'headers': headers})}' : '';
+  return '''
+        const toDataURL = url => fetch(url$fetchOptions)
+          .then(response => response.blob())
+          .then(blob => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          }));
+
+        toDataURL(${jsLiteral(url)}).then(
+          e => window.flutter_inappwebview.callHandler('resolved', e),
+          e => window.flutter_inappwebview.callHandler('reject', e),
+        );
+        ''';
+}
+
 /// Canonical cache key for the HTML cache: pages loaded with different
 /// injected scripts produce different DOMs, so the scripts are part of the
 /// key. Both the cache read and write in [_fetch] must go through this —
@@ -657,34 +685,12 @@ class HeadlessWebviewManager
   }) async {
     final Completer<String> completer = Completer();
 
-    String stringHeaders = '';
-
-    if (headers != null) {
-      stringHeaders = ', {headers: ${headers.toString()}}';
-    }
-
     await _fetch(
       uri: WebUri(url),
       delegate: _log.inAppWebviewObserver,
       useCache: useCache,
       timeout: timeout,
-      scripts: [
-        '''
-        const toDataURL = url => fetch(url $stringHeaders)
-          .then(response => response.blob())
-          .then(blob => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          }));
-
-        toDataURL('$url').then(
-          e => window.flutter_inappwebview.callHandler('resolved', e),
-          e => window.flutter_inappwebview.callHandler('reject', e),
-        );
-        ''',
-      ],
+      scripts: [imageScript(url: url, headers: headers)],
       javascriptHandlers: {
         'resolved':
             (args) =>
