@@ -331,12 +331,23 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
 
   Widget _appBarBackground() {
     return _builder(
-      buildWhen: (prev, curr) => prev.manga?.coverUrl != curr.manga?.coverUrl,
+      buildWhen:
+          (prev, curr) =>
+              prev.manga?.coverUrl != curr.manga?.coverUrl ||
+              prev.isLoadingManga != curr.isLoadingManga ||
+              prev.errorManga != curr.errorManga,
       builder: (context, state) {
         final url = state.manga?.coverUrl;
+        // Failure means the manga never loaded: a refresh failure over an
+        // already-loaded manga keeps its content (and its error surfaces in
+        // the chapter lane) — the app bar is only dead when there is
+        // nothing to show (issue #216 design, 2026-12-01).
+        final failed =
+            !state.isLoadingManga && state.manga == null &&
+            state.errorManga != null;
 
         Widget view;
-        if (url == null) {
+        if (state.isLoadingManga && url == null) {
           view = const Center(
             child: SizedBox(
               width: 32,
@@ -344,6 +355,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               child: CircularProgressIndicator(),
             ),
           );
+        } else if (url == null) {
+          // Loaded without a cover (or failed): the placeholder alone. The
+          // failure case gets its message and Reload above the overlays.
+          view = const Center(child: Icon(Icons.broken_image_outlined));
         } else {
           view = CachedNetworkImage(
             fit: BoxFit.cover,
@@ -389,6 +404,32 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                 ),
               ),
             ),
+            // Error text (the ListWidget style) + Reload sit ABOVE the dim
+            // overlay and gradient, or they would render behind it and
+            // never paint.
+            if (failed)
+              Positioned.fill(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          state.errorManga.toString(),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton(
+                          onPressed:
+                              () => _cubit(context)?.init(useCache: false),
+                          child: const Text('Reload'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },
