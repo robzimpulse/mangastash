@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../mock/mock_sources.dart';
+
 class MockSearchChapterUseCase extends Mock implements SearchChapterUseCase {}
 
 class MockLogBox extends Mock implements LogBox {}
@@ -175,5 +177,53 @@ void main() {
     expect(captured, hasLength(1));
     final first = captured.first as SourceSearchChapterParameter;
     expect(first.parameter.limit, 500);
+  });
+
+  test('honors useCache: false for a scraped source (#220)', () async {
+    // The old `source.builtIn ? useCache : true` forced scraped sources to
+    // always read the cache, so a refresh or prefetch could never refetch.
+    final source = mockScrapedSource(name: 'Manga Katana');
+    when(
+      () => searchChapterUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => _page(chapters: [_chapter1], hasNextPage: false));
+
+    final result = await useCase.execute(
+      source: source,
+      mangaId: _mangaId,
+      useCache: false,
+    );
+
+    expect(result, [_chapter1]);
+    verify(
+      () => searchChapterUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: false,
+      ),
+    ).called(1);
+  });
+
+  test('honors useCache: false for a built-in source (#220)', () async {
+    when(
+      () => searchChapterUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => _page(chapters: [_chapter1], hasNextPage: false));
+
+    await useCase.execute(
+      source: MangaDexSourceExternal(),
+      mangaId: _mangaId,
+      useCache: false,
+    );
+
+    verify(
+      () => searchChapterUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: false,
+      ),
+    ).called(1);
   });
 }

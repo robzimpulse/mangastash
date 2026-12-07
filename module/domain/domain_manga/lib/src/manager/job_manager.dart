@@ -220,7 +220,9 @@ class JobManager
       future: _jobDao.add(
         JobTablesCompanion.insert(
           type: JobTypeEnum.prefetchChapters,
-          source: Value(mangaId),
+          // Issue #220: this was Value(mangaId) — the job row recorded the
+          // manga id as its source, unlike prefetchChapter/prefetchManga.
+          source: Value(source.name),
           mangaId: Value(mangaId),
         ),
       ),

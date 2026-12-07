@@ -242,6 +242,63 @@ void main() {
         await store.dispose();
       },
     );
+
+    test('retrieveCacheData completes with the lookup error and retries cleanly', () async {
+      when(
+        () => repo.get(any()),
+      ).thenAnswer((_) async => throw Exception('repo boom'));
+
+      final store = CustomCacheStore(_FakeConfig(repo: repo, fileSystem: fileSystem));
+
+      // The raw Completer + .then this replaces never completed on error:
+      // _futureCache['a'] stayed forever and every later lookup hung.
+      await expectLater(
+        store.retrieveCacheData('a'),
+        throwsA(isA<Exception>()),
+      );
+
+      // A retry must go back to the repository — proving the failed entry
+      // was removed from _futureCache.
+      final object = _object(id: 1, key: 'a');
+      fs.file('a.html').createSync(recursive: true);
+      when(() => repo.get(any())).thenAnswer((_) async => object);
+      when(() => repo.updateOrInsert(any())).thenAnswer((_) async => object);
+
+      expect(await store.retrieveCacheData('a'), same(object));
+
+      await store.dispose();
+    });
+
+    test('dispose cancels the pending scheduled cleanup', () {
+      fakeAsync((async) {
+        when(() => repo.get(any())).thenAnswer((_) async => null);
+        when(
+          () => repo.getObjectsOverCapacity(any()),
+        ).thenAnswer((_) async => <CacheObject>[]);
+        when(
+          () => repo.getOldObjects(any()),
+        ).thenAnswer((_) async => <CacheObject>[]);
+
+        final store = CustomCacheStore(_FakeConfig(repo: repo, fileSystem: fileSystem))
+          ..cleanupRunMinInterval = const Duration(minutes: 1);
+
+        // Arms the cleanup timer (retrieveCacheData -> _scheduleCleanup)
+        // and settles the lookup without firing the 1-minute timer.
+        store.retrieveCacheData('a');
+        async.flushMicrotasks();
+
+        store.dispose();
+        async.flushMicrotasks();
+
+        // Pre-fix, the dangling timer fired _cleanupCache against the
+        // closed repository here; it must never run.
+        async.flushTimers();
+
+        verifyNever(() => repo.getObjectsOverCapacity(any()));
+        verifyNever(() => repo.getOldObjects(any()));
+      });
+    },
+    );
   });
 
   group('CustomCacheManager', () {

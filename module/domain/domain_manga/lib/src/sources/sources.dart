@@ -10,6 +10,7 @@
 // Before a registry is bound (or after it is unbound) only the built-in
 // MangaDex source resolves.
 import 'package:collection/collection.dart';
+import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 
 import '../manager/source_registry.dart';
@@ -34,9 +35,22 @@ class Sources {
     return values.firstWhereOrNull((e) => e.name == name);
   }
 
+  /// Mirrors `SourceRegistry.fromHost` over [values]: both the source's
+  /// `baseUrl` and its script-header `hosts` compare through
+  /// `normalizedHostOf` (lowercased, one leading `www.` stripped), so
+  /// `www.`-prefixed and secondary hosts resolve like the moved-source
+  /// predicate judges them (issue #220 — the old exact `baseUrl`-host
+  /// comparison matched neither). Scans [values] directly, like [fromName]:
+  /// test doubles stub `values`, not the registry's own lookup.
   static SourceExternal? fromHost(String host) {
+    final normalized = normalizedHostOf('https://$host');
+    if (normalized == null) return null;
+
     return values.firstWhereOrNull(
-      (e) => Uri.tryParse(e.baseUrl)?.host == host,
+      (e) => {
+        normalizedHostOf(e.baseUrl),
+        ...e.hosts.map((h) => normalizedHostOf('https://$h')),
+      }.contains(normalized),
     );
   }
 }

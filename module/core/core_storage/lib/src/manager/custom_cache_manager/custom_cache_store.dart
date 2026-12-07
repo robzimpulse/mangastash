@@ -102,25 +102,35 @@ class CustomCacheStore implements CacheStore {
       }
     }
     if (!_futureCache.containsKey(key)) {
-      final completer = Completer<CacheObject?>();
-      _getCacheDataFromDatabase(key).then((cacheObject) async {
-        if (cacheObject?.id != null && !await _fileExists(cacheObject)) {
-          final provider = await _cacheInfoRepository;
-          await provider.delete(cacheObject!.id!);
-          cacheObject = null;
-        }
-
-        if (cacheObject == null) {
-          _memCache.remove(key);
-        } else {
-          _memCache[key] = cacheObject;
-        }
-        completer.complete(cacheObject);
+      _futureCache[key] = _loadFromDatabase(key).whenComplete(() {
         _futureCache.remove(key);
       });
-      _futureCache[key] = completer.future;
     }
     return _futureCache[key];
+  }
+
+  /// Loads the cache entry for [key] from the repository, dropping it when
+  /// the backing file vanished. Errors propagate to [retrieveCacheData]'s
+  /// caller, and [retrieveCacheData] removes the `_futureCache` entry in
+  /// `whenComplete` — a failed lookup is retryable instead of wedging the
+  /// key forever. The raw `Completer` + `.then` this replaces had no error
+  /// path: a repository failure never completed the future and never
+  /// removed the entry, hanging every later lookup for that key (#219).
+  Future<CacheObject?> _loadFromDatabase(String key) async {
+    var cacheObject = await _getCacheDataFromDatabase(key);
+
+    if (cacheObject?.id != null && !await _fileExists(cacheObject)) {
+      final provider = await _cacheInfoRepository;
+      await provider.delete(cacheObject!.id!);
+      cacheObject = null;
+    }
+
+    if (cacheObject == null) {
+      _memCache.remove(key);
+    } else {
+      _memCache[key] = cacheObject;
+    }
+    return cacheObject;
   }
 
   @override
@@ -264,6 +274,10 @@ class CustomCacheStore implements CacheStore {
 
   @override
   Future<void> dispose() async {
+    // A pending cleanup timer would fire _cleanupCache against the closed
+    // repository after this method returns (#219).
+    _scheduledCleanup?.cancel();
+    _scheduledCleanup = null;
     final provider = await _cacheInfoRepository;
     await provider.close();
   }
