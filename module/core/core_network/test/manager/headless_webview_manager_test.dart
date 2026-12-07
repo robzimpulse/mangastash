@@ -6,6 +6,7 @@
 // (source_script_runner_test.dart).
 // Run: fvm flutter test test/manager/headless_webview_manager_test.dart
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
@@ -193,6 +194,53 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       verifyNever(() => cache.getFileFromCache(any()));
+    });
+  });
+
+  group('imageScript', () {
+    test('json-encodes headers as a fetch options object', () {
+      final script = imageScript(
+        url: 'https://example.com/image.png',
+        headers: {'Referer': 'https://example.com/'},
+      );
+
+      expect(script, contains('"headers":{"Referer":"https://example.com/"}'));
+      // No Dart Map.toString() artifact (unquoted key, unquoted value).
+      expect(script, isNot(contains('{Referer:')));
+    });
+
+    test('emits no fetch options when headers are null', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      expect(script, contains('fetch(url)'));
+      expect(script, isNot(contains('{headers')));
+    });
+
+    test('emits the url as a double-quoted json literal', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      expect(script, contains('toDataURL("https://example.com/image.png")'));
+    });
+
+    test('escapes quotes, backslashes and newlines in the url', () {
+      const url = "https://example.com/a'b\\c\nd.png";
+      final script = imageScript(url: url);
+
+      expect(script, contains('toDataURL(${jsonEncode(url)})'));
+    });
+
+    test('escapes u2028/u2029 in header values', () {
+      // Built programmatically so this source never carries a raw U+2028 or
+      // a decodable \uXXXX escape (see the CLAUDE.md lesson from #115).
+      final separator = String.fromCharCode(0x2028);
+      final escaped = '${String.fromCharCode(0x5c)}u2028';
+      final script = imageScript(
+        url: 'https://example.com/image.png',
+        headers: {'X-Test': 'a${separator}b'},
+      );
+
+      expect(script, contains(escaped));
+      expect(script.contains(separator), isFalse);
     });
   });
 
