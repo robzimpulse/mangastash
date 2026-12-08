@@ -29,7 +29,7 @@ jobs:
       - name: 'Install Flutter'
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
@@ -56,16 +56,13 @@ jobs:
           clean: true
 
       # The workflow file comes from the PR, but this job builds master's code:
-      # install the Flutter version master pins in its own .fvmrc, not the PR's
-      # pin, or an SDK-bump PR compiles master on an SDK it never ran on (#199).
-      - name: 'Read Baseline Flutter Version'
-        id: fvm
-        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
-
+      # checking out master first means flutter-version-file reads master's own
+      # .fvmrc (not the PR's pin), so an SDK-bump PR does not compile master on
+      # an SDK it never ran on (#199).
       - name: 'Install Flutter'
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ steps.fvm.outputs.version }}
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
@@ -113,7 +110,7 @@ jobs:
       - name: 'Install Flutter'
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
