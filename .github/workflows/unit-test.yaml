@@ -46,10 +46,43 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: read
     outputs:
-      pct: ${{ steps.calc.outputs.pct }}
+      pct: ${{ steps.annotated.outputs.pct || steps.calc.outputs.pct }}
     steps:
+      - name: 'Read Baseline Annotation'
+        id: annotated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          pct=""
+          runs_json=$(gh api "repos/$REPO/commits/$BASE_SHA/check-runs?check_name=unit-test" 2>/dev/null || true)
+          if [ -n "$runs_json" ]; then
+            run_id=$(printf '%s' "$runs_json" | jq -r '[.check_runs[] | select(.app.slug=="github-actions" and .conclusion=="success")] | sort_by(.completed_at) | last | .id // empty' 2>/dev/null || true)
+            if [ -n "$run_id" ]; then
+              ann_json=$(gh api "repos/$REPO/check-runs/$run_id/annotations" 2>/dev/null || true)
+              if [ -n "$ann_json" ]; then
+                candidate=$(printf '%s' "$ann_json" | jq -r '[.[] | select(.title=="coverage-baseline") | .message] | last // empty' 2>/dev/null || true)
+                if printf '%s' "$candidate" | grep -Eq '^[0-9]+\.[0-9]{2}$'; then
+                  pct="$candidate"
+                fi
+              fi
+            fi
+          fi
+          if [ -n "$pct" ]; then
+            echo "pct=$pct" >> "$GITHUB_OUTPUT"
+            echo "Baseline source: annotation ($pct)"
+          else
+            echo "Baseline source: rebuild (no coverage-baseline annotation)"
+          fi
+
       - name: 'Git Checkout Baseline (Master)'
+        if: steps.annotated.outputs.pct == ''
         uses: actions/checkout@v4
         with:
           ref: master
@@ -60,6 +93,7 @@ jobs:
       # .fvmrc (not the PR's pin), so an SDK-bump PR does not compile master on
       # an SDK it never ran on (#199).
       - name: 'Install Flutter'
+        if: steps.annotated.outputs.pct == ''
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
@@ -67,21 +101,27 @@ jobs:
           cache: true
 
       - name: 'Install Melos'
+        if: steps.annotated.outputs.pct == ''
         run: dart pub global activate melos 6.2.0
 
       - name: 'Install Cobertura'
+        if: steps.annotated.outputs.pct == ''
         run: dart pub global activate cobertura
 
       - name: 'Install Dependency'
+        if: steps.annotated.outputs.pct == ''
         run: melos get
 
       - name: 'Install Lcov'
+        if: steps.annotated.outputs.pct == ''
         run: sudo apt-get update && sudo apt-get install -y lcov
 
       - name: 'Generate Code Coverage'
+        if: steps.annotated.outputs.pct == ''
         run: melos coverage:merged
 
       - name: 'Extract Percentage'
+        if: steps.annotated.outputs.pct == ''
         id: calc
         run: |
           FILE="coverage/html/lcov.info"
@@ -146,14 +186,27 @@ jobs:
 
       - name: 'Extract Percentage'
         id: calc
+        env:
+          IS_MASTER_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |
           FILE="coverage/html/lcov.info"
           if [ -f "$FILE" ]; then
             VAL=$(awk -F: '/^LH/ {hit += $2} /^LF/ {found += $2} END {if (found > 0) printf "%.2f", (hit/found)*100; else print "0.00"}' "$FILE")
-            echo "pct=$VAL" >> $GITHUB_OUTPUT
+            echo "pct=$VAL" >> "$GITHUB_OUTPUT"
             echo "Successfully extracted PR: $VAL%"
+            if [ "$IS_MASTER_PUSH" = "true" ]; then
+              echo "::notice title=coverage-baseline::$VAL"
+            fi
+            {
+              echo "### Coverage"
+              echo "Total line coverage: **${VAL}%**"
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "pct=0.00" >> $GITHUB_OUTPUT
+            echo "pct=0.00" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Coverage"
+              echo "lcov.info not found"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   report:
