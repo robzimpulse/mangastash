@@ -189,8 +189,8 @@ class GetItServiceLocator implements ServiceLocator {
     ScopeDisposeFunc? dispose,
   }) {
     return _getIt.pushNewScope(
-      init: (getit) {
-        init?.call(getit as ServiceLocator);
+      init: (_) {
+        init?.call(this);
       },
       scopeName: scopeName,
       dispose: dispose,
