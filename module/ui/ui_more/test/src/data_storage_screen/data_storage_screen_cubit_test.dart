@@ -1,5 +1,6 @@
 /// Tests for [DataStorageScreenCubit]: backup writing with rotation,
 /// loading-flag safety on failure, and restore state toggling.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
@@ -155,6 +156,38 @@ void main() {
         throwsA(isA<Exception>()),
       );
       expect(cubit.state.isRestoring, isFalse);
+    });
+  });
+
+  group('backup flow guards (#221)', () {
+    test('a second tap while the dump runs does not start another backup (#221)', () async {
+      final gate = Completer<Uint8List>();
+      var calls = 0;
+      when(() => database.backup()).thenAnswer((_) {
+        calls++;
+        return gate.future;
+      });
+
+      final first = cubit.addBackupFromDatabase();
+      await Future<void>.delayed(Duration.zero);
+      // The dump is still running: this tap must be a guarded no-op — the
+      // old code ran a second full backup concurrently.
+      await cubit.addBackupFromDatabase();
+      gate.complete(Uint8List.fromList([1]));
+
+      await first;
+
+      expect(calls, 1);
+      expect(cubit.state.isLoadingBackup, isFalse);
+    });
+
+    test('a failing listing does not strand isLoadingListBackup (#221)', () async {
+      final throwingDir = _MockDirectory();
+      when(() => getBackupPathUseCase.backupPath).thenReturn(throwingDir);
+      when(() => throwingDir.list()).thenThrow(Exception('list failed'));
+
+      await expectLater(cubit.refreshListBackup(), throwsA(anything));
+      expect(cubit.state.isLoadingListBackup, isFalse);
     });
   });
 }

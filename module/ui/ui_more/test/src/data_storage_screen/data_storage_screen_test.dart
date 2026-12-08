@@ -99,7 +99,10 @@ void main() {
 
   /// Pumps [DataStorageScreen] on top of a base page on a real route, so the
   /// app bar back button exists and pop-blocking can be exercised.
-  Future<void> pumpScreenOnRoute(WidgetTester tester) async {
+  Future<void> pumpScreenOnRoute(
+    WidgetTester tester, {
+    Future<bool?> Function()? onDeleteBackupConfirmation,
+  }) async {
     final filesDir = MemoryFileSystem().directory(
       '/files',
     )..createSync(recursive: true);
@@ -123,6 +126,8 @@ void main() {
             filePickerUseCase: filePickerUseCase,
             fileDao: fileDao,
             onRestoreBackupConfirmation: () async => true,
+            onDeleteBackupConfirmation:
+                onDeleteBackupConfirmation ?? () async => false,
           ),
         ),
       ),
@@ -222,5 +227,61 @@ void main() {
 
     expect(find.text('Failed adding backup'), findsOneWidget);
     expect(find.text('Success adding backup'), findsNothing);
+  });
+
+  testWidgets('delete failure shows failure snackbar (#221)', (tester) async {
+    final file = backupDir.childFile('1000.sqlite');
+    file.writeAsStringSync('backup');
+    await cubit.refreshListBackup();
+    // The row is listed, but the file vanishes before the delete runs:
+    // file.delete() throws and the snackbar must report it.
+    file.deleteSync();
+    await pumpScreenOnRoute(tester, onDeleteBackupConfirmation: () async => true);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Delete'));
+    await pumpFrames(tester);
+
+    expect(find.text('Failed delete backup'), findsOneWidget);
+    expect(find.text('Success delete backup'), findsNothing);
+  });
+
+  testWidgets('share failure shows failure snackbar (#221)', (tester) async {
+    final file = backupDir.childFile('1001.sqlite');
+    file.writeAsStringSync('backup');
+    await cubit.refreshListBackup();
+    // readAsBytes (inside the new try) throws for the vanished file —
+    // SharePlus itself stays untouched.
+    file.deleteSync();
+    await pumpScreenOnRoute(tester);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Share'));
+    await pumpFrames(tester);
+
+    expect(find.text('Failed share backup database'), findsOneWidget);
+    expect(find.text('Success share backup database'), findsNothing);
+  });
+
+  testWidgets('save failure shows failure snackbar (#221)', (tester) async {
+    backupDir.childFile('1002.sqlite').writeAsStringSync('backup');
+    await cubit.refreshListBackup();
+    when(
+      () => fileSaverUseCase.execute(
+        filename: any(named: 'filename'),
+        data: any(named: 'data'),
+      ),
+    ).thenThrow(Exception('saver failed'));
+    await pumpScreenOnRoute(tester);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Save to File'));
+    await pumpFrames(tester);
+
+    expect(find.text('Failed save backup to file'), findsOneWidget);
+    expect(find.text('Success save backup to file'), findsNothing);
   });
 }

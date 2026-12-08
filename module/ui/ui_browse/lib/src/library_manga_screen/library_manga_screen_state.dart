@@ -27,8 +27,11 @@ class LibraryMangaScreenState extends Equatable {
   List<Manga> get filteredMangas {
     final title = mangaTitle;
     if (isSearchActive && title != null) {
+      // Both sides lowercase: the query kept its case, so any uppercase
+      // character in it matched nothing (#221).
+      final query = title.toLowerCase();
       return mangas
-          .where((manga) => manga.title?.toLowerCase().contains(title) == true)
+          .where((manga) => manga.title?.toLowerCase().contains(query) == true)
           .toList();
     }
     return mangas;
