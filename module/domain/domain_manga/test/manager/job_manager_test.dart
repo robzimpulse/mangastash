@@ -19,7 +19,7 @@ import 'package:domain_manga/src/use_case/parameter/listen_search_parameter_use_
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
-import 'package:manga_service_drift/src/database/memory_executor.dart';
+import 'package:manga_service_drift/testing.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 

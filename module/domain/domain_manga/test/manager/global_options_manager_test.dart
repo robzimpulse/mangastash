@@ -12,7 +12,7 @@ import 'package:domain_manga/src/manager/source_registry.dart';
 import 'package:domain_manga/src/sources/script_source_external.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manga_service_drift/src/database/memory_executor.dart';
+import 'package:manga_service_drift/testing.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockRunSourceScriptUseCase extends Mock

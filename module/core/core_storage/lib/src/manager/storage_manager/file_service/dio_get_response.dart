@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+// flutter_cache_manager does not export its mime converter.
+// ignore: implementation_imports
 import 'package:flutter_cache_manager/src/web/mime_converter.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:universal_io/io.dart';

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:file/file.dart' show FileSystemException;
 import 'package:flutter_cache_manager/file.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+// flutter_cache_manager does not export CacheStore; CustomCacheStore forks it.
+// ignore: implementation_imports
 import 'package:flutter_cache_manager/src/cache_store.dart';
 
 /// Invoked before an evicted cache file is deleted, giving caches a chance

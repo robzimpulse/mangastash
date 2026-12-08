@@ -9,7 +9,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
-import 'package:manga_service_drift/src/database/memory_executor.dart';
+import 'package:manga_service_drift/testing.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../mock/mock_sources.dart';

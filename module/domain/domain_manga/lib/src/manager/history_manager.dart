@@ -5,7 +5,7 @@
 import 'dart:async';
 
 import 'package:core_storage/core_storage.dart';
-import 'package:entity_manga/src/manga_chapter.dart';
+import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:rxdart/rxdart.dart';
 
