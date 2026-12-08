@@ -34,15 +34,17 @@ jobs:
       - name: 'Build Application'
         run: flutter build linux --release
       - name: 'Compress Build'
-        run: tar -czf mangastash-Linux.tar.gz -C build/linux/x64/release/bundle .
+        run: tar -czf build/mangastash-linux.tar.gz -C build/linux/x64/release/bundle .
       - name: 'Save Artifact'
         id: upload_artifact
         uses: actions/upload-artifact@v4
         with:
           name: build-linux
-          path: build/linux/x64/release/bundle/build-linux.tar.gz
+          path: build/mangastash-linux.tar.gz
+          if-no-files-found: error
       - name: 'Attach artifact to release tag'
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: build/linux/x64/release/bundle/build-linux.tar.gz
+          files: build/mangastash-linux.tar.gz
+          fail_on_unmatched_files: true

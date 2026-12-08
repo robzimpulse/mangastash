@@ -56,11 +56,13 @@ jobs:
         with:
           name: release-web-${{ matrix.target }}
           path: build/web-${{ matrix.target }}.zip
+          if-no-files-found: error
       - name: 'Attach artifact to release tag'
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: build/release-web-${{ matrix.target }}.zip
+          files: build/web-${{ matrix.target }}.zip
+          fail_on_unmatched_files: true
       - name: 'Deploy to Firebase'
         if: ${{ matrix.target == 'firebase'}}
         uses: FirebaseExtended/action-hosting-deploy@v0
