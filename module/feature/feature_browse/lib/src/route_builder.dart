@@ -252,7 +252,12 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
           return SearchMangaScreen.create(
             locator: locator,
             onTapBrowseSources: () {
-              context.push(BrowseRoutePath.browse);
+              // `go`, not `push`: BrowseRoutePath.browse is a
+              // StatefulShellBranch root, not a top-level route — go_router
+              // 17 fails a Navigator key-reservation assertion on push and
+              // renders a blank page (verified by a runtime probe,
+              // 2026-12-01; issue #221).
+              context.go(BrowseRoutePath.browse);
             },
             onTapFilter: (param) {
               return context.push(
