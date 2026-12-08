@@ -46,7 +46,7 @@ import 'package:core_environment/core_environment.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:mutex/mutex.dart';
@@ -157,6 +157,34 @@ void handleRejectedImage(
     extra: {'url': url, 'error': args.toString()},
   );
   completer.safeCompleteError(Exception('Error fetch image'));
+}
+
+/// The script injected into the page that fetches [url] with [headers] and
+/// posts the data-url result through the `resolved`/`reject` bridge handlers.
+///
+/// Every Dart value is emitted through [jsLiteral] (JSON encoding plus
+/// U+2028/2029 escaping) so arbitrary URLs and header maps stay valid JS
+/// literals: raw interpolation here produced a SyntaxError whose only
+/// symptom was the fetch hanging until its timeout (#213).
+@visibleForTesting
+String imageScript({required String url, Map<String, String>? headers}) {
+  final fetchOptions =
+      headers != null ? ', ${jsLiteral({'headers': headers})}' : '';
+  return '''
+        const toDataURL = url => fetch(url$fetchOptions)
+          .then(response => response.blob())
+          .then(blob => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          }));
+
+        toDataURL(${jsLiteral(url)}).then(
+          e => window.flutter_inappwebview.callHandler('resolved', e),
+          e => window.flutter_inappwebview.callHandler('reject', e),
+        );
+        ''';
 }
 
 /// Canonical cache key for the HTML cache: pages loaded with different
@@ -371,7 +399,17 @@ class HeadlessWebviewManager
     await Future.wait([
       for (final instance in _instances.values) instance.dispose(),
     ]);
+    // The loop above bypasses _disposeWebview, so nothing untracked the
+    // instances it disposed — clear them instead of retaining dead
+    // webviews (issue #217).
+    _instances.clear();
   }
+
+  /// How many webviews are currently tracked for `MainActivity`'s renderer
+  /// termination (see [_terminateRenderer]); exposed for the
+  /// dispose-clears-the-map test (issue #217).
+  @visibleForTesting
+  int get trackedWebviewCount => _instances.length;
 
   @override
   Future<String> image(
@@ -647,34 +685,12 @@ class HeadlessWebviewManager
   }) async {
     final Completer<String> completer = Completer();
 
-    String stringHeaders = '';
-
-    if (headers != null) {
-      stringHeaders = ', {headers: ${headers.toString()}}';
-    }
-
     await _fetch(
       uri: WebUri(url),
       delegate: _log.inAppWebviewObserver,
       useCache: useCache,
       timeout: timeout,
-      scripts: [
-        '''
-        const toDataURL = url => fetch(url $stringHeaders)
-          .then(response => response.blob())
-          .then(blob => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          }));
-
-        toDataURL('$url').then(
-          e => window.flutter_inappwebview.callHandler('resolved', e),
-          e => window.flutter_inappwebview.callHandler('reject', e),
-        );
-        ''',
-      ],
+      scripts: [imageScript(url: url, headers: headers)],
       javascriptHandlers: {
         'resolved':
             (args) =>
@@ -726,122 +742,149 @@ class HeadlessWebviewManager
       }
     }
 
-    // A Cloudflare challenge sometimes clears on a plain reload, so a
-    // challenge-shaped snapshot is retried once in a fresh webview; anything
-    // else (null html, timeouts) propagates as before.
-    Future<(String, String?)> attempt() async {
-      // Script errors arrive over the bridge —
-      // evaluateJavascript neither awaits JS Promises nor reliably surfaces
-      // uncaught JS errors. The bridge message can land shortly AFTER
-      // evaluateJavascript resolves, so error checks race a short grace
-      // window instead of trusting call ordering. Fresh per attempt: a
-      // Cloudflare retry re-runs the scripts with clean state.
-      ScriptEvaluationException? scriptError;
-      final scriptErrorCompleter = Completer<void>();
+    // Renderer-loss wiring, mirroring runOnPage: every headless webview of
+    // the app shares one Android renderer process, so a death while this
+    // page loads must fail the fetch at once instead of waiting out its
+    // whole timeout (issue #217 — the image path never registered a
+    // waiter). terminateWhenUnresponsive stays unset: a heavy page must
+    // not be killed for being slow to load.
+    final rendererLost = Completer<void>()..future.ignore();
+    _loadWaiters.add(rendererLost);
+    try {
+      // A Cloudflare challenge sometimes clears on a plain reload, so a
+      // challenge-shaped snapshot is retried once in a fresh webview;
+      // anything else (null html, timeouts) propagates as before.
+      Future<(String, String?)> attempt() async {
+        // Script errors arrive over the bridge —
+        // evaluateJavascript neither awaits JS Promises nor reliably
+        // surfaces uncaught JS errors. The bridge message can land shortly
+        // AFTER evaluateJavascript resolves, so error checks race a short
+        // grace window instead of trusting call ordering. Fresh per
+        // attempt: a Cloudflare retry re-runs the scripts with clean state.
+        ScriptEvaluationException? scriptError;
+        final scriptErrorCompleter = Completer<void>();
 
-      final handlers = {
-        ...?javascriptHandlers,
-        'scriptError': (List<dynamic> args) {
-          final report = args.firstOrNull;
-          final index = report is Map ? report['script'] : '?';
-          final error = report is Map ? report['error'] : args;
-          _log.log(
-            'Injected script #$index threw: $error',
-            name: 'HeadlessWebviewManager',
-            extra: {'url': uri.toString(), 'script': index, 'error': error},
-          );
-          scriptError = ScriptEvaluationException(
-            scriptIndex: index is int ? index : -1,
-            error: error.toString(),
-            url: uri.toString(),
-          );
-          scriptErrorCompleter.safeComplete();
-        },
-      };
+        final handlers = {
+          ...?javascriptHandlers,
+          'scriptError': (List<dynamic> args) {
+            final report = args.firstOrNull;
+            final index = report is Map ? report['script'] : '?';
+            final error = report is Map ? report['error'] : args;
+            _log.log(
+              'Injected script #$index threw: $error',
+              name: 'HeadlessWebviewManager',
+              extra: {'url': uri.toString(), 'script': index, 'error': error},
+            );
+            scriptError = ScriptEvaluationException(
+              scriptIndex: index is int ? index : -1,
+              error: error.toString(),
+              url: uri.toString(),
+            );
+            scriptErrorCompleter.safeComplete();
+          },
+        };
 
-      final webview = await _loadPage(
-        uri: uri,
-        delegate: delegate,
-        handlers: handlers,
-        timeout: effectiveTimeout,
-        initialUserScripts: initialUserScripts,
-        scripts: scripts,
-      );
+        final webview = await _loadPage(
+          uri: uri,
+          delegate: delegate,
+          handlers: handlers,
+          timeout: effectiveTimeout,
+          initialUserScripts: initialUserScripts,
+          scripts: scripts,
+          onRendererGone: _onRendererLost,
+          rendererLost: rendererLost,
+        );
 
-      // Everything after the load stage runs under one bounded wait: a wedged
-      // renderer that never answers evaluateJavascript/getHtml/getTitle would
-      // otherwise hang here forever and, via the dedupe maps' whenComplete,
-      // poison every concurrent caller for this URL.
-      Future<(String?, String?)> snapshot() async {
-        for (final (index, script) in scripts.indexed) {
-          if (script.isEmpty) continue;
-          await Future.delayed(const Duration(milliseconds: 250));
-          // Wrapped so JS errors are reported over the bridge (scriptError)
-          // instead of vanishing. The bridge call can land just after
-          // evaluateJavascript resolves, hence the grace window.
-          await webview.webViewController?.evaluateJavascript(
-            source: wrapScript(script, index: index),
-          );
-          delegate.onRunJavascript(script: script);
-          await Future.any([
-            scriptErrorCompleter.future,
-            Future.delayed(const Duration(milliseconds: 500)),
-          ]);
-          if (scriptError != null) {
-            throw scriptError!;
+        // Everything after the load stage runs under one bounded wait: a
+        // wedged renderer that never answers evaluateJavascript/getHtml/
+        // getTitle would otherwise hang here forever and, via the dedupe
+        // maps' whenComplete, poison every concurrent caller for this URL.
+        Future<(String?, String?)> snapshot() async {
+          for (final (index, script) in scripts.indexed) {
+            if (script.isEmpty) continue;
+            await Future.delayed(const Duration(milliseconds: 250));
+            // Wrapped so JS errors are reported over the bridge
+            // (scriptError) instead of vanishing. The bridge call can land
+            // just after evaluateJavascript resolves, hence the grace
+            // window.
+            await webview.webViewController?.evaluateJavascript(
+              source: wrapScript(script, index: index),
+            );
+            delegate.onRunJavascript(script: script);
+            await Future.any([
+              scriptErrorCompleter.future,
+              Future.delayed(const Duration(milliseconds: 500)),
+            ]);
+            if (scriptError != null) {
+              throw scriptError!;
+            }
           }
+
+          await signalComplete;
+
+          return (
+            await webview.webViewController?.getHtml(),
+            await webview.webViewController?.getTitle(),
+          );
         }
 
-        await signalComplete;
+        String? html;
+        String? title;
+        try {
+          // The bridge wait is the image path's long phase: a renderer
+          // death after the page loaded must fail the fetch at once too,
+          // not wait out the whole timeout (issue #217, review on #231).
+          final result = await Future.any<Object>([
+            snapshot().timeout(effectiveTimeout),
+            rendererLost.future.then<Object>(
+              (_) => throw const _RendererGoneException(),
+            ),
+          ]);
+          (html, title) = result as (String?, String?);
+        } catch (e, st) {
+          delegate.set(error: e, stackTrace: st, loading: false);
+          // Bounded like the script runs' teardown (#217): a hung native
+          // dispose must not hold _fetch — the dedupe map's whenComplete
+          // can only drop the key once this settles.
+          await _disposeBounded(webview);
+          rethrow;
+        }
 
-        return (
-          await webview.webViewController?.getHtml(),
-          await webview.webViewController?.getTitle(),
+        await _disposeBounded(webview);
+
+        if (html == null) {
+          delegate.set(error: Exception('Null Html'), loading: false);
+          throw FailedParsingHtmlException(uri.toString());
+        }
+
+        return (html, title);
+      }
+
+      final (html, _) = await fetchWithCloudflareRetry(
+        url: uri.toString(),
+        attemptCount: 2,
+        delay: _cloudflareRetryDelay,
+        // Parity with the other failure paths: the observer (diagnostics
+        // screen) must see the terminal error state when attempts run out,
+        // not only the per-attempt ones.
+        onExhausted: (error) => delegate.set(error: error, loading: false),
+        attempt: attempt,
+      );
+
+      if (cacheAllowed) {
+        await _htmlCacheManager.putFile(
+          key,
+          utf8.encode(html),
+          fileExtension: 'html',
+          maxAge: const Duration(minutes: 30),
         );
       }
 
-      String? html;
-      String? title;
-      try {
-        (html, title) = await snapshot().timeout(effectiveTimeout);
-      } catch (e, st) {
-        delegate.set(error: e, stackTrace: st, loading: false);
-        await _disposeWebview(webview);
-        rethrow;
-      }
-
-      await _disposeWebview(webview);
-
-      if (html == null) {
-        delegate.set(error: Exception('Null Html'), loading: false);
-        throw FailedParsingHtmlException(uri.toString());
-      }
-
-      return (html, title);
+      delegate.set(html: html, loading: false);
+      return html;
+    } finally {
+      _loadWaiters.remove(rendererLost);
     }
-
-    final (html, _) = await fetchWithCloudflareRetry(
-      url: uri.toString(),
-      attemptCount: 2,
-      delay: _cloudflareRetryDelay,
-      // Parity with the other failure paths: the observer (diagnostics
-      // screen) must see the terminal error state when attempts run out,
-      // not only the per-attempt ones.
-      onExhausted: (error) => delegate.set(error: error, loading: false),
-      attempt: attempt,
-    );
-
-    if (cacheAllowed) {
-      await _htmlCacheManager.putFile(
-        key,
-        utf8.encode(html),
-        fileExtension: 'html',
-        maxAge: const Duration(minutes: 30),
-      );
-    }
-
-    delegate.set(html: html, loading: false);
-    return html;
   }
 
   /// Logged pause between Cloudflare retry attempts (shared by [_fetch] and
@@ -913,7 +956,9 @@ class HeadlessWebviewManager
       ]).timeout(timeout);
     } catch (e, st) {
       delegate.set(error: e, stackTrace: st, loading: false);
-      await _disposeWebview(webview);
+      // Bounded like every other teardown (#217): a hung native dispose in
+      // the load-failure path must not hold the caller past its own error.
+      await _disposeBounded(webview);
       rethrow;
     } finally {
       settled = true;

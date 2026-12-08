@@ -27,6 +27,14 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final SearchMangaUseCase _searchMangaUseCase;
   final RecrawlUseCase _recrawlUseCase;
 
+  // Request epochs (the same _requestSeq pattern as BrowseMangaScreenCubit,
+  // issue #216): a newer initChapter/initSimilarManga bumps its lane's
+  // token and every older response — success, error, and the finally that
+  // clears the loading flag — is dropped instead of appending into the
+  // reset list or clearing a newer request's spinner.
+  int _chapterSeq = 0;
+  int _similarSeq = 0;
+
   MangaDetailScreenCubit({
     required MangaDetailScreenState initialState,
     required this._getMangaUseCase,
@@ -146,6 +154,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       ChapterSortOrderEnum.desc => OrderDirections.descending,
     };
 
+    final seq = ++_chapterSeq;
+
     emit(
       state.copyWith(
         chapterParameter: state.chapterParameter.copyWith(
@@ -156,6 +166,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
         ),
         chapters: [],
         isLoadingChapters: true,
+        // A new epoch reclaims the paging flag from any superseded
+        // nextChapter — the flag is per-epoch (see BrowseMangaScreenCubit).
+        isPagingNextPageChapter: false,
         errorChapters: () => null,
         config: config,
       ),
@@ -164,18 +177,26 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (refresh) await _clearChapterCache();
 
     try {
-      await _fetchChapter(useCache: !refresh);
+      await _fetchChapter(useCache: !refresh, seq: seq);
     } catch (e) {
+      if (seq != _chapterSeq) return;
       emit(state.copyWith(errorChapters: () => _asException(e)));
     } finally {
-      emit(state.copyWith(isLoadingChapters: false));
+      // Gated by the token: an older init finishing must not clear the
+      // loading state of a newer one that is still in flight (#216).
+      if (seq == _chapterSeq) {
+        emit(state.copyWith(isLoadingChapters: false));
+      }
     }
   }
 
   Future<void> initSimilarManga({refresh = false}) async {
+    final seq = ++_similarSeq;
+
     emit(
       state.copyWith(
         isLoadingSimilarManga: true,
+        isPagingNextPageSimilarManga: false,
         errorSimilarManga: () => null,
         similarMangaParameter: state.similarMangaParameter?.copyWith(
           offset: 0,
@@ -190,11 +211,15 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (refresh) await _clearSimilarMangaCache();
 
     try {
-      await _fetchSimilarManga(useCache: !refresh);
+      await _fetchSimilarManga(useCache: !refresh, seq: seq);
     } catch (e) {
+      if (seq != _similarSeq) return;
       emit(state.copyWith(errorSimilarManga: () => _asException(e)));
     } finally {
-      emit(state.copyWith(isLoadingSimilarManga: false));
+      // Gated by the token, same as initChapter (#216).
+      if (seq == _similarSeq) {
+        emit(state.copyWith(isLoadingSimilarManga: false));
+      }
     }
   }
 
@@ -234,7 +259,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     );
   }
 
-  Future<void> _fetchSimilarManga({bool useCache = true}) async {
+  Future<void> _fetchSimilarManga({required int seq, bool useCache = true}) async {
     final source = state.source;
     final parameter = state.similarMangaParameter;
 
@@ -247,6 +272,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       ),
       useCache: useCache,
     );
+
+    // Drop superseded pages before emitting (see _fetchChapter, #216).
+    if (seq != _similarSeq) return;
 
     if (result is Success<Pagination<Manga>>) {
       final offset = result.data.offset ?? 0;
@@ -304,7 +332,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     );
   }
 
-  Future<void> _fetchChapter({bool useCache = true}) async {
+  Future<void> _fetchChapter({required int seq, bool useCache = true}) async {
     final id = state.manga?.id ?? state.mangaId;
     final source = state.source;
     if (id == null || id.isEmpty || source == null) return;
@@ -317,6 +345,11 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       ),
       useCache: useCache,
     );
+
+    // Drop superseded pages before emitting: a newer init owns the lane
+    // (#216) — a stale append would corrupt the reset list, the pagination
+    // parameters and the total.
+    if (seq != _chapterSeq) return;
 
     if (result is Success<Pagination<Chapter>>) {
       final offset = result.data.offset ?? 0;
@@ -350,15 +383,21 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   Future<void> nextChapter() async {
     if (state.isLoadingChapters) return;
     if (!state.hasNextPageChapter || state.isPagingNextPageChapter) return;
+    // The page belongs to the current epoch: a newer initChapter bumps the
+    // token and this response is dropped automatically (#216).
+    final seq = _chapterSeq;
     emit(state.copyWith(isPagingNextPageChapter: true));
     // A throw must never strand the paging flag (review on #160) — the
     // #122 stall class in the chapter lane.
     try {
-      await _fetchChapter();
+      await _fetchChapter(seq: seq);
     } catch (e) {
+      if (seq != _chapterSeq) return;
       emit(state.copyWith(errorChapters: () => _asException(e)));
     } finally {
-      emit(state.copyWith(isPagingNextPageChapter: false));
+      if (seq == _chapterSeq) {
+        emit(state.copyWith(isPagingNextPageChapter: false));
+      }
     }
   }
 
@@ -367,13 +406,17 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (!state.hasNextPageSimilarManga || state.isPagingNextPageSimilarManga) {
       return;
     }
+    final seq = _similarSeq;
     emit(state.copyWith(isPagingNextPageSimilarManga: true));
     try {
-      await _fetchSimilarManga();
+      await _fetchSimilarManga(seq: seq);
     } catch (e) {
+      if (seq != _similarSeq) return;
       emit(state.copyWith(errorSimilarManga: () => _asException(e)));
     } finally {
-      emit(state.copyWith(isPagingNextPageSimilarManga: false));
+      if (seq == _similarSeq) {
+        emit(state.copyWith(isPagingNextPageSimilarManga: false));
+      }
     }
   }
 

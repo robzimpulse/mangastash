@@ -1056,4 +1056,162 @@ void main() {
       });
     });
   });
+
+  group('request-generation guards (#216)', () {
+    late MockSearchChapterUseCase searchChapterUseCase;
+    late MockSearchMangaUseCase searchMangaUseCase;
+    late MangaDetailScreenCubit cubit;
+
+    MangaDetailScreenCubit build() {
+      final listenDownloadedChapterUseCase = MockListenDownloadedChapterUseCase();
+      when(
+        () => listenDownloadedChapterUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+        ),
+      ).thenAnswer((_) => const Stream.empty());
+      return MangaDetailScreenCubit(
+        initialState: MangaDetailScreenState(
+          source: MangaDexSourceExternal(),
+          mangaId: 'm-1',
+          similarMangaParameter: const SearchMangaParameter(
+            offset: 0,
+            page: 1,
+            limit: 20,
+          ),
+        ),
+        getMangaUseCase: MockGetMangaUseCase(),
+        searchMangaUseCase: searchMangaUseCase,
+        searchChapterUseCase: searchChapterUseCase,
+        addToLibraryUseCase: MockAddToLibraryUseCase(),
+        removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+        listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+        listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
+        listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+        getAllChapterUseCase: MockGetAllChapterUseCase(),
+        recrawlUseCase: MockRecrawlUseCase(),
+        listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
+      );
+    }
+
+    setUp(() {
+      searchChapterUseCase = MockSearchChapterUseCase();
+      searchMangaUseCase = MockSearchMangaUseCase();
+    });
+
+    test('a superseded chapter page is dropped and the fresh one wins (#216)', () async {
+      final gate = Completer<Result<Pagination<Chapter>>>();
+      var call = 0;
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async {
+        call++;
+        if (call == 1) return gate.future;
+        return Success(
+          Pagination<Chapter>(
+            data: const [Chapter(id: 'fresh')],
+            hasNextPage: false,
+          ),
+        );
+      });
+
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final stale = cubit.initChapter();
+      await Future<void>.delayed(Duration.zero);
+      await cubit.initChapter();
+      gate.complete(
+        Success(
+          Pagination<Chapter>(
+            data: const [Chapter(id: 'stale')],
+            hasNextPage: false,
+          ),
+        ),
+      );
+      await stale;
+
+      // Without the epoch token the stale page appended after the fresh
+      // reset and corrupted the list.
+      expect(cubit.state.chapters, const [Chapter(id: 'fresh')]);
+      expect(cubit.state.isLoadingChapters, isFalse);
+    });
+
+    test('a superseded chapter error is dropped (#216)', () async {
+      final gate = Completer<Result<Pagination<Chapter>>>();
+      var call = 0;
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async {
+        call++;
+        if (call == 1) return gate.future;
+        return Success(
+          Pagination<Chapter>(
+            data: const [Chapter(id: 'fresh')],
+            hasNextPage: false,
+          ),
+        );
+      });
+
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final stale = cubit.initChapter();
+      await Future<void>.delayed(Duration.zero);
+      await cubit.initChapter();
+      gate.complete(Error<Pagination<Chapter>>(Exception('stale failure')));
+      await stale;
+
+      expect(cubit.state.chapters, const [Chapter(id: 'fresh')]);
+      // The stale error must not overwrite the fresh lane's clean state.
+      expect(cubit.state.errorChapters, isNull);
+      expect(cubit.state.isLoadingChapters, isFalse);
+    });
+
+    test('a superseded similar page is dropped (#216)', () async {
+      final gate = Completer<Result<Pagination<Manga>>>();
+      var call = 0;
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async {
+        call++;
+        if (call == 1) return gate.future;
+        return Success(
+          Pagination<Manga>(
+            data: const [Manga(id: 'fresh-similar')],
+            hasNextPage: false,
+          ),
+        );
+      });
+
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final stale = cubit.initSimilarManga();
+      await Future<void>.delayed(Duration.zero);
+      await cubit.initSimilarManga();
+      gate.complete(
+        Success(
+          Pagination<Manga>(
+            data: const [Manga(id: 'stale-similar')],
+            hasNextPage: false,
+          ),
+        ),
+      );
+      await stale;
+
+      expect(cubit.state.similarManga, const [Manga(id: 'fresh-similar')]);
+      expect(cubit.state.isLoadingSimilarManga, isFalse);
+    });
+  });
 }

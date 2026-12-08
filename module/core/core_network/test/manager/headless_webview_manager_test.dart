@@ -6,14 +6,21 @@
 // (source_script_runner_test.dart).
 // Run: fvm flutter test test/manager/headless_webview_manager_test.dart
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
 import 'package:core_network/src/mixin/user_agent_mixin.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart'
+    hide Storage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+// The shared headless-webview fake (see test/mock/fake_webview_factory.dart)
+// is also used by the manager's image-path suite (issue #217 review).
+import '../mock/fake_webview_factory.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
 
@@ -193,6 +200,139 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       verifyNever(() => cache.getFileFromCache(any()));
+    });
+  });
+
+  group('HeadlessWebviewManager._fetch teardown (#217)', () {
+    const url = 'https://example.com/image.png';
+
+    FakeHtmlCacheManager cache() {
+      final cache = FakeHtmlCacheManager();
+      when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
+      return cache;
+    }
+
+    test(
+      'a hung native dispose is bounded and cannot poison the image key',
+      timeout: const Timeout(Duration(seconds: 12)),
+      () async {
+        final factory = FakeWebviewFactory()..disposeHangs = true;
+        final manager = HeadlessWebviewManager(
+          log: log,
+          htmlCacheManager: cache(),
+          webviewFactory: factory.call,
+        );
+
+        // The snapshot times out at 100ms and the native dispose hangs:
+        // the old unbounded _disposeWebview held _fetch — and with it the
+        // _cImage dedupe key — forever. Now it settles at disposeTimeout.
+        await expectLater(
+          manager.image(url, timeout: const Duration(milliseconds: 100)),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        // The key was dropped: the next call starts a fresh fetch instead
+        // of awaiting the wedged future forever.
+        await expectLater(
+          manager.image(url, timeout: const Duration(milliseconds: 100)),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(factory.calls, 2);
+      },
+    );
+
+    test('wires renderer-loss into the image page load (#217)', () async {
+      final factory = FakeWebviewFactory()..loadHangs = true;
+      final manager = HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: cache(),
+        webviewFactory: factory.call,
+      );
+
+      final fetching = manager.image(url, timeout: const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      // A renderer death while the page loads fails the fetch at once with
+      // the renderer-gone error. On the unwired image path this waits out
+      // the whole 3s timeout and surfaces as a TimeoutException instead.
+      final renderProcess = factory.renderProcess.single;
+      renderProcess.gone!(
+        renderProcess.controller,
+        RenderProcessGoneDetail(didCrash: false),
+      );
+      await expectLater(
+        fetching,
+        throwsA(isNot(isA<TimeoutException>())),
+      );
+
+      await manager.dispose();
+    });
+
+    test('dispose() clears the tracked webview map (#217)', () async {
+      final factory = FakeWebviewFactory();
+      final manager = HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: cache(),
+        webviewFactory: factory.call,
+      );
+
+      final fetching = manager.image(url, timeout: const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(manager.trackedWebviewCount, 1);
+
+      // dispose()'s loop bypasses _disposeWebview, so the map used to keep
+      // every disposed instance.
+      await manager.dispose();
+      expect(manager.trackedWebviewCount, 0);
+
+      await expectLater(fetching, throwsA(anything));
+    });
+  });
+
+  group('imageScript', () {
+    test('json-encodes headers as a fetch options object', () {
+      final script = imageScript(
+        url: 'https://example.com/image.png',
+        headers: {'Referer': 'https://example.com/'},
+      );
+
+      expect(script, contains('"headers":{"Referer":"https://example.com/"}'));
+      // No Dart Map.toString() artifact (unquoted key, unquoted value).
+      expect(script, isNot(contains('{Referer:')));
+    });
+
+    test('emits no fetch options when headers are null', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      expect(script, contains('fetch(url)'));
+      expect(script, isNot(contains('{headers')));
+    });
+
+    test('emits the url as a double-quoted json literal', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      expect(script, contains('toDataURL("https://example.com/image.png")'));
+    });
+
+    test('escapes quotes, backslashes and newlines in the url', () {
+      const url = "https://example.com/a'b\\c\nd.png";
+      final script = imageScript(url: url);
+
+      expect(script, contains('toDataURL(${jsonEncode(url)})'));
+    });
+
+    test('escapes u2028/u2029 in header values', () {
+      // Built programmatically so this source never carries a raw U+2028 or
+      // a decodable \uXXXX escape (see the CLAUDE.md lesson from #115).
+      final separator = String.fromCharCode(0x2028);
+      final escaped = '${String.fromCharCode(0x5c)}u2028';
+      final script = imageScript(
+        url: 'https://example.com/image.png',
+        headers: {'X-Test': 'a${separator}b'},
+      );
+
+      expect(script, contains(escaped));
+      expect(script.contains(separator), isFalse);
     });
   });
 

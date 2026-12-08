@@ -7,8 +7,9 @@
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_network/core_network.dart' hide Storage;
 import 'package:core_storage/core_storage.dart';
-import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -58,6 +59,16 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(MangaDexSourceExternal());
+    registerFallbackValue(
+      const SourceSearchMangaParameter(source: '', parameter: SearchMangaParameter()),
+    );
+    registerFallbackValue(
+      SourceSearchChapterParameter(
+        source: '',
+        parameter: const SearchChapterParameter(),
+        mangaId: '',
+      ),
+    );
   });
 
   setUp(() {
@@ -93,7 +104,12 @@ void main() {
     ).thenAnswer((_) async => chapters);
   });
 
-  MangaDetailScreenCubit buildCubit({MangaDetailScreenState? initialState}) {
+  MangaDetailScreenCubit buildCubit({
+    MangaDetailScreenState? initialState,
+    MockGetMangaUseCase? getMangaUseCase,
+    MockSearchChapterUseCase? searchChapterUseCase,
+    MockSearchMangaUseCase? searchMangaUseCase,
+  }) {
     final listenDownloadedChapterUseCase = MockListenDownloadedChapterUseCase();
     when(
       () => listenDownloadedChapterUseCase.execute(
@@ -114,9 +130,9 @@ void main() {
             totalChapter: 2,
             similarManga: [similarManga],
           ),
-      getMangaUseCase: MockGetMangaUseCase(),
-      searchMangaUseCase: MockSearchMangaUseCase(),
-      searchChapterUseCase: MockSearchChapterUseCase(),
+      getMangaUseCase: getMangaUseCase ?? MockGetMangaUseCase(),
+      searchMangaUseCase: searchMangaUseCase ?? MockSearchMangaUseCase(),
+      searchChapterUseCase: searchChapterUseCase ?? MockSearchChapterUseCase(),
       addToLibraryUseCase: MockAddToLibraryUseCase(),
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
@@ -544,6 +560,105 @@ void main() {
       await pumpScreen(tester);
 
       expect(find.textContaining('Source moved'), findsNothing);
+    });
+  });
+
+  group('app bar states (#216)', () {
+    late MockGetMangaUseCase getMangaUseCase;
+    late MockSearchChapterUseCase searchChapterUseCase;
+    late MockSearchMangaUseCase searchMangaUseCase;
+
+    setUp(() {
+      getMangaUseCase = MockGetMangaUseCase();
+      when(
+        () => getMangaUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          const Manga(id: 'm-1', source: 'Manga Dex', title: 'Solo Leveling'),
+        ),
+      );
+      // Reload runs init(useCache: false), whose initChapter/
+      // initSimilarManga(refresh: true) clear both caches.
+      searchChapterUseCase = MockSearchChapterUseCase();
+      when(
+        () => searchChapterUseCase.clear(
+          parameter: any(named: 'parameter'),
+        ),
+      ).thenAnswer((_) async {});
+      searchMangaUseCase = MockSearchMangaUseCase();
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+    });
+
+    testWidgets('a failed load shows the error and Reload, never a spinner', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        getMangaUseCase: getMangaUseCase,
+        searchChapterUseCase: searchChapterUseCase,
+        searchMangaUseCase: searchMangaUseCase,
+        initialState: MangaDetailScreenState(
+          source: MangaDexSourceExternal(),
+          mangaId: 'm-1',
+          errorManga: Exception('fetch failed'),
+          isLoadingManga: false,
+          chapters: const [],
+          similarManga: const [],
+        ),
+      );
+      await pumpScreen(tester);
+
+      // The old app bar spun whenever coverUrl was null, regardless of
+      // isLoadingManga/errorManga — a failed load spun forever.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('fetch failed'), findsOneWidget);
+      expect(find.text('Reload'), findsOneWidget);
+
+      await tester.tap(find.text('Reload'));
+      await pumpFrames(tester);
+
+      // Reload re-runs the whole init bypassing the cache (#216 design).
+      verify(
+        () => getMangaUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          useCache: false,
+        ),
+      ).called(1);
+    });
+
+    testWidgets('loaded without a cover shows the placeholder only (#216)', (
+      tester,
+    ) async {
+      cubit = buildCubit();
+      await pumpScreen(tester);
+
+      expect(find.byIcon(Icons.broken_image_outlined), findsWidgets);
+      expect(find.text('Reload'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('loading without a cover keeps the spinner (#216)', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: MangaDetailScreenState(
+          source: MangaDexSourceExternal(),
+          mangaId: 'm-1',
+          isLoadingManga: true,
+          chapters: const [],
+          similarManga: const [],
+        ),
+      );
+      await pumpScreen(tester);
+
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      expect(find.text('Reload'), findsNothing);
     });
   });
 }
