@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
@@ -11,12 +12,14 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   static const _maxBackups = 10;
 
   final GetBackupPathUseCase _getBackupPathUseCase;
-  final AppDatabase _database;
+  final BackupDatabaseUseCase _backupDatabaseUseCase;
+  final RestoreDatabaseUseCase _restoreDatabaseUseCase;
 
   DataStorageScreenCubit({
     DataStorageScreenState initialState = const DataStorageScreenState(),
     required this._getBackupPathUseCase,
-    required this._database,
+    required this._backupDatabaseUseCase,
+    required this._restoreDatabaseUseCase,
   }) : super(initialState);
 
   Future<void> addBackupFromDatabase() async {
@@ -26,7 +29,7 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
     if (state.isLoadingBackup) return;
     emit(state.copyWith(isLoadingBackup: true));
     try {
-      await addBackupFromData(data: await _database.backup());
+      await addBackupFromData(data: await _backupDatabaseUseCase.execute());
     } finally {
       emit(state.copyWith(isLoadingBackup: false));
     }
@@ -94,7 +97,7 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   Future<void> restoreBackup(File file) async {
     emit(state.copyWith(isRestoring: true));
     try {
-      await _database.restore(data: await file.readAsBytes());
+      await _restoreDatabaseUseCase.execute(data: await file.readAsBytes());
     } finally {
       emit(state.copyWith(isRestoring: false));
     }

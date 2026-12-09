@@ -4,13 +4,18 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen_cubit.dart';
 
-class _MockAppDatabase extends Mock implements AppDatabase {}
+class _MockBackupDatabaseUseCase extends Mock
+    implements BackupDatabaseUseCase {}
+
+class _MockRestoreDatabaseUseCase extends Mock
+    implements RestoreDatabaseUseCase {}
 
 class _MockGetBackupPathUseCase extends Mock implements GetBackupPathUseCase {}
 
@@ -19,7 +24,8 @@ class _MockDirectory extends Mock implements Directory {}
 class _MockFile extends Mock implements File {}
 
 void main() {
-  late _MockAppDatabase database;
+  late _MockBackupDatabaseUseCase backupDatabaseUseCase;
+  late _MockRestoreDatabaseUseCase restoreDatabaseUseCase;
   late _MockGetBackupPathUseCase getBackupPathUseCase;
   late Directory backupDir;
   late DataStorageScreenCubit cubit;
@@ -29,14 +35,16 @@ void main() {
   });
 
   setUp(() {
-    database = _MockAppDatabase();
+    backupDatabaseUseCase = _MockBackupDatabaseUseCase();
+    restoreDatabaseUseCase = _MockRestoreDatabaseUseCase();
     getBackupPathUseCase = _MockGetBackupPathUseCase();
     backupDir = MemoryFileSystem().directory(
       '/backups',
     )..createSync(recursive: true);
     when(() => getBackupPathUseCase.backupPath).thenReturn(backupDir);
     cubit = DataStorageScreenCubit(
-      database: database,
+      backupDatabaseUseCase: backupDatabaseUseCase,
+      restoreDatabaseUseCase: restoreDatabaseUseCase,
       getBackupPathUseCase: getBackupPathUseCase,
     );
   });
@@ -49,7 +57,7 @@ void main() {
             .writeAsStringSync('old-$i');
       }
       when(
-        () => database.backup(),
+        () => backupDatabaseUseCase.execute(),
       ).thenAnswer((_) async => Uint8List.fromList([1, 2, 3]));
 
       await cubit.addBackupFromDatabase();
@@ -74,7 +82,7 @@ void main() {
             .writeAsStringSync('old-$i');
       }
       when(
-        () => database.backup(),
+        () => backupDatabaseUseCase.execute(),
       ).thenAnswer((_) async => Uint8List.fromList([1, 2, 3]));
 
       await cubit.addBackupFromDatabase();
@@ -129,9 +137,8 @@ void main() {
 
     test('restores the file bytes and clears isRestoring when done', () async {
       final file = await seedBackupFile();
-      when(() => database.restore(data: any(named: 'data'))).thenAnswer((
-        invocation,
-      ) async {
+      when(() => restoreDatabaseUseCase.execute(data: any(named: 'data')))
+          .thenAnswer((invocation) async {
         expect(cubit.state.isRestoring, isTrue);
       });
 
@@ -139,7 +146,7 @@ void main() {
 
       final captured =
           verify(
-            () => database.restore(data: captureAny(named: 'data')),
+            () => restoreDatabaseUseCase.execute(data: captureAny(named: 'data')),
           ).captured.single as Uint8List;
       expect(captured, equals(Uint8List.fromList('restore-me'.codeUnits)));
       expect(cubit.state.isRestoring, isFalse);
@@ -148,7 +155,7 @@ void main() {
     test('rethrows and clears isRestoring when the restore fails', () async {
       final file = await seedBackupFile();
       when(
-        () => database.restore(data: any(named: 'data')),
+        () => restoreDatabaseUseCase.execute(data: any(named: 'data')),
       ).thenThrow(Exception('corrupt backup'));
 
       await expectLater(
@@ -163,7 +170,7 @@ void main() {
     test('a second tap while the dump runs does not start another backup (#221)', () async {
       final gate = Completer<Uint8List>();
       var calls = 0;
-      when(() => database.backup()).thenAnswer((_) {
+      when(() => backupDatabaseUseCase.execute()).thenAnswer((_) {
         calls++;
         return gate.future;
       });
