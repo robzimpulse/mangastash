@@ -221,6 +221,8 @@ jobs:
           # Empty when the baseline job failed or produced no lcov file (#199).
           BASE: ${{ needs.baseline-coverage.result == 'success' && needs.baseline-coverage.outputs.pct || '' }}
           PR: ${{ needs.unit-test.outputs.pct || '0.00' }}
+          TOLERANCE: '0.10'
+          UNIT_TEST_RESULT: ${{ needs.unit-test.result }}
         run: |
           # A missing baseline is reported as n/a: a 0.00% fallback would show
           # the whole PR coverage as a gain.
@@ -230,27 +232,37 @@ jobs:
               echo "pr_val=$PR"
               echo "diff=n/a (baseline unavailable)"
               echo "icon=⚠️"
+              echo "ratchet=pass"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           # Floating point math via awk
-          DIFF=$(awk "BEGIN {print $PR - $BASE}")
+          DIFF=$(awk "BEGIN {printf \"%.2f\", $PR - $BASE}")
 
-          if (( $(echo "$DIFF < 0" | bc -l) )); then
+          if awk -v d="$DIFF" 'BEGIN{exit !(d < 0)}'; then
             ICON="📉"
-          elif (( $(echo "$DIFF > 0" | bc -l) )); then
+          elif awk -v d="$DIFF" 'BEGIN{exit !(d > 0)}'; then
             ICON="📈"
             DIFF="+$DIFF"
           else
             ICON="➖"
           fi
 
+          RATCHET="pass"
+          if [ "$UNIT_TEST_RESULT" != "success" ]; then
+            RATCHET="skipped"
+          elif awk -v d="$DIFF" -v t="$TOLERANCE" 'BEGIN{exit !(d < -t)}'; then
+            RATCHET="fail"
+          fi
+
           {
             echo "base_val=$BASE%"
             echo "pr_val=$PR"
-            echo "diff=$DIFF%"
+            echo "diff=${DIFF}%"
             echo "icon=$ICON"
+            echo "ratchet=$RATCHET"
+            echo "tolerance=$TOLERANCE"
           } >> "$GITHUB_OUTPUT"
 
       - name: 'Find Previous Results'
@@ -277,8 +289,18 @@ jobs:
             ### Status Summary
             * **Static Analysis**: ${{ needs.pr-check.result == 'success' && '✅ Clean' || '❌ Issues Found' }}
             * **Unit Tests**: ${{ needs.unit-test.result == 'success' && '✅ Passed' || '❌ Failed' }}
+            * **Coverage Ratchet** (max drop 0.10 pp): ${{ steps.compare.outputs.ratchet == 'pass' && '✅ Passed' || steps.compare.outputs.ratchet == 'fail' && '❌ Dropped beyond tolerance' || '⏭️ Skipped (unit tests failed)' }}
 
             [View Detailed Logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+      - name: 'Enforce Coverage Ratchet'
+        if: steps.compare.outputs.ratchet == 'fail'
+        env:
+          DIFF: ${{ steps.compare.outputs.diff }}
+          TOLERANCE: '0.10'
+        run: |
+          echo "::error title=coverage-ratchet::Coverage dropped $DIFF (tolerance $TOLERANCE pp)"
+          exit 1
 
       - name: 'Send Report to Telegram'
         uses: appleboy/telegram-action@master
