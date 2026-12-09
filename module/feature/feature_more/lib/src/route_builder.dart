@@ -4,6 +4,7 @@
 // (MoreRoutePath.sourceEditor, query params `id`, `function`, `url`).
 import 'package:core_environment/core_environment.dart';
 import 'package:core_route/core_route.dart';
+import 'package:core_storage/core_storage.dart';
 import 'package:feature_common/feature_common.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_more/ui_more.dart';
@@ -53,7 +54,15 @@ class MoreRouteBuilder extends BaseRouteBuilder {
         parentNavigatorKey: rootNavigatorKey,
         path: MoreRoutePath.advanced,
         name: MoreRoutePath.advanced,
-        builder: (context, state) => AdvancedScreen.create(locator: locator),
+        builder: (context, state) => AdvancedScreen.create(
+          locator: locator,
+          onTapDatabaseViewer: () => locator<DatabaseViewer>().navigateToViewer(
+            database: locator<AppDatabase>(),
+          ),
+          onTapDatabaseDiagnostic: () => locator<AppDatabase>().diagnostic(
+            context: context,
+          ),
+        ),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

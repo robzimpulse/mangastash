@@ -1,37 +1,42 @@
 // Advanced settings screen: log inspector, database inspector/diagnostics and
-// the browser tester. Usage: `AdvancedScreen.create(locator: locator)`. The
+// the browser tester. Usage: `AdvancedScreen.create(locator: locator,
+// onTapDatabaseViewer: ..., onTapDatabaseDiagnostic: ...)`. The database
+// entries are plain callbacks: navigation stays in feature_more (#222). The
 // browser tester opens the visible in-app webview through the shared
 // `VisibleWebviewGuard` (`guard.track`) so the headless runner never terminates
 // the shared Android renderer under it.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
-import 'package:core_storage/core_storage.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
 class AdvancedScreen extends StatelessWidget {
   final LogBox logBox;
-  final DatabaseViewer viewer;
-  final AppDatabase database;
   final HeadlessWebviewUseCase webview;
   final VisibleWebviewGuard guard;
+  final VoidCallback? onTapDatabaseViewer;
+  final VoidCallback? onTapDatabaseDiagnostic;
 
   const AdvancedScreen({
     super.key,
     required this.logBox,
-    required this.viewer,
-    required this.database,
     required this.webview,
     required this.guard,
+    this.onTapDatabaseViewer,
+    this.onTapDatabaseDiagnostic,
   });
 
-  static Widget create({required ServiceLocator locator}) {
+  static Widget create({
+    required ServiceLocator locator,
+    VoidCallback? onTapDatabaseViewer,
+    VoidCallback? onTapDatabaseDiagnostic,
+  }) {
     return AdvancedScreen(
       logBox: locator(),
-      database: locator(),
-      viewer: locator(),
       webview: locator(),
       guard: locator(),
+      onTapDatabaseViewer: onTapDatabaseViewer,
+      onTapDatabaseDiagnostic: onTapDatabaseDiagnostic,
     );
   }
 
@@ -52,7 +57,7 @@ class AdvancedScreen extends StatelessWidget {
           ),
           ListTile(
             title: const Text('Database Inspector'),
-            onTap: () => viewer.navigateToViewer(database: database),
+            onTap: onTapDatabaseViewer,
             leading: const SizedBox(
               height: double.infinity,
               child: Icon(Icons.storage),
@@ -61,7 +66,7 @@ class AdvancedScreen extends StatelessWidget {
           ),
           ListTile(
             title: const Text('Database Diagnostic'),
-            onTap: () => database.diagnostic(context: context),
+            onTap: onTapDatabaseDiagnostic,
             leading: const SizedBox(
               height: double.infinity,
               child: Icon(Icons.healing),
