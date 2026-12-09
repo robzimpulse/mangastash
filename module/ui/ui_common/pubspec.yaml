@@ -28,8 +28,6 @@ dependencies:
   # core
   core_analytics:
     path: ../../core/core_analytics
-  core_route:
-    path: ../../core/core_route
   core_environment:
     path: ../../core/core_environment
   core_storage:
@@ -46,8 +44,6 @@ dependencies:
     path: ../../library/safe_bloc
   service_locator:
     path: ../../library/service_locator
-  manga_dex_api:
-    path: ../../library/manga_dex_api
 
 dev_dependencies:
   flutter_test:

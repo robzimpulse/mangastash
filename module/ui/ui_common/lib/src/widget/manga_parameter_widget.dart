@@ -1,9 +1,9 @@
 import 'package:collection/collection.dart';
 import 'package:core_environment/core_environment.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:intersperse/intersperse.dart';
-import 'package:manga_dex_api/manga_dex_api.dart';
 
 import 'base/checkbox_with_text_widget.dart';
 

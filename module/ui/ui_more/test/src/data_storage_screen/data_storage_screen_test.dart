@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
 import 'package:flutter/material.dart';
@@ -15,13 +16,21 @@ import 'package:safe_bloc/safe_bloc.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen_cubit.dart';
 
-class _MockAppDatabase extends Mock implements AppDatabase {}
+class _MockBackupDatabaseUseCase extends Mock
+    implements BackupDatabaseUseCase {}
+
+class _MockRestoreDatabaseUseCase extends Mock
+    implements RestoreDatabaseUseCase {}
 
 class _MockGetBackupPathUseCase extends Mock implements GetBackupPathUseCase {}
 
 class _MockImagesCacheManager extends Mock implements ImagesCacheManager {}
 
-class _MockFileDao extends Mock implements FileDao {}
+class _MockGetImageStorageSizeUseCase extends Mock
+    implements GetImageStorageSizeUseCase {}
+
+class _MockSyncImageStorageUseCase extends Mock
+    implements SyncImageStorageUseCase {}
 
 class _MockFileSaverUseCase extends Mock implements FileSaverUseCase {}
 
@@ -32,10 +41,12 @@ class _MockDirectory extends Mock implements Directory {}
 class _MockFile extends Mock implements File {}
 
 void main() {
-  late _MockAppDatabase database;
+  late _MockBackupDatabaseUseCase backupDatabaseUseCase;
+  late _MockRestoreDatabaseUseCase restoreDatabaseUseCase;
   late _MockGetBackupPathUseCase getBackupPathUseCase;
   late _MockImagesCacheManager imageCacheManager;
-  late _MockFileDao fileDao;
+  late _MockGetImageStorageSizeUseCase getImageStorageSizeUseCase;
+  late _MockSyncImageStorageUseCase syncImageStorageUseCase;
   late _MockFileSaverUseCase fileSaverUseCase;
   late _MockFilePickerUseCase filePickerUseCase;
   late Directory backupDir;
@@ -47,10 +58,12 @@ void main() {
   });
 
   setUp(() {
-    database = _MockAppDatabase();
+    backupDatabaseUseCase = _MockBackupDatabaseUseCase();
+    restoreDatabaseUseCase = _MockRestoreDatabaseUseCase();
     getBackupPathUseCase = _MockGetBackupPathUseCase();
     imageCacheManager = _MockImagesCacheManager();
-    fileDao = _MockFileDao();
+    getImageStorageSizeUseCase = _MockGetImageStorageSizeUseCase();
+    syncImageStorageUseCase = _MockSyncImageStorageUseCase();
     fileSaverUseCase = _MockFileSaverUseCase();
     filePickerUseCase = _MockFilePickerUseCase();
     backupDir = MemoryFileSystem().directory(
@@ -58,7 +71,8 @@ void main() {
     )..createSync(recursive: true);
     when(() => getBackupPathUseCase.backupPath).thenReturn(backupDir);
     cubit = DataStorageScreenCubit(
-      database: database,
+      backupDatabaseUseCase: backupDatabaseUseCase,
+      restoreDatabaseUseCase: restoreDatabaseUseCase,
       getBackupPathUseCase: getBackupPathUseCase,
     );
   });
@@ -73,10 +87,7 @@ void main() {
   }
 
   Future<void> pumpScreen(WidgetTester tester) async {
-    final filesDir = MemoryFileSystem().directory(
-      '/files',
-    )..createSync(recursive: true);
-    when(() => fileDao.directory()).thenAnswer((_) async => filesDir);
+    when(() => getImageStorageSizeUseCase.execute()).thenAnswer((_) async => 0);
     when(() => imageCacheManager.getSize()).thenAnswer((_) async => 0);
 
     await tester.pumpWidget(
@@ -87,7 +98,8 @@ void main() {
             imageCacheManager: imageCacheManager,
             fileSaverUseCase: fileSaverUseCase,
             filePickerUseCase: filePickerUseCase,
-            fileDao: fileDao,
+            getImageStorageSizeUseCase: getImageStorageSizeUseCase,
+            syncImageStorageUseCase: syncImageStorageUseCase,
             onRestoreBackupConfirmation: () async => true,
           ),
         ),
@@ -103,10 +115,7 @@ void main() {
     WidgetTester tester, {
     Future<bool?> Function()? onDeleteBackupConfirmation,
   }) async {
-    final filesDir = MemoryFileSystem().directory(
-      '/files',
-    )..createSync(recursive: true);
-    when(() => fileDao.directory()).thenAnswer((_) async => filesDir);
+    when(() => getImageStorageSizeUseCase.execute()).thenAnswer((_) async => 0);
     when(() => imageCacheManager.getSize()).thenAnswer((_) async => 0);
 
     final navigatorKey = GlobalKey<NavigatorState>();
@@ -124,7 +133,8 @@ void main() {
             imageCacheManager: imageCacheManager,
             fileSaverUseCase: fileSaverUseCase,
             filePickerUseCase: filePickerUseCase,
-            fileDao: fileDao,
+            getImageStorageSizeUseCase: getImageStorageSizeUseCase,
+            syncImageStorageUseCase: syncImageStorageUseCase,
             onRestoreBackupConfirmation: () async => true,
             onDeleteBackupConfirmation:
                 onDeleteBackupConfirmation ?? () async => false,
@@ -144,7 +154,7 @@ void main() {
     await cubit.refreshListBackup();
     final restoreDone = Completer<void>();
     when(
-      () => database.restore(data: any(named: 'data')),
+      () => restoreDatabaseUseCase.execute(data: any(named: 'data')),
     ).thenAnswer((_) => restoreDone.future);
     await pumpScreenOnRoute(tester);
 
@@ -178,7 +188,7 @@ void main() {
     backupDir.childFile('1000.sqlite').writeAsStringSync('backup');
     await cubit.refreshListBackup();
     when(
-      () => database.restore(data: any(named: 'data')),
+      () => restoreDatabaseUseCase.execute(data: any(named: 'data')),
     ).thenThrow(Exception('corrupt backup'));
     await pumpScreen(tester);
 
@@ -195,7 +205,7 @@ void main() {
   testWidgets('backup-now failure shows failure snackbar, not success', (
     tester,
   ) async {
-    when(() => database.backup()).thenThrow(Exception('locked'));
+    when(() => backupDatabaseUseCase.execute()).thenThrow(Exception('locked'));
     await pumpScreen(tester);
 
     await tester.tap(find.byIcon(Icons.add));

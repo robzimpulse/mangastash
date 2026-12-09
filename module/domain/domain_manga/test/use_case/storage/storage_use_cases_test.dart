@@ -1,0 +1,94 @@
+// Tests for the storage use cases that let ui_more reach Drift through
+// domain_manga instead of importing AppDatabase/FileDao directly (#222):
+// backup, restore, image-directory size and image sync delegation.
+//
+// Run with: fvm flutter test test/use_case/storage/storage_use_cases_test.dart
+import 'dart:typed_data';
+
+import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/src/use_case/storage/backup_database_use_case.dart';
+import 'package:domain_manga/src/use_case/storage/get_image_storage_size_use_case.dart';
+import 'package:domain_manga/src/use_case/storage/restore_database_use_case.dart';
+import 'package:domain_manga/src/use_case/storage/sync_image_storage_use_case.dart';
+import 'package:file/memory.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockAppDatabase extends Mock implements AppDatabase {}
+
+class _MockFileDao extends Mock implements FileDao {}
+
+void main() {
+  late _MockAppDatabase database;
+  late _MockFileDao fileDao;
+
+  setUpAll(() {
+    registerFallbackValue(Uint8List(0));
+  });
+
+  setUp(() {
+    database = _MockAppDatabase();
+    fileDao = _MockFileDao();
+  });
+
+  group('BackupDatabaseUseCase', () {
+    test('backup returns the database dump', () async {
+      when(
+        () => database.backup(),
+      ).thenAnswer((_) async => Uint8List.fromList([1, 2]));
+
+      final result = await BackupDatabaseUseCase(database: database).execute();
+
+      expect(result, [1, 2]);
+    });
+  });
+
+  group('RestoreDatabaseUseCase', () {
+    test('restore forwards the bytes', () async {
+      when(
+        () => database.restore(data: any(named: 'data')),
+      ).thenAnswer((_) async {});
+      final bytes = Uint8List.fromList([3, 4]);
+
+      await RestoreDatabaseUseCase(database: database).execute(data: bytes);
+
+      verify(() => database.restore(data: bytes)).called(1);
+    });
+
+    test('restore propagates failures', () async {
+      when(
+        () => database.restore(data: any(named: 'data')),
+      ).thenAnswer((_) async => throw Exception('restore failed'));
+
+      expect(
+        RestoreDatabaseUseCase(database: database).execute(data: Uint8List(0)),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
+
+  group('GetImageStorageSizeUseCase', () {
+    test('size sums the image directory', () async {
+      final fileSystem = MemoryFileSystem();
+      final directory = fileSystem.directory('/images')
+        ..createSync()
+        ..childFile('a').writeAsBytesSync([1, 2, 3])
+        ..childFile('b').writeAsBytesSync([1, 2, 3, 4, 5]);
+      when(() => fileDao.directory()).thenAnswer((_) async => directory);
+
+      final size = await GetImageStorageSizeUseCase(fileDao: fileDao).execute();
+
+      expect(size, 8);
+    });
+  });
+
+  group('SyncImageStorageUseCase', () {
+    test('sync delegates to FileDao.sync', () async {
+      when(() => fileDao.sync()).thenAnswer((_) async {});
+
+      await SyncImageStorageUseCase(fileDao: fileDao).execute();
+
+      verify(() => fileDao.sync()).called(1);
+    });
+  });
+}

@@ -9,9 +9,9 @@ import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
-import 'package:feature_common/feature_common.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
+import 'package:ui_common/ui_common.dart';
 
 import '../../search_manga_screen/search_manga_screen_cubit.dart';
 import 'manga_grid_widget_cubit.dart';

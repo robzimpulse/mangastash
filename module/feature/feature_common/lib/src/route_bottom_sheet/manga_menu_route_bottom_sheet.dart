@@ -1,8 +1,7 @@
 import 'package:core_route/core_route.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:service_locator/service_locator.dart';
-
-import '../widget/manga_menu_widget.dart';
+import 'package:ui_common/ui_common.dart';
 
 class MangaMenuRouteBottomSheet extends BottomSheetRoute {
   MangaMenuRouteBottomSheet({

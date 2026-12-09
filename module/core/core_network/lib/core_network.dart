@@ -9,9 +9,6 @@ library;
 export 'package:dio/dio.dart';
 export 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
-export 'src/adapter/ignore_bad_certificate_adapter.dart'
-if (dart.library.js_interop) 'src/adapter/ignore_bad_certificate_web.dart'
-if (dart.library.io) 'src/adapter/ignore_bad_certificate_io.dart';
 export 'src/core_network_registrar.dart';
 export 'src/exception/bot_challenge_exception.dart';
 export 'src/exception/cloudflare_challenge_exception.dart';

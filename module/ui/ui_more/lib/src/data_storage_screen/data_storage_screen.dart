@@ -2,6 +2,7 @@ import 'dart:developer';
 
 import 'package:core_environment/core_environment.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
 import 'package:flutter/foundation.dart';
 import 'package:safe_bloc/safe_bloc.dart';
@@ -17,7 +18,8 @@ class DataStorageScreen extends StatelessWidget {
     required this.imageCacheManager,
     required this.fileSaverUseCase,
     required this.filePickerUseCase,
-    required this.fileDao,
+    required this.getImageStorageSizeUseCase,
+    required this.syncImageStorageUseCase,
     this.onUpdateRootPathConfirmation,
     this.onRestoreBackupConfirmation,
     this.onDeleteBackupConfirmation,
@@ -29,7 +31,9 @@ class DataStorageScreen extends StatelessWidget {
 
   final FilePickerUseCase filePickerUseCase;
 
-  final FileDao fileDao;
+  final GetImageStorageSizeUseCase getImageStorageSizeUseCase;
+
+  final SyncImageStorageUseCase syncImageStorageUseCase;
 
   final AsyncValueGetter<bool?>? onUpdateRootPathConfirmation;
 
@@ -46,12 +50,14 @@ class DataStorageScreen extends StatelessWidget {
     return BlocProvider(
       create: (context) {
         return DataStorageScreenCubit(
-          database: locator(),
+          backupDatabaseUseCase: locator(),
+          restoreDatabaseUseCase: locator(),
           getBackupPathUseCase: locator(),
         )..refreshListBackup();
       },
       child: DataStorageScreen(
-        fileDao: locator(),
+        getImageStorageSizeUseCase: locator(),
+        syncImageStorageUseCase: locator(),
         fileSaverUseCase: locator(),
         filePickerUseCase: locator(),
         imageCacheManager: locator(),
@@ -156,14 +162,14 @@ class DataStorageScreen extends StatelessWidget {
         return ListTile(
           title: const Text('Image Storage Size'),
           subtitle: FutureBuilder(
-            future: fileDao.directory().then((e) => e.size),
+            future: getImageStorageSizeUseCase.execute(),
             builder: (context, snapshot) {
               return Text('Size: ${snapshot.data?.formattedSize}');
             },
           ),
           trailing: IconButton(
             onPressed: () async {
-              await fileDao.sync();
+              await syncImageStorageUseCase.execute();
               setState(() {});
             },
             icon: const Icon(Icons.refresh),

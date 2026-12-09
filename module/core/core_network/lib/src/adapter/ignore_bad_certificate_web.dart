@@ -1,3 +1,0 @@
-void ignoreBadCertificate() {
-  // no-op
-}
