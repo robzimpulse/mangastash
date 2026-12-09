@@ -5,7 +5,7 @@
 //
 // Run with: fvm flutter test test/src/library_manga_screen/library_manga_screen_cubit_test.dart
 import 'package:core_network/core_network.dart';
-import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
+import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

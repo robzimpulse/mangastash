@@ -1,4 +1,4 @@
-import 'package:file/src/interface/file.dart';
+import 'package:file/file.dart' show File;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 

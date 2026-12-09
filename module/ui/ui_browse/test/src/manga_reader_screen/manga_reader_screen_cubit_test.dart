@@ -7,7 +7,7 @@
 // Run with: fvm flutter test test/src/manga_reader_screen/manga_reader_screen_cubit_test.dart
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
-import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
+import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

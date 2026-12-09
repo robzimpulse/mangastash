@@ -25,7 +25,7 @@ linter:
     prefer_relative_imports: true
     directives_ordering: true
     always_declare_return_types: true
-    implementation_imports: false
+    implementation_imports: true
     prefer_single_quotes: true
     dangling_library_doc_comments: false
 

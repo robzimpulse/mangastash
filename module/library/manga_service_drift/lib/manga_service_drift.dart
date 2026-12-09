@@ -1,6 +1,7 @@
 library;
 
-export 'package:drift/src/runtime/data_class.dart';
+export 'package:drift/drift.dart'
+    show DataClass, Insertable, RawValuesInsertable, UpdateCompanion, Value, ValueSerializer;
 
 export 'src/dao/chapter_dao.dart';
 export 'src/dao/diagnostic_dao.dart';

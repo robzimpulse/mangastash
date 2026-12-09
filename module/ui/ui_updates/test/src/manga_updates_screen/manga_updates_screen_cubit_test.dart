@@ -3,7 +3,7 @@
 // history row whose manga was deleted). The cubit must drop them instead of
 // passing them through, because a null-returning ListView itemBuilder
 // truncates the list at the first malformed row.
-import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
+import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';

@@ -11,7 +11,7 @@ import 'dart:async';
 
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
-import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
+import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';

@@ -29,7 +29,7 @@ jobs:
       - name: 'Install Flutter'
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
@@ -46,45 +46,82 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: read
     outputs:
-      pct: ${{ steps.calc.outputs.pct }}
+      pct: ${{ steps.annotated.outputs.pct || steps.calc.outputs.pct }}
     steps:
+      - name: 'Read Baseline Annotation'
+        id: annotated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          pct=""
+          runs_json=$(gh api "repos/$REPO/commits/$BASE_SHA/check-runs?check_name=unit-test" 2>/dev/null || true)
+          if [ -n "$runs_json" ]; then
+            run_id=$(printf '%s' "$runs_json" | jq -r '[.check_runs[] | select(.app.slug=="github-actions" and .conclusion=="success")] | sort_by(.completed_at) | last | .id // empty' 2>/dev/null || true)
+            if [ -n "$run_id" ]; then
+              ann_json=$(gh api "repos/$REPO/check-runs/$run_id/annotations" 2>/dev/null || true)
+              if [ -n "$ann_json" ]; then
+                candidate=$(printf '%s' "$ann_json" | jq -r '[.[] | select(.title=="coverage-baseline") | .message] | last // empty' 2>/dev/null || true)
+                if printf '%s' "$candidate" | grep -Eq '^[0-9]+\.[0-9]{2}$'; then
+                  pct="$candidate"
+                fi
+              fi
+            fi
+          fi
+          if [ -n "$pct" ]; then
+            echo "pct=$pct" >> "$GITHUB_OUTPUT"
+            echo "Baseline source: annotation ($pct)"
+          else
+            echo "Baseline source: rebuild (no coverage-baseline annotation)"
+          fi
+
       - name: 'Git Checkout Baseline (Master)'
+        if: steps.annotated.outputs.pct == ''
         uses: actions/checkout@v4
         with:
           ref: master
           clean: true
 
       # The workflow file comes from the PR, but this job builds master's code:
-      # install the Flutter version master pins in its own .fvmrc, not the PR's
-      # pin, or an SDK-bump PR compiles master on an SDK it never ran on (#199).
-      - name: 'Read Baseline Flutter Version'
-        id: fvm
-        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
-
+      # checking out master first means flutter-version-file reads master's own
+      # .fvmrc (not the PR's pin), so an SDK-bump PR does not compile master on
+      # an SDK it never ran on (#199).
       - name: 'Install Flutter'
+        if: steps.annotated.outputs.pct == ''
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ steps.fvm.outputs.version }}
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
       - name: 'Install Melos'
+        if: steps.annotated.outputs.pct == ''
         run: dart pub global activate melos 6.2.0
 
       - name: 'Install Cobertura'
+        if: steps.annotated.outputs.pct == ''
         run: dart pub global activate cobertura
 
       - name: 'Install Dependency'
+        if: steps.annotated.outputs.pct == ''
         run: melos get
 
       - name: 'Install Lcov'
+        if: steps.annotated.outputs.pct == ''
         run: sudo apt-get update && sudo apt-get install -y lcov
 
       - name: 'Generate Code Coverage'
+        if: steps.annotated.outputs.pct == ''
         run: melos coverage:merged
 
       - name: 'Extract Percentage'
+        if: steps.annotated.outputs.pct == ''
         id: calc
         run: |
           FILE="coverage/html/lcov.info"
@@ -113,7 +150,7 @@ jobs:
       - name: 'Install Flutter'
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
           cache: true
 
@@ -149,14 +186,27 @@ jobs:
 
       - name: 'Extract Percentage'
         id: calc
+        env:
+          IS_MASTER_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |
           FILE="coverage/html/lcov.info"
           if [ -f "$FILE" ]; then
             VAL=$(awk -F: '/^LH/ {hit += $2} /^LF/ {found += $2} END {if (found > 0) printf "%.2f", (hit/found)*100; else print "0.00"}' "$FILE")
-            echo "pct=$VAL" >> $GITHUB_OUTPUT
+            echo "pct=$VAL" >> "$GITHUB_OUTPUT"
             echo "Successfully extracted PR: $VAL%"
+            if [ "$IS_MASTER_PUSH" = "true" ]; then
+              echo "::notice title=coverage-baseline::$VAL"
+            fi
+            {
+              echo "### Coverage"
+              echo "Total line coverage: **${VAL}%**"
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "pct=0.00" >> $GITHUB_OUTPUT
+            echo "pct=0.00" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Coverage"
+              echo "lcov.info not found"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   report:
@@ -171,6 +221,8 @@ jobs:
           # Empty when the baseline job failed or produced no lcov file (#199).
           BASE: ${{ needs.baseline-coverage.result == 'success' && needs.baseline-coverage.outputs.pct || '' }}
           PR: ${{ needs.unit-test.outputs.pct || '0.00' }}
+          TOLERANCE: '0.10'
+          UNIT_TEST_RESULT: ${{ needs.unit-test.result }}
         run: |
           # A missing baseline is reported as n/a: a 0.00% fallback would show
           # the whole PR coverage as a gain.
@@ -180,27 +232,37 @@ jobs:
               echo "pr_val=$PR"
               echo "diff=n/a (baseline unavailable)"
               echo "icon=⚠️"
+              echo "ratchet=pass"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           # Floating point math via awk
-          DIFF=$(awk "BEGIN {print $PR - $BASE}")
+          DIFF=$(awk "BEGIN {printf \"%.2f\", $PR - $BASE}")
 
-          if (( $(echo "$DIFF < 0" | bc -l) )); then
+          if awk -v d="$DIFF" 'BEGIN{exit !(d < 0)}'; then
             ICON="📉"
-          elif (( $(echo "$DIFF > 0" | bc -l) )); then
+          elif awk -v d="$DIFF" 'BEGIN{exit !(d > 0)}'; then
             ICON="📈"
             DIFF="+$DIFF"
           else
             ICON="➖"
           fi
 
+          RATCHET="pass"
+          if [ "$UNIT_TEST_RESULT" != "success" ]; then
+            RATCHET="skipped"
+          elif awk -v d="$DIFF" -v t="$TOLERANCE" 'BEGIN{exit !(d < -t)}'; then
+            RATCHET="fail"
+          fi
+
           {
             echo "base_val=$BASE%"
             echo "pr_val=$PR"
-            echo "diff=$DIFF%"
+            echo "diff=${DIFF}%"
             echo "icon=$ICON"
+            echo "ratchet=$RATCHET"
+            echo "tolerance=$TOLERANCE"
           } >> "$GITHUB_OUTPUT"
 
       - name: 'Find Previous Results'
@@ -227,8 +289,18 @@ jobs:
             ### Status Summary
             * **Static Analysis**: ${{ needs.pr-check.result == 'success' && '✅ Clean' || '❌ Issues Found' }}
             * **Unit Tests**: ${{ needs.unit-test.result == 'success' && '✅ Passed' || '❌ Failed' }}
+            * **Coverage Ratchet** (max drop 0.10 pp): ${{ steps.compare.outputs.ratchet == 'pass' && '✅ Passed' || steps.compare.outputs.ratchet == 'fail' && '❌ Dropped beyond tolerance' || '⏭️ Skipped (unit tests failed)' }}
 
             [View Detailed Logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+      - name: 'Enforce Coverage Ratchet'
+        if: steps.compare.outputs.ratchet == 'fail'
+        env:
+          DIFF: ${{ steps.compare.outputs.diff }}
+          TOLERANCE: '0.10'
+        run: |
+          echo "::error title=coverage-ratchet::Coverage dropped $DIFF (tolerance $TOLERANCE pp)"
+          exit 1
 
       - name: 'Send Report to Telegram'
         uses: appleboy/telegram-action@master
