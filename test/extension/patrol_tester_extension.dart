@@ -49,8 +49,6 @@ void testScreen(
   double height = 800,
   double dpi = 2.625,
   double textScaleFactor = 1.1,
-  String timezone = 'Asia/Jakarta',
-  List<String> availableTimezone = const ['Asia/Jakarta'],
 }) {
   ServiceLocatorInitiator.setServiceLocatorFactory(
     () => GetItServiceLocator()..setAllowReassignment(true),
@@ -78,22 +76,6 @@ void testScreen(
           channel.name,
           channel.codec.encodeMethodCall(method),
           (_) {},
-        );
-      },
-    );
-
-    methodChannel.addChannel(
-      channel: MethodChannel('flutter_timezone'),
-      handler: (method) async {
-        switch (method.method) {
-          case 'getLocalTimezone':
-            return timezone;
-          case 'getAvailableTimezones':
-            return availableTimezone;
-        }
-
-        throw Exception(
-          'Unhandled [${method.method}] with argument [${method.arguments}]',
         );
       },
     );
