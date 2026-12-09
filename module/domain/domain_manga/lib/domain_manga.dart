@@ -59,4 +59,8 @@ export 'src/use_case/prefetch/prefetch_manga_use_case.dart';
 export 'src/use_case/recrawl_use_case.dart';
 export 'src/use_case/source/listen_sources_use_case.dart';
 export 'src/use_case/source/update_sources_use_case.dart';
+export 'src/use_case/storage/backup_database_use_case.dart';
+export 'src/use_case/storage/get_image_storage_size_use_case.dart';
+export 'src/use_case/storage/restore_database_use_case.dart';
+export 'src/use_case/storage/sync_image_storage_use_case.dart';
 export 'src/use_case/tags/get_tags_use_case.dart';
