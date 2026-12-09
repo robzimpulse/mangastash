@@ -6,10 +6,10 @@
 // onSubmitted while the TextField was still mounted.
 //
 // Run: fvm flutter test test/src/route_popup_dialog/text_field_dialog_test.dart
+import 'package:feature_common/src/route_popup_dialog/text_field_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_locator/service_locator.dart';
-import 'package:ui_common/src/route_popup_dialog/text_field_dialog.dart';
 
 class _FakeServiceLocator extends Fake implements ServiceLocator {}
 

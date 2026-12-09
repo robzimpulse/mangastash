@@ -22,6 +22,10 @@ dependencies:
   core_environment:
     path: ../../core/core_environment
 
+  # entity
+  entity_manga:
+    path: ../../entity/entity_manga
+
   # ui
   ui_common:
     path: ../../ui/ui_common

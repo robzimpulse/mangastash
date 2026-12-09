@@ -142,13 +142,6 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
-  core_route:
-    dependency: "direct main"
-    description:
-      path: "../../core/core_route"
-      relative: true
-    source: path
-    version: "0.0.1"
   core_storage:
     dependency: "direct main"
     description:
@@ -686,7 +679,7 @@ packages:
     source: hosted
     version: "1.3.0"
   manga_dex_api:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
       path: "../../library/manga_dex_api"
       relative: true

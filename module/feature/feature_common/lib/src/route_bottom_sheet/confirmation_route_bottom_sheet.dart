@@ -1,7 +1,6 @@
 import 'package:core_route/core_route.dart';
 import 'package:service_locator/service_locator.dart';
-
-import '../widget/base/confirmation_widget.dart';
+import 'package:ui_common/ui_common.dart';
 
 class ConfirmationRouteBottomSheet extends BottomSheetRoute {
   ConfirmationRouteBottomSheet({
