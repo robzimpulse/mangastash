@@ -131,9 +131,10 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
             appBar: AppBar(
               title: const Text('Add source'),
               actions: [
-                TextButton(
+                IconButton(
+                  tooltip: 'Add',
+                  icon: const Icon(Icons.check),
                   onPressed: state.canSubmit && !_saving ? _onAdd : null,
-                  child: const Text('Add'),
                 ),
               ],
             ),

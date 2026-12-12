@@ -163,9 +163,7 @@ void main() {
     expect(find.byKey(AddSourceScreen.codeKey), findsOneWidget);
     expect(find.text('Generate prompt'), findsOneWidget);
     expect(find.text('Paste script'), findsOneWidget);
-    final addButton = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Add'),
-    );
+    final addButton = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.check));
     expect(addButton.onPressed, isNull);
   });
 
@@ -245,7 +243,7 @@ void main() {
       );
       await pumpFrames(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.tap(find.byTooltip('Add'));
       await pumpFrames(tester);
 
       expect(
@@ -266,7 +264,7 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.tap(find.byTooltip('Add'));
       await pumpFrames(tester);
       expect(
         find.text('Script must start with "// ==MangaStashSource==" header'),
@@ -299,7 +297,7 @@ void main() {
       );
       await pumpFrames(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.tap(find.byTooltip('Add'));
       await pumpFrames(tester);
 
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -334,7 +332,7 @@ void main() {
     await tester.enterText(find.byKey(AddSourceScreen.codeKey), code);
     await pumpFrames(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.tap(find.byTooltip('Add'));
     await pumpFrames(tester);
 
     expect(find.text('Replace Asura Scans?'), findsOneWidget);
@@ -343,7 +341,7 @@ void main() {
     verifyNever(() => registry.save(any()));
     expect(addedCount, 0);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.tap(find.byTooltip('Add'));
     await pumpFrames(tester);
     await tester.tap(find.text('Replace'));
     await pumpFrames(tester);
@@ -370,7 +368,7 @@ void main() {
     await tester.enterText(find.byKey(AddSourceScreen.codeKey), code);
     await pumpFrames(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.tap(find.byTooltip('Add'));
     await pumpFrames(tester);
     await tester.tap(find.text('Add and enable'));
     await pumpFrames(tester);
@@ -395,18 +393,16 @@ void main() {
     await tester.enterText(find.byKey(AddSourceScreen.codeKey), code);
     await pumpFrames(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.tap(find.byTooltip('Add'));
     await pumpFrames(tester);
     await tester.tap(find.text('Add and enable'));
     await pumpFrames(tester);
 
     // Add button is disabled while saving is in flight.
-    final addButton = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Add'),
-    );
+    final addButton = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.check));
     expect(addButton.onPressed, isNull);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.tap(find.byTooltip('Add'));
     await pumpFrames(tester);
     expect(find.byType(AlertDialog), findsNothing);
 
@@ -440,7 +436,7 @@ void main() {
       scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
       await pumpFrames(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.tap(find.byTooltip('Add'));
       await pumpFrames(tester);
 
       final banner = find.text(
