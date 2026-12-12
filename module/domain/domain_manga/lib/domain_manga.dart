@@ -25,6 +25,7 @@ export 'src/extension/uri_source_extension.dart';
 export 'src/manager/source_registry.dart';
 export 'src/mixin/sort_chapters_mixin.dart';
 export 'src/model/source_entry.dart';
+export 'src/prompt/create_prompt_builder.dart';
 export 'src/prompt/fix_prompt_builder.dart';
 export 'src/sources/manga_dex_source_external.dart';
 export 'src/sources/script_source_external.dart';
