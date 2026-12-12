@@ -416,4 +416,41 @@ void main() {
     verify(() => registry.save(code.trim())).called(1);
     expect(addedCount, 1);
   });
+
+  testWidgets(
+    'inline error banner stays visible when scrolled down on a long script',
+    (tester) async {
+      await pumpScreen(tester);
+
+      final longInvalidScript = List.filled(120, '// line of code').join('\n');
+      await tester.enterText(
+        find.byKey(AddSourceScreen.codeKey),
+        longInvalidScript,
+      );
+      await pumpFrames(tester);
+
+      final scrollable = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await pumpFrames(tester);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await pumpFrames(tester);
+
+      final banner = find.text(
+        'Script must start with "// ==MangaStashSource==" header',
+      );
+      expect(banner, findsOneWidget);
+      final appBarBottom = tester.getRect(find.byType(AppBar)).bottom;
+      final bannerRect = tester.getRect(banner);
+      expect(bannerRect.top, greaterThanOrEqualTo(appBarBottom));
+      expect(bannerRect.bottom, lessThanOrEqualTo(600));
+    },
+  );
 }

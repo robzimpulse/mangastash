@@ -147,66 +147,74 @@ class _AddSourceScreenState extends State<AddSourceScreen> {
   Widget _buildBody(BuildContext context, AddSourceScreenState state) {
     final theme = Theme.of(context);
     final error = state.error;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: AddSourceScreen.urlKey,
-            controller: _url,
-            autocorrect: false,
-            enableSuggestions: false,
-            smartQuotesType: SmartQuotesType.disabled,
-            smartDashesType: SmartDashesType.disabled,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Target website URL (optional)',
-              hintText: 'https://example.com',
-              border: OutlineInputBorder(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: _Banner(text: error, color: theme.colorScheme.errorContainer),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: AddSourceScreen.urlKey,
+                  controller: _url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  smartDashesType: SmartDashesType.disabled,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Target website URL (optional)',
+                    hintText: 'https://example.com',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: _cubit.updateTargetUrl,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: _cubit.generatePrompt,
+                      child: const Text('Generate prompt'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _cubit.pasteScript,
+                      child: const Text('Paste script'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: AddSourceScreen.codeKey,
+                  controller: _code,
+                  maxLines: null,
+                  minLines: 12,
+                  keyboardType: TextInputType.multiline,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  smartDashesType: SmartDashesType.disabled,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                  decoration: const InputDecoration(
+                    labelText: 'Source script',
+                    alignLabelWithHint: true,
+                    hintText: '// ==MangaStashSource==\n// { ... }',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ),
-            onChanged: _cubit.updateTargetUrl,
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonal(
-                onPressed: _cubit.generatePrompt,
-                child: const Text('Generate prompt'),
-              ),
-              OutlinedButton(
-                onPressed: _cubit.pasteScript,
-                child: const Text('Paste script'),
-              ),
-            ],
-          ),
-          if (error != null) ...[
-            const SizedBox(height: 12),
-            _Banner(text: error, color: theme.colorScheme.errorContainer),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            key: AddSourceScreen.codeKey,
-            controller: _code,
-            maxLines: null,
-            minLines: 12,
-            keyboardType: TextInputType.multiline,
-            autocorrect: false,
-            enableSuggestions: false,
-            smartQuotesType: SmartQuotesType.disabled,
-            smartDashesType: SmartDashesType.disabled,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: const InputDecoration(
-              labelText: 'Source script',
-              alignLabelWithHint: true,
-              hintText: '// ==MangaStashSource==\n// { ... }',
-              border: OutlineInputBorder(),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
