@@ -22,6 +22,7 @@ import 'manager/history_manager.dart';
 import 'manager/job_manager.dart';
 import 'manager/library_manager.dart';
 import 'manager/source_registry.dart';
+import 'prompt/create_prompt_builder.dart';
 import 'prompt/fix_prompt_builder.dart';
 import 'sources/sources.dart';
 import 'use_case/cancel_job_use_case.dart';
@@ -124,7 +125,10 @@ class DomainMangaRegistrar extends Registrar {
     locator.alias<ListenReadHistoryUseCase, HistoryManager>();
     locator.alias<ListenUnreadHistoryUseCase, HistoryManager>();
 
-    // fix-source prompt builder (issue #115): template read from the bundle
+    // source prompt builders: templates read from the bundle
+    locator.registerFactory(
+      () => CreatePromptBuilder(loadAsset: rootBundle.loadString),
+    );
     locator.registerFactory(
       () => FixPromptBuilder(loadAsset: rootBundle.loadString),
     );
