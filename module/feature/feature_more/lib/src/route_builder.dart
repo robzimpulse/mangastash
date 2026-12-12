@@ -144,6 +144,18 @@ class MoreRouteBuilder extends BaseRouteBuilder {
                 ).toString(),
               );
             },
+            onTapAdd: () => context.push(MoreRoutePath.sourceAdd),
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: MoreRoutePath.sourceAdd,
+        name: MoreRoutePath.sourceAdd,
+        builder: (context, state) {
+          return AddSourceScreen.create(
+            locator: locator,
+            onAdded: () => context.pop(),
           );
         },
       ),

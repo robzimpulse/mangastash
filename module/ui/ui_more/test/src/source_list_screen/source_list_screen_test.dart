@@ -1,7 +1,6 @@
 /// Widget tests for SourceListScreen (issue #115, spec §8): the rows (MangaDex
 /// toggle-only plus one row per script entry with a status chip), the delete
-/// and reset confirmations, and the clipboard-driven "Add source" flow with
-/// its trust dialog and parse-error snackbar.
+/// and reset confirmations, and the app-bar "Add source" navigation callback.
 ///
 /// Run: `cd module/ui/ui_more && fvm flutter test test/src/source_list_screen`.
 /// ScaffoldScreen shimmers forever, so interactions are followed by
@@ -9,7 +8,6 @@
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
@@ -63,8 +61,8 @@ void main() {
   late BehaviorSubject<List<SourceExternal>> enabled;
   late Map<String, _MockSource> sourcesByName;
   late SourceListScreenCubit cubit;
-  late String? clipboardText;
   late List<String> edited;
+  late int addTapped;
 
   final shipped = [
     _entry('asura-scans', 'Asura Scans', SourceStatus.shipped),
@@ -108,16 +106,8 @@ void main() {
       () => updateSources.updateSources(sources: any(named: 'sources')),
     ).thenAnswer((_) async {});
 
-    clipboardText = null;
     edited = [];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.getData') {
-            final text = clipboardText;
-            return text == null ? null : <String, dynamic>{'text': text};
-          }
-          return null;
-        });
+    addTapped = 0;
 
     cubit = SourceListScreenCubit(
       registry: registry,
@@ -127,8 +117,6 @@ void main() {
   });
 
   tearDown(() async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null);
     await cubit.close();
     await entries.close();
     await enabled.close();
@@ -145,7 +133,10 @@ void main() {
       MaterialApp(
         home: BlocProvider<SourceListScreenCubit>.value(
           value: cubit,
-          child: SourceListScreen(onTapEdit: edited.add),
+          child: SourceListScreen(
+            onTapEdit: edited.add,
+            onTapAdd: () => addTapped++,
+          ),
         ),
       ),
     );
@@ -304,125 +295,19 @@ void main() {
     verify(() => registry.reset('asura-scans')).called(1);
   });
 
-  testWidgets('add source shows hosts and trust copy, then saves and enables', (
-    tester,
-  ) async {
-    final code = _code(
-      'new-site',
-      'New Site',
-      hosts: ['new-site.com', 'cdn.new-site.net'],
-    );
-    clipboardText = 'Here you go:\n```js\n$code```\nEnjoy!';
-    when(() => registry.classify(any())).thenReturn(const NewSource());
-    when(() => registry.save(any())).thenAnswer(
-      (_) async => _entry('new-site', 'New Site', SourceStatus.custom),
-    );
-    await pumpScreen(tester);
+  testWidgets(
+    'tapping Add source calls onTapAdd without reading clipboard or showing '
+    'a snackbar or dialog',
+    (tester) async {
+      await pumpScreen(tester);
 
-    await tester.tap(find.byTooltip('Add source'));
-    await pumpFrames(tester);
+      await tester.tap(find.byTooltip('Add source'));
+      await pumpFrames(tester);
 
-    expect(find.text('New Site'), findsOneWidget);
-    expect(find.text('new-site.com'), findsOneWidget);
-    expect(find.text('cdn.new-site.net'), findsOneWidget);
-    // Declared, not enforced: hosts is self-declared header text the runtime
-    // does not police (review on #194).
-    expect(find.text('Declared hosts (not enforced):'), findsOneWidget);
-    expect(
-      find.textContaining('can contact any website'),
-      findsOneWidget,
-    );
-    expect(find.textContaining("site's cookies"), findsOneWidget);
-    expect(
-      find.text(
-        "Scripts run inside the site's page and can contact any website — "
-        "they run with this app's network identity and the site's cookies, so "
-        'they can send data anywhere. Only add scripts you trust.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Replace'), findsNothing);
-    verifyNever(() => registry.save(any()));
-
-    await tester.tap(find.text('Add and enable'));
-    await pumpFrames(tester);
-
-    verify(() => registry.save(code.trim())).called(1);
-    expect(capturedSources().map((e) => e.name), [
-      'Manga Dex',
-      'Asura Scans',
-      'Weeb Central',
-      'New Site',
-    ]);
-  });
-
-  testWidgets('add source of an existing id asks to replace it', (
-    tester,
-  ) async {
-    final code = _code('asura-scans', 'Asura Scans', version: 2);
-    clipboardText = code;
-    when(
-      () => registry.classify(any()),
-    ).thenReturn(ReplacesSource(shipped.first));
-    when(() => registry.save(any())).thenAnswer((_) async => shipped.first);
-    await pumpScreen(tester);
-
-    await tester.tap(find.byTooltip('Add source'));
-    await pumpFrames(tester);
-
-    expect(find.text('Replace Asura Scans?'), findsOneWidget);
-    await tester.tap(find.text('Replace'));
-    await pumpFrames(tester);
-
-    verify(() => registry.save(code.trim())).called(1);
-  });
-
-  testWidgets('add source with an invalid script shows the parse error', (
-    tester,
-  ) async {
-    clipboardText = 'this is not a script';
-    await pumpScreen(tester);
-
-    await tester.tap(find.byTooltip('Add source'));
-    await pumpFrames(tester);
-
-    expect(
-      find.text('Script must start with "// ==MangaStashSource==" header'),
-      findsOneWidget,
-    );
-    expect(find.byType(AlertDialog), findsNothing);
-    verifyNever(() => registry.save(any()));
-  });
-
-  testWidgets('a rejected save shows the rejection message', (tester) async {
-    clipboardText = _code('new-site', 'New Site');
-    when(() => registry.classify(any())).thenReturn(const NewSource());
-    when(() => registry.save(any())).thenAnswer(
-      (_) async =>
-          throw const SourceScriptRejected(
-            'Name "New Site" is already used by another source',
-          ),
-    );
-    await pumpScreen(tester);
-
-    await tester.tap(find.byTooltip('Add source'));
-    await pumpFrames(tester);
-    await tester.tap(find.text('Add and enable'));
-    await pumpFrames(tester);
-
-    expect(
-      find.text('Name "New Site" is already used by another source'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('an empty clipboard shows a hint', (tester) async {
-    clipboardText = null;
-    await pumpScreen(tester);
-
-    await tester.tap(find.byTooltip('Add source'));
-    await pumpFrames(tester);
-
-    expect(find.text('Clipboard is empty'), findsOneWidget);
-  });
+      expect(addTapped, 1);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      verifyNever(() => registry.save(any()));
+    },
+  );
 }
