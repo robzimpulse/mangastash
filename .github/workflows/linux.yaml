@@ -38,6 +38,9 @@ jobs:
           cache: true
       - name: 'Install Melos'
         run: |
+          # The mounted Flutter SDK is owned by the runner user, not by the
+          # container's root, so git refuses to operate on it.
+          git config --global --add safe.directory "$FLUTTER_ROOT"
           flutter pub global activate melos 6.2.0
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
       - name: 'Install Dependency'
