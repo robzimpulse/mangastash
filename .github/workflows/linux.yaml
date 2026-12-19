@@ -3,6 +3,7 @@ name: Linux Pipeline
 on:
   # ref: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push
   push:
+    branches: [chore/inappwebview-6.2-beta]
     tags:
       - 'v*.*.*'
 concurrency:
