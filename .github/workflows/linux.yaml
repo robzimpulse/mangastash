@@ -13,11 +13,12 @@ concurrency:
 jobs:
   build:
     timeout-minutes: 60
-    # flutter_inappwebview_linux needs WPE WebKit >= 2.40 and epoxy. Ubuntu only
-    # ever shipped WPE WebKit up to 22.04 (version 2.36, too old), so build
-    # inside Debian trixie, which ships libwpewebkit-2.0-dev (2.48).
+    # flutter_inappwebview_linux needs WPE WebKit >= 2.50 (it calls
+    # webkit_web_view_get_theme_color) and epoxy. Ubuntu only ever shipped WPE
+    # WebKit up to 22.04 (2.36) and dropped it afterwards, and Debian trixie has
+    # 2.48, so build inside Debian sid, which ships libwpewebkit-2.0-dev (2.54).
     runs-on: ubuntu-latest
-    container: debian:trixie
+    container: debian:sid
     steps:
       - name: 'Install Linux Dependencies'
         run: |
