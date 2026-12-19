@@ -175,9 +175,16 @@ class FakeWebviewFactory {
       if (callId != null) callIds.add(callId.group(1)!);
       if (callId != null && message != null) {
         void post() {
-          handlers[message.handler]!([
-            {'callId': callId.group(1), ...message.payload},
-          ]);
+          handlers[message.handler]!(
+            JavaScriptHandlerFunctionData(
+              args: [
+                {'callId': callId.group(1), ...message.payload},
+              ],
+              isMainFrame: true,
+              origin: WebUri('https://example.com'),
+              requestUrl: WebUri('https://example.com'),
+            ),
+          );
         }
 
         if (replyEarly) {

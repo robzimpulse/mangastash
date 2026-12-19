@@ -569,9 +569,16 @@ void main() {
       expect(factory.callIds, isNotEmpty);
 
       // The page webview (index 1) forges a result for the blank call.
-      factory.handlerMaps[1]['sourceResult']!([
-        {'callId': factory.callIds.first, 'value': '"forged"'},
-      ]);
+      factory.handlerMaps[1]['sourceResult']!(
+        JavaScriptHandlerFunctionData(
+          args: [
+            {'callId': factory.callIds.first, 'value': '"forged"'},
+          ],
+          isMainFrame: true,
+          origin: WebUri('https://evil'),
+          requestUrl: WebUri('https://evil'),
+        ),
+      );
 
       final blankResult = await blank;
       expect(blankResult, isA<SourceScriptException>());
