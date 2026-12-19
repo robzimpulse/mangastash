@@ -39,17 +39,17 @@ jobs:
         run: flutter pub global activate melos 6.2.0
       - name: 'Install Dependency'
         run: melos get
-      # Patch vendored plugin source before pod install: flutter_inappwebview_macos 1.2.0-beta.3
-      # declares ASWebAuthenticationSession APIs (macOS 10.15-only) but its podspec pins
-      # s.platform = :osx, '10.14'. Built at 10.14 the 10.15-only types/conformances are
-      # hard errors. Bump the podspec deployment target to 10.15 so all references compile.
-      # The package lands in ~/.pub-cache during `melos get`; flutter build macos reads the
-      # podspec and compiles the pod in place at pod install time, so patch before building.
+      # Patch vendored plugin source before the build: flutter_inappwebview_macos
+      # 1.2.0-beta.3 declares ASWebAuthenticationSession APIs (macOS 10.15-only) but its
+      # SPM manifest pins .macOS("10.14"). Built at 10.14 the 10.15-only
+      # types/conformances are hard errors. Bump the platform to 10.15 so all
+      # references compile. The package lands in ~/.pub-cache during `melos get`;
+      # flutter build macos resolves the package in place, so patch before building.
       - name: 'Patch flutter_inappwebview_macos deployment target'
         run: |
-          PODSPEC="$HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-1.2.0-beta.3/macos/flutter_inappwebview_macos.podspec"
-          perl -0pi -e "s/s\.platform = :osx, '10\.14'/s.platform = :osx, '10.15'/" "$PODSPEC"
-          grep -Fn "s.platform = :osx, '10.15'" "$PODSPEC"
+          PACKAGE="$HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-1.2.0-beta.3/macos/flutter_inappwebview_macos/Package.swift"
+          perl -0pi -e 's/\.macOS\("10\.14"\)/.macOS("10.15")/' "$PACKAGE"
+          grep -Fn '.macOS("10.15")' "$PACKAGE"
       - name: 'Build Application'
         run: flutter build macos --release
       - name: 'Create Installer'

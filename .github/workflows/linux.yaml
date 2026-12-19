@@ -13,7 +13,9 @@ concurrency:
 jobs:
   build:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    # WPE WebKit dev packages (needed by flutter_inappwebview_linux) only
+    # exist up to Ubuntu 22.04; 24.04 and 26.04 dropped them.
+    runs-on: ubuntu-22.04
     steps:
       - name: 'Git Checkout'
         uses: actions/checkout@v4
