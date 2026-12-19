@@ -22,7 +22,7 @@ jobs:
       - name: 'Install Linux Dependencies'
         run: |
           apt-get update -y
-          apt-get install -y git curl xz-utils zip unzip clang cmake ninja-build pkg-config \
+          apt-get install -y git curl jq xz-utils zip unzip clang cmake ninja-build pkg-config \
             libgtk-3-dev libepoxy-dev libwpe-1.0-dev libwpewebkit-2.0-dev \
             libwpebackend-fdo-1.0-dev libsecret-1-dev libwayland-dev liblzma-dev
       - name: 'Git Checkout'
