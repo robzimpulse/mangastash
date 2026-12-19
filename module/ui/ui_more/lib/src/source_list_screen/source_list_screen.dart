@@ -3,11 +3,12 @@
 // (Built-in / Modified / Update available / Custom) and an enable toggle.
 // Tapping a script row calls [onTapEdit] with the source id; the overflow menu
 // offers "Reset to built-in" (modified / update available) and "Delete"
-// (custom), each behind a confirmation. The app-bar "Add source" action reads
-// the clipboard and shows a trust dialog before saving.
+// (custom), each behind a confirmation. The app-bar "Add source" action calls
+// [onTapAdd] to open the add-source form screen.
 //
-// Usage: `SourceListScreen.create(locator: locator, onTapEdit: (id) => ...)`.
-// The editor screen itself is a separate route owned by the caller.
+// Usage: `SourceListScreen.create(locator: locator, onTapEdit: (id) => ...,
+// onTapAdd: () => ...)`.
+// The editor and add screens are separate routes owned by the caller.
 import 'package:domain_manga/domain_manga.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
@@ -17,22 +18,22 @@ import 'source_list_screen_cubit.dart';
 import 'source_list_screen_state.dart';
 
 class SourceListScreen extends StatelessWidget {
-  const SourceListScreen({super.key, required this.onTapEdit});
+  const SourceListScreen({
+    super.key,
+    required this.onTapEdit,
+    required this.onTapAdd,
+  });
 
   /// Opens the editor for the source with the given id.
   final ValueSetter<String> onTapEdit;
 
-  // `hosts` is self-declared header text: the runtime gates top-level
-  // navigation only, not fetch()/XHR from inside the page, so the list must
-  // never read like an enforced boundary (review on #194).
-  static const String trustCopy =
-      "Scripts run inside the site's page and can contact any website — "
-      "they run with this app's network identity and the site's cookies, so "
-      'they can send data anywhere. Only add scripts you trust.';
+  /// Opens the form screen to add a new source.
+  final VoidCallback onTapAdd;
 
   static Widget create({
     required ServiceLocator locator,
     required ValueSetter<String> onTapEdit,
+    required VoidCallback onTapAdd,
   }) {
     return BlocProvider(
       create: (context) {
@@ -42,7 +43,7 @@ class SourceListScreen extends StatelessWidget {
           updateSourcesUseCase: locator(),
         );
       },
-      child: SourceListScreen(onTapEdit: onTapEdit),
+      child: SourceListScreen(onTapEdit: onTapEdit, onTapAdd: onTapAdd),
     );
   }
 
@@ -77,7 +78,7 @@ class SourceListScreen extends StatelessWidget {
             IconButton(
               tooltip: 'Add source',
               icon: const Icon(Icons.add),
-              onPressed: () => _onAdd(context),
+              onPressed: onTapAdd,
             ),
           ],
         ),
@@ -244,29 +245,5 @@ class SourceListScreen extends StatelessWidget {
     );
     if (!confirmed || !context.mounted) return;
     await _cubit(context)?.delete(id: entry.script.id, name: name);
-  }
-
-  Future<void> _onAdd(BuildContext context) async {
-    final pending = await _cubit(context)?.inspectClipboard();
-    if (pending == null || !context.mounted) return;
-    final replaces = pending.replaces;
-    final script = pending.script;
-    final confirmed = await _confirm(
-      context,
-      title: replaces == null ? 'Add source' : 'Replace ${script.name}?',
-      content: [
-        Text(script.name, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        // Declared, not enforced: the header's `hosts` is self-declared text
-        // and the page's own fetch() calls are not policed (see trustCopy).
-        const Text('Declared hosts (not enforced):'),
-        for (final host in script.hosts) Text(host),
-        const SizedBox(height: 12),
-        const Text(trustCopy),
-      ],
-      confirmText: replaces == null ? 'Add and enable' : 'Replace',
-    );
-    if (!confirmed || !context.mounted) return;
-    await _cubit(context)?.add(pending);
   }
 }

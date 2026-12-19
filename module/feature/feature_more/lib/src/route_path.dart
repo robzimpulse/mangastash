@@ -9,6 +9,7 @@ class MoreRoutePath {
   static const dataStorage = '$setting/data_storage';
   static const browse = '$setting/browse';
   static const sources = '$setting/sources';
+  static const sourceAdd = '$setting/sources/add';
   // Source editor. Query params: `id` (required), `function` and `url`
   // (optional, prefill the editor's Test).
   static const sourceEditor = '$setting/sources/editor';

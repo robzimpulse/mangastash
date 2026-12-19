@@ -3,6 +3,7 @@
 library;
 
 export 'src/about_screen/about_screen.dart';
+export 'src/add_source_screen/add_source_screen.dart';
 export 'src/advanced_screen/advanced_screen.dart';
 export 'src/appearance_screen/appearance_screen.dart';
 export 'src/browse_screen/browse_screen.dart';
