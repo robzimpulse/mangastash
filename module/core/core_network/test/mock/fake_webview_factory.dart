@@ -96,8 +96,9 @@ class FakeWebviewFactory {
   final List<RenderProcessCallbacks> renderProcess = [];
 
   /// `dispose:<index>` for every disposed webview, in order; tests append
-  /// `terminate` for every renderer-terminate platform-channel call, so the
-  /// relative order is observable.
+  /// `terminate`, `gone` and `release:<id>` for the renderer platform-channel
+  /// calls, so the relative order is observable. Each webview's `id` is
+  /// `wv<index>`.
   final List<String> events = [];
 
   HeadlessInAppWebView call({
@@ -203,6 +204,7 @@ class FakeWebviewFactory {
       return null;
     });
     final webview = MockHeadlessWebview();
+    when(() => webview.id).thenReturn('wv$index');
     when(() => webview.webViewController).thenReturn(controller);
     renderProcess.add((
       controller: controller,
