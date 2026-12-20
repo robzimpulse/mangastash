@@ -89,6 +89,48 @@ void main() {
       expect(localDate.day, equals(25));
     });
 
+    test('asDateTime parses full month name with comma', () async {
+      for (final (input, month, day) in [
+        ('August 7, 2026', 8, 7),
+        ('April 18, 2026', 4, 18),
+        ('August 07, 2026', 8, 7),
+      ]) {
+        final date = await input.asDateTime(logbox: fakeLogBox);
+        expect(date, isNotNull, reason: input);
+        expect(date!.isUtc, isTrue, reason: input);
+        final local = date.toLocal();
+        expect(
+          [local.year, local.month, local.day],
+          [2026, month, day],
+          reason: input,
+        );
+      }
+    });
+
+    test('asDateTime parses abbreviated month name with comma', () async {
+      final date = await 'Aug 7, 2026'.asDateTime(logbox: fakeLogBox);
+      expect(date, isNotNull);
+      final local = date!.toLocal();
+      expect([local.year, local.month, local.day], [2026, 8, 7]);
+    });
+
+    test(
+      'asDateTime rejects an impossible comma date and logs it',
+      () async {
+        final date = await 'August 32, 2026'.asDateTime(logbox: fakeLogBox);
+        expect(date, isNull);
+        final captured =
+            verify(
+              () => mockStorage.add(log: captureAny(named: 'log')),
+            ).captured;
+        expect(captured, hasLength(1));
+        expect(
+          (captured.single as LogEntryModel).message,
+          contains('August 32, 2026'),
+        );
+      },
+    );
+
     test('asDateTime parses relative dates - yesterday', () async {
       final date = await 'yesterday'.asDateTime(logbox: fakeLogBox);
 

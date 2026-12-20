@@ -10,6 +10,8 @@ extension ParseableDateStringExtension on String {
     DateFormat('yyyy-MM-dd\'T\'HH:mm:ss\'Z\''),
     DateFormat('MMMM dd yyyy'),
     DateFormat('MM/dd/yyyy'),
+    DateFormat('MMMM d, yyyy', 'en_US'),
+    DateFormat('MMM d, yyyy', 'en_US'),
   ];
 
   Future<DateTime?> asDateTime({
