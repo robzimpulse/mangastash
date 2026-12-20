@@ -10,6 +10,7 @@
 // animates forever (shimmer, indeterminate progress), so frames are pumped
 // explicitly instead of `pumpAndSettle` (CLAUDE.md §6).
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:flutter/material.dart';
@@ -26,8 +27,14 @@ class _MockImagesCacheManager extends Mock implements ImagesCacheManager {}
 
 class _MockLogBox extends Mock implements LogBox {}
 
+class _FakeBuildContext extends Fake implements BuildContext {}
+
 void main() {
   late _MockCubit cubit;
+
+  setUpAll(() {
+    registerFallbackValue(_FakeBuildContext());
+  });
 
   setUp(() {
     cubit = _MockCubit();
@@ -81,4 +88,55 @@ void main() {
 
     expect(find.text('Open Debug Browser'), findsOneWidget);
   });
+
+  testWidgets(
+    'an empty chapter offers Retry and Open Debug Browser, not Fix source (#247)',
+    (tester) async {
+      const url = 'https://manhuaplus.com/manga/x/ch-1/';
+      const error = EmptyChapterException(url, source: 'Manhua Plus');
+      when(() => cubit.init(useCache: false)).thenAnswer((_) async {});
+      when(
+        () => cubit.recrawl(
+          context: any(named: 'context'),
+          url: url,
+        ),
+      ).thenReturn(null);
+
+      await pumpReader(tester, error);
+
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Open Debug Browser'), findsOneWidget);
+      expect(find.text('Fix source'), findsNothing);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump(const Duration(milliseconds: 200));
+      verify(() => cubit.init(useCache: false)).called(1);
+
+      await tester.tap(find.text('Open Debug Browser'));
+      await tester.pump(const Duration(milliseconds: 200));
+      verify(
+        () => cubit.recrawl(
+          context: any(named: 'context'),
+          url: url,
+        ),
+      ).called(1);
+    },
+  );
+
+  testWidgets(
+    'a missing reader container script error still offers Fix source, not Retry (#247)',
+    (tester) async {
+      const error = SourceScriptException(
+        function: 'images',
+        message: 'Reader container not found: div.reading-content',
+        source: 'Manhua Plus',
+        url: 'https://manhuaplus.com/manga/x/ch-1/',
+      );
+
+      await pumpReader(tester, error);
+
+      expect(find.text('Fix source'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+    },
+  );
 }
