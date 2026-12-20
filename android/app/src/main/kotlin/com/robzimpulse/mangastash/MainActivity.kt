@@ -2,8 +2,8 @@
  * Android entry activity of Manga Stash.
  *
  * Purpose: besides hosting the Flutter engine it exposes one platform channel,
- * `com.robzimpulse.mangastash/webview_renderer`, with a single method
- * `terminate`. Every WebView of an Android app shares ONE renderer process, so
+ * `com.robzimpulse.mangastash/webview_renderer`, with the methods `terminate`
+ * and `release`. Every WebView of an Android app shares ONE renderer process, so
  * a JS source script that never returns (`while(true){}`) keeps spinning after
  * its headless webview is disposed and every later webview call times out
  * until the app is killed (issue #115). flutter_inappwebview exposes no way to
@@ -20,12 +20,24 @@
  *
  * Usage: core_network's `HeadlessWebviewManager` invokes `terminate` (returns
  * true when a renderer was terminated, false when none was running or the
- * platform is older than API 29) right after a script run times out, before
- * disposing the webview. Webviews still attached receive
- * `onRenderProcessGone`, which the manager always handles.
+ * platform is older than API 29) right after a script run times out, and
+ * disposes the webview only after its `onRenderProcessGone` arrived. It
+ * invokes `release` (argument `id`, the `HeadlessInAppWebView.id`) right
+ * before it disposes any script-run webview.
  *
- * Compat: `terminateRenderers` reaches into flutter_inappwebview_android
- * 1.2.0-beta.3 internals (`headlessInAppWebViewManager.webViews`); the Dart
+ * Why `release` (issue #241): a disposed headless webview stays attached to
+ * the renderer until its `about:blank` load finishes, but the plugin has
+ * already replaced its client with a plain `WebViewClient`, whose
+ * `onRenderProcessGone` returns false — terminating the renderer in that
+ * window makes Chromium kill the whole app (seen on API 35). The plugin also
+ * drops the webview from its map on dispose, so `release` remembers it here
+ * (weakly) and `terminate` destroys every released webview first, which
+ * detaches it from the renderer.
+ *
+ * Compat: `terminateRenderers` and `release` reach into
+ * flutter_inappwebview_android 1.2.0-beta.3 internals
+ * (`headlessInAppWebViewManager.webViews`, whose values are null for disposed
+ * webviews); the Dart
  * side pins `flutter_inappwebview: ^6.2.0-beta.3` (core_network/pubspec.yaml). A plugin
  * bump that moves that field makes this channel log a warning and return
  * false — runaway scripts then can no longer be terminated, so re-verify
@@ -38,12 +50,18 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import java.util.Collections
+import java.util.WeakHashMap
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    /** Headless webviews the Dart side is disposing; see the class doc. */
+    private val released: MutableSet<WebView> =
+        Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -52,9 +70,23 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "terminate" -> result.success(terminateRenderers(flutterEngine))
+                "release" -> {
+                    release(flutterEngine, call.argument<String>("id"))
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Remembers the native WebView of headless webview [id] as released. */
+    private fun release(flutterEngine: FlutterEngine, id: String?) {
+        if (id == null) return
+        val plugin = flutterEngine.plugins.get(InAppWebViewFlutterPlugin::class.java)
+            as? InAppWebViewFlutterPlugin ?: return
+        val webView = plugin.headlessInAppWebViewManager?.webViews?.get(id)
+            ?.flutterWebView?.webView ?: return
+        released.add(webView)
     }
 
     /** Terminates the shared WebView renderer via a live headless webview. */
@@ -67,7 +99,11 @@ class MainActivity : FlutterActivity() {
         // loudly instead of silently returning false, which would let a
         // runaway script wedge the shared renderer until the app is
         // force-stopped (review on #194).
-        val headlessWebViews = plugin.headlessInAppWebViewManager?.webViews?.values?.toList()
+        // Disposed entries are null (the plugin's dispose puts null), and a
+        // null makes the loop below throw before anything is terminated
+        // (issue #241).
+        val headlessWebViews = plugin.headlessInAppWebViewManager?.webViews?.values
+            ?.filterNotNull()
         if (headlessWebViews == null) {
             Log.w(
                 "mangastash/WebviewRenderer",
@@ -85,6 +121,13 @@ class MainActivity : FlutterActivity() {
         // webview look "visible" and skips every termination (review on
         // #194).
         val headlessViews = headlessWebViews.mapNotNull { it.flutterWebView?.webView }
+        // A released webview that is still attached no longer handles
+        // onRenderProcessGone: destroy it so the termination cannot take the
+        // app down with it (issue #241). Destroying twice is a no-op.
+        for (webView in released.toList()) {
+            if (headlessViews.none { it === webView }) webView.destroy()
+        }
+        released.clear()
         for (headless in headlessWebViews) {
             val webView = headless.flutterWebView?.webView ?: continue
             // Re-checked per webview, as late as possible: the scan is not
