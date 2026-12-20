@@ -25,8 +25,8 @@
  * `onRenderProcessGone`, which the manager always handles.
  *
  * Compat: `terminateRenderers` reaches into flutter_inappwebview_android
- * 1.1.3 internals (`headlessInAppWebViewManager.webViews`); the Dart side
- * pins `flutter_inappwebview: ^6.1.0` (core_network/pubspec.yaml). A plugin
+ * 1.2.0-beta.3 internals (`headlessInAppWebViewManager.webViews`); the Dart
+ * side pins `flutter_inappwebview: ^6.2.0-beta.3` (core_network/pubspec.yaml). A plugin
  * bump that moves that field makes this channel log a warning and return
  * false — runaway scripts then can no longer be terminated, so re-verify
  * this channel on every plugin upgrade.

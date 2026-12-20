@@ -29,6 +29,28 @@ jobs:
           cache: true
       - name: 'Install Melos'
         run: flutter pub global activate melos 6.2.0
+      # flutter_inappwebview_linux 0.1.0-beta.1 (new in 6.2.0-beta.3) needs WPE
+      # WebKit >= 2.50 with WPEPlatform, which no released distribution ships
+      # (Ubuntu dropped WPE WebKit after 22.04's 2.36; Debian trixie has 2.48).
+      # Stub it out so Linux keeps building without a webview implementation,
+      # as it did on flutter_inappwebview 6.1.5. Remove this when a distribution
+      # ships WPE WebKit >= 2.50.
+      - name: 'Stub out flutter_inappwebview_linux'
+        run: |
+          mkdir -p tool/linux_stub
+          cat > tool/linux_stub/pubspec.yaml <<'EOF'
+          name: flutter_inappwebview_linux
+          description: CI stub that disables the Linux implementation of flutter_inappwebview.
+          version: 0.1.0-beta.1
+          publish_to: none
+          environment:
+            sdk: ">=3.13.0 <4.0.0"
+          EOF
+          cat > pubspec_overrides.yaml <<'EOF'
+          dependency_overrides:
+            flutter_inappwebview_linux:
+              path: tool/linux_stub
+          EOF
       - name: 'Install Dependency'
         run: melos get
       - name: 'Build Application'

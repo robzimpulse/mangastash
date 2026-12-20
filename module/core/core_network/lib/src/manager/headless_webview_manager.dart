@@ -693,11 +693,19 @@ class HeadlessWebviewManager
       scripts: [imageScript(url: url, headers: headers)],
       javascriptHandlers: {
         'resolved':
-            (args) =>
-                handleResolvedImage(_log, completer, args: args, url: url),
+            (JavaScriptHandlerFunctionData data) => handleResolvedImage(
+              _log,
+              completer,
+              args: data.args,
+              url: url,
+            ),
         'reject':
-            (args) =>
-                handleRejectedImage(_log, completer, args: args, url: url),
+            (JavaScriptHandlerFunctionData data) => handleRejectedImage(
+              _log,
+              completer,
+              args: data.args,
+              url: url,
+            ),
       },
       signalComplete: completer.future,
     );
@@ -717,7 +725,7 @@ class HeadlessWebviewManager
     required WebUri uri,
     required InAppWebviewObserver delegate,
     UnmodifiableListView<UserScript>? initialUserScripts,
-    Map<String, JavaScriptHandlerCallback>? javascriptHandlers,
+    Map<String, JavaScriptHandlerFunction>? javascriptHandlers,
     List<String> scripts = const [],
     bool useCache = true,
     Future? signalComplete,
@@ -766,7 +774,8 @@ class HeadlessWebviewManager
 
         final handlers = {
           ...?javascriptHandlers,
-          'scriptError': (List<dynamic> args) {
+          'scriptError': (JavaScriptHandlerFunctionData data) {
+            final args = data.args;
             final report = args.firstOrNull;
             final index = report is Map ? report['script'] : '?';
             final error = report is Map ? report['error'] : args;
@@ -906,7 +915,7 @@ class HeadlessWebviewManager
   Future<HeadlessInAppWebView> _loadPage({
     required WebUri uri,
     required InAppWebviewObserver delegate,
-    required Map<String, JavaScriptHandlerCallback> handlers,
+    required Map<String, JavaScriptHandlerFunction> handlers,
     required Duration timeout,
     UnmodifiableListView<UserScript>? initialUserScripts,
     List<String> scripts = const [],
@@ -1003,7 +1012,7 @@ class HeadlessWebviewManager
     URLRequest? initialUrlRequest,
     InAppWebViewInitialData? initialData,
     UnmodifiableListView<UserScript>? initialUserScripts,
-    required Map<String, JavaScriptHandlerCallback> handlers,
+    required Map<String, JavaScriptHandlerFunction> handlers,
     InAppWebviewObserver? delegate,
     List<String> scripts = const [],
     required void Function() onLoadStart,
@@ -1201,14 +1210,14 @@ class HeadlessWebviewManager
   /// `callId` they carry, and only when that call belongs to [owner] (the
   /// webview the handlers are registered on): a page loaded in another
   /// webview cannot settle it. Unknown/late ids are ignored.
-  Map<String, JavaScriptHandlerCallback> _scriptHandlers(Object owner) {
+  Map<String, JavaScriptHandlerFunction> _scriptHandlers(Object owner) {
     return {
-      'sourceResult': (List<dynamic> args) {
-        _settleScript(args, isError: false, owner: owner);
+      'sourceResult': (JavaScriptHandlerFunctionData data) {
+        _settleScript(data.args, isError: false, owner: owner);
         return null;
       },
-      'sourceError': (List<dynamic> args) {
-        _settleScript(args, isError: true, owner: owner);
+      'sourceError': (JavaScriptHandlerFunctionData data) {
+        _settleScript(data.args, isError: true, owner: owner);
         return null;
       },
     };
