@@ -1041,6 +1041,12 @@ void main() {
       // webview still attached, about 100 ms after the call returns (issue
       // #241, API 35 emulator).
       var goneOnTerminate = true;
+      // How long after a terminate the gone report arrives.
+      var goneDelay = const Duration(milliseconds: 30);
+      // A real second terminate finds the renderer already dead: it returns
+      // false and reports nothing.
+      var onlyFirstTerminateKills = false;
+      var terminates = 0;
       // Pending gone reports, cancelled after each test so none leaks into
       // the next test's factory.
       final goneTimers = <Timer>[];
@@ -1049,6 +1055,9 @@ void main() {
         terminateFails = false;
         releaseFails = false;
         goneOnTerminate = true;
+        goneDelay = const Duration(milliseconds: 30);
+        onlyFirstTerminateKills = false;
+        terminates = 0;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
@@ -1060,10 +1069,12 @@ void main() {
               }
               factory.events.add(call.method);
               if (terminateFails) throw PlatformException(code: 'boom');
+              terminates++;
+              if (onlyFirstTerminateKills && terminates > 1) return false;
               if (goneOnTerminate) {
                 final events = factory.events;
                 final callbacksList = factory.renderProcess;
-                goneTimers.add(Timer(const Duration(milliseconds: 30), () {
+                goneTimers.add(Timer(goneDelay, () {
                   events.add('gone');
                   for (var i = 0; i < callbacksList.length; i++) {
                     if (events.contains('dispose:$i')) continue;
@@ -1326,6 +1337,53 @@ void main() {
         );
         expect(error, isA<SourceScriptException>());
         expect(factory.events, contains('dispose:1'));
+      });
+
+      test('overlapping terminations share one gone report: no call waits '
+          'out disposeTimeout', () async {
+        onlyFirstTerminateKills = true;
+        Future<Object?> pageRun() => manager
+            .runOnPage(
+              url: 'https://x/p',
+              code: 'const source = {};',
+              function: 'search',
+              baseUrl: 'https://x',
+              timeout: const Duration(milliseconds: 50),
+            )
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        final stopwatch = Stopwatch()..start();
+
+        final errors = await Future.wait([pageRun(), pageRun()]);
+
+        expect(errors, everyElement(isA<SourceScriptException>()));
+        expect(factory.events.where((e) => e == 'terminate'), hasLength(2));
+        expect(stopwatch.elapsed, lessThan(HeadlessWebviewManager.disposeTimeout));
+      });
+
+      test('a webview disposed while a termination waits for its gone report '
+          'is disposed only after it', () async {
+        goneDelay = const Duration(milliseconds: 300);
+        // Call 0 waits for a page that never loads; its load times out
+        // (no termination) inside the gone window of call 1's termination.
+        factory.loadHangsAt.add(0);
+        final pageRun = manager
+            .runOnPage(
+              url: 'https://x/p',
+              code: 'const source = {};',
+              function: 'search',
+              baseUrl: 'https://x',
+              timeout: const Duration(milliseconds: 200),
+            )
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
+        await pageRun;
+
+        expect(
+          factory.events,
+          containsAllInOrder(['terminate', 'gone', 'release:wv0', 'dispose:0']),
+        );
       });
 
       test('a failing release call never blocks dispose', () async {

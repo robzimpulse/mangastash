@@ -373,9 +373,14 @@ class HeadlessWebviewManager
   /// renderer dies (see [_onRendererLost]).
   final Set<Completer<void>> _loadWaiters = {};
 
-  /// Set while [_terminateRenderer] waits for the renderer's death to be
-  /// reported; completed by [_onRendererLost].
+  /// Set while any [_terminateRenderer] waits for the renderer's death to
+  /// be reported; shared by overlapping terminations (one renderer, one
+  /// report) and completed and cleared by [_onRendererLost].
   Completer<void>? _rendererGone;
+
+  /// How many [_terminateRenderer] calls are using [_rendererGone]; the last
+  /// one to leave clears a completer that was never completed.
+  int _rendererGoneWaiters = 0;
 
   /// Script calls awaiting their bridge message, keyed by call id.
   final Map<String, _PendingScript> _pendingScripts = {};
@@ -1188,8 +1193,14 @@ class HeadlessWebviewManager
   /// never throwing (logged), so a hung or failing native dispose can
   /// neither hold the warm-blank mutex nor mask the call's real outcome.
   /// On Android the webview is first handed to `MainActivity`
-  /// ([_releaseWebview]).
+  /// ([_releaseWebview]). While a termination waits for its gone report, the
+  /// dispose waits too (bounded): a webview disposed in that window no
+  /// longer handles the report, and Android would kill the app (issue #241).
   Future<void> _disposeBounded(HeadlessInAppWebView? webview) async {
+    final gone = _rendererGone;
+    if (gone != null) {
+      await gone.future.timeout(disposeTimeout).catchError((_) {});
+    }
     if (webview != null) await _releaseWebview(webview);
     try {
       await _disposeWebview(webview)?.timeout(disposeTimeout);
@@ -1352,14 +1363,15 @@ class HeadlessWebviewManager
       );
       return;
     }
+    // Set before the call: the report can arrive before it returns.
+    final gone = _rendererGone ??= Completer<void>();
+    _rendererGoneWaiters++;
     try {
       _log.log(
         'Terminating the WebView renderer process of a script that never '
         'answered',
         name: 'HeadlessWebviewManager',
       );
-      // Set before the call: the report can arrive before it returns.
-      final gone = _rendererGone = Completer<void>();
       final terminated = await _rendererChannel
           .invokeMethod<bool>('terminate')
           .timeout(disposeTimeout);
@@ -1379,7 +1391,11 @@ class HeadlessWebviewManager
         name: 'HeadlessWebviewManager',
       );
     } finally {
-      _rendererGone = null;
+      // Only the last waiter clears it: an overlapping termination may still
+      // wait for the same report (review on #246).
+      if (--_rendererGoneWaiters == 0 && identical(_rendererGone, gone)) {
+        _rendererGone = null;
+      }
     }
   }
 
@@ -1405,6 +1421,7 @@ class HeadlessWebviewManager
       waiter.safeCompleteError(const _RendererGoneException());
     }
     _rendererGone?.safeComplete();
+    _rendererGone = null;
   }
 
   /// Evaluates the source harness for [function] in [webview] and awaits its

@@ -31,8 +31,8 @@
  * `onRenderProcessGone` returns false — terminating the renderer in that
  * window makes Chromium kill the whole app (seen on API 35). The plugin also
  * drops the webview from its map on dispose, so `release` remembers it here
- * (weakly) and `terminate` destroys every released webview first, which
- * detaches it from the renderer.
+ * (weakly) and `terminate` destroys every released webview that is no longer
+ * in the map first, which detaches it from the renderer.
  *
  * Compat: `terminateRenderers` and `release` reach into
  * flutter_inappwebview_android 1.2.0-beta.3 internals
@@ -123,11 +123,15 @@ class MainActivity : FlutterActivity() {
         val headlessViews = headlessWebViews.mapNotNull { it.flutterWebView?.webView }
         // A released webview that is still attached no longer handles
         // onRenderProcessGone: destroy it so the termination cannot take the
-        // app down with it (issue #241). Destroying twice is a no-op.
+        // app down with it (issue #241). One still in the plugin's map is not
+        // disposed yet and handles the report itself; keep it for the next
+        // termination (review on #246).
         for (webView in released.toList()) {
-            if (headlessViews.none { it === webView }) webView.destroy()
+            if (headlessViews.none { it === webView }) {
+                webView.destroy()
+                released.remove(webView)
+            }
         }
-        released.clear()
         for (headless in headlessWebViews) {
             val webView = headless.flutterWebView?.webView ?: continue
             // Re-checked per webview, as late as possible: the scan is not
