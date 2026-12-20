@@ -35,9 +35,9 @@ describe('identity', () => {
       meta.iconUrl,
       'https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg',
     );
-    assert.equal(meta.version, 3);
+    assert.equal(meta.version, 4);
     assert.equal(meta.contract, 1);
-    assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com']);
+    assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com', 'cdn.manhuaplus.com']);
     assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
     for (const fn of ['searchUrl', 'search', 'manga', 'chapters', 'images', 'tagsUrl', 'tags']) {
       assert.equal(typeof source[fn], 'function', fn);

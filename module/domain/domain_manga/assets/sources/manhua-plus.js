@@ -4,9 +4,9 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 3,
+//   "version": 4,
 //   "contract": 1,
-//   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com"],
+//   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com", "cdn.manhuaplus.com"],
 //   "timeouts": { "chapters": 60000, "images": 30000 }
 // }
 // ==/MangaStashSource==
