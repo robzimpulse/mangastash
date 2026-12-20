@@ -7,7 +7,7 @@
 //   "version": 1,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com"],
-//   "timeouts": { "images": 30000 }
+//   "timeouts": { "chapters": 60000, "images": 30000 }
 // }
 // ==/MangaStashSource==
 
@@ -30,7 +30,10 @@
  *  - No waitFor anywhere: Dart declared no readyWhenSelectors, so `images`
  *    returns [] on a page without reader images (it does NOT throw). The 30 s
  *    budget lives in the header `timeouts.images`, matching Dart's reader
- *    timeout.
+ *    timeout. `timeouts.chapters` is 60 s because a long series page is huge
+ *    (Martial Peak: 1.27 MB, 3,391 rows) and DOMContentLoaded waits for the
+ *    22 blocking scripts at the end of its body; the default 15 s timed out
+ *    on an Android emulator (issue #240).
  *  - URLs are resolved with ctx.absUrl (WHATWG URL against baseUrl) rather than
  *    Dart's startsWith('http') / '//' / '/' prefix rules; same result for all
  *    shapes the site emits, and it also trims the stray whitespace Madara puts

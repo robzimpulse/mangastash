@@ -38,7 +38,7 @@ describe('identity', () => {
     assert.equal(meta.version, 1);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com']);
-    assert.deepEqual(meta.timeouts, { images: 30000 });
+    assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
     for (const fn of ['searchUrl', 'search', 'manga', 'chapters', 'images', 'tagsUrl', 'tags']) {
       assert.equal(typeof source[fn], 'function', fn);
     }
