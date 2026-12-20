@@ -493,4 +493,138 @@ void main() {
       expect(seconds(stored.single.chapter!.lastReadAt!), equals(seconds(at)));
     });
   });
+
+  group('Batched adds (#245)', () {
+    // Drift stores DateTime at second precision.
+    DateTime seconds(DateTime value) => DateTime.fromMillisecondsSinceEpoch(
+      (value.millisecondsSinceEpoch ~/ 1000) * 1000,
+    );
+
+    tearDown(() async => await db.clear());
+
+    test('returns empty list for empty input (#245)', () async {
+      expect(await dao.adds(values: const {}), isEmpty);
+    });
+
+    test(
+      'merges duplicate keys within a single adds call sequentially (#245)',
+      () async {
+        const first = ChapterTablesCompanion(
+          id: Value('dup_batch_id'),
+          title: Value('First'),
+          mangaId: Value('manga_id_1'),
+          webUrl: Value('dup_batch_url'),
+        );
+        const second = ChapterTablesCompanion(
+          title: Value('Second'),
+          chapter: Value('2'),
+          webUrl: Value('dup_batch_url'),
+        );
+
+        final results = await dao.adds(
+          values: {first: const [], second: const []},
+        );
+
+        expect(results, hasLength(2));
+        final stored = await dao.search(webUrls: ['dup_batch_url']);
+        expect(stored, hasLength(1));
+        expect(stored.single.chapter?.id, equals('dup_batch_id'));
+        expect(stored.single.chapter?.mangaId, equals('manga_id_1'));
+        expect(stored.single.chapter?.title, equals('Second'));
+        expect(stored.single.chapter?.chapter, equals('2'));
+      },
+    );
+
+    test(
+      'seeds and re-syncs 3,000 chapters preserving merge rules and images (#245)',
+      () async {
+        final t1 = seconds(DateTime.utc(2026, 6, 1, 12));
+        final t2 = seconds(DateTime.utc(2026, 6, 2, 12));
+        const count = 3000;
+
+        final coldInput = <ChapterTablesCompanion, List<String>>{
+          for (var i = 0; i < count; i++)
+            ChapterTablesCompanion(
+              title: Value('Ch $i'),
+              mangaId: const Value('manga_id_1'),
+              chapter: Value('$i'),
+              webUrl: Value('https://example.com/ch/$i'),
+              lastReadAt: i == 0 ? Value(t1) : const Value.absent(),
+            ): i < 5 ? ['https://img/$i/1.jpg'] : const [],
+        };
+
+        final coldResults = await dao.adds(values: coldInput);
+        expect(coldResults, hasLength(count));
+        expect((await dao.all).length, equals(count));
+        expect((await imageDao.all).length, equals(5));
+        for (var i = 0; i < count; i++) {
+          expect(
+            coldResults[i].chapter?.webUrl,
+            equals('https://example.com/ch/$i'),
+          );
+        }
+
+        final ch0Id = coldResults[0].chapter!.id;
+        final ch1Id = coldResults[1].chapter!.id;
+
+        final warmInput = <ChapterTablesCompanion, List<String>>{
+          // i == 0: match by id, older lastReadAt ignored, title updated, empty images kept.
+          ChapterTablesCompanion(
+            id: Value(ch0Id),
+            title: const Value('Ch 0 Updated'),
+            mangaId: const Value('manga_id_1'),
+            chapter: const Value('0'),
+            webUrl: const Value('https://example.com/ch/0'),
+            lastReadAt: Value(t1.subtract(const Duration(days: 1))),
+          ): const [],
+          // i == 1: match by webUrl (absent id & mangaId), newer lastReadAt applied, empty images kept.
+          ChapterTablesCompanion(
+            title: const Value('Ch 1'),
+            chapter: const Value('1'),
+            webUrl: const Value('https://example.com/ch/1'),
+            lastReadAt: Value(t2),
+          ): const [],
+          // i >= 2: unchanged fields -> skipped cleanly, stored images for i == 2..4 kept.
+          for (var i = 2; i < count; i++)
+            ChapterTablesCompanion(
+              title: Value('Ch $i'),
+              mangaId: const Value('manga_id_1'),
+              chapter: Value('$i'),
+              webUrl: Value('https://example.com/ch/$i'),
+            ): const [],
+        };
+
+        final warmResults = await dao.adds(values: warmInput);
+        expect(warmResults, hasLength(count));
+        expect((await dao.all).length, equals(count));
+        expect((await imageDao.all).length, equals(5));
+
+        final ch0 = (await dao.search(ids: [ch0Id])).single;
+        expect(ch0.chapter?.title, equals('Ch 0 Updated'));
+        expect(seconds(ch0.chapter!.lastReadAt!), equals(t1));
+        expect(
+          ch0.images.map((e) => e.webUrl),
+          equals(['https://img/0/1.jpg']),
+        );
+
+        final ch1 = (await dao.search(ids: [ch1Id])).single;
+        expect(ch1.chapter?.id, equals(ch1Id));
+        expect(ch1.chapter?.mangaId, equals('manga_id_1'));
+        expect(seconds(ch1.chapter!.lastReadAt!), equals(t2));
+        expect(
+          ch1.images.map((e) => e.webUrl),
+          equals(['https://img/1/1.jpg']),
+        );
+
+        for (var i = 2; i < 5; i++) {
+          final stored =
+              (await dao.search(webUrls: ['https://example.com/ch/$i'])).single;
+          expect(
+            stored.images.map((e) => e.webUrl),
+            equals(['https://img/$i/1.jpg']),
+          );
+        }
+      },
+    );
+  });
 }
