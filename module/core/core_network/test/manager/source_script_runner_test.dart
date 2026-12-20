@@ -521,6 +521,76 @@ void main() {
     });
   });
 
+  group('runOnPage load errors (issue #242)', () {
+    // Chromium reports an error for EVERY failed resource. Manhua Plus's
+    // <head> stylesheet `fonts.googleapis.com/css2?family&ver=6.9.1` fails
+    // with net::ERR_BLOCKED_BY_ORB, which used to release the load gate on a
+    // page parsed only 25 KB of 170 KB deep, so the script saw no cards.
+    setUp(() {
+      when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
+      when(
+        () => cache.putFile(
+          any(),
+          any(),
+          fileExtension: any(named: 'fileExtension'),
+          maxAge: any(named: 'maxAge'),
+        ),
+      ).thenAnswer((_) async => MemoryCacheSystem().createFile('put.json'));
+      factory.reply =
+          () => (handler: 'sourceResult', payload: {'value': '[1]'});
+      factory.loadStopNever = true;
+      factory.domReady = false;
+    });
+
+    Future<ScriptRunResult> run() => manager.runOnPage(
+      url: 'https://x/p',
+      code: 'const source = {};',
+      function: 'search',
+      baseUrl: 'https://x',
+      timeout: const Duration(milliseconds: 200),
+    );
+
+    test('a subresource error does not start the script before the DOM is '
+        'parsed', () async {
+      factory.loadErrors = [false];
+
+      final error = await run().then<Object?>(
+        (_) => null,
+        onError: (Object e) => e,
+      );
+
+      expect(
+        error,
+        isA<SourceScriptException>()
+            .having((e) => e.loadFailed, 'loadFailed', isTrue)
+            .having(
+              (e) => e.message,
+              'message',
+              'search timed out loading the page after 0.2s',
+            ),
+      );
+      expect(factory.callIds, isEmpty);
+    });
+
+    test('a main-frame load error still settles the load', () async {
+      factory.loadErrors = [true];
+
+      final result = await run();
+
+      expect(result.value, [1]);
+      expect(factory.callIds, hasLength(1));
+    });
+
+    test('a load error with unknown frame still settles the load', () async {
+      factory.loadErrors = [null];
+
+      final result = await run();
+
+      expect(result.value, [1]);
+      expect(factory.callIds, hasLength(1));
+    });
+  });
+
   group('script call bridge', () {
     setUp(() {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);

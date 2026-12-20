@@ -50,7 +50,8 @@ typedef FakeReply = ({String handler, Map<String, Object?> payload});
 /// render-process callbacks of each construction are kept in [renderProcess]
 /// (same index as [created]); [goneOnRun] makes `run()` report the renderer
 /// as gone instead of finishing the load, for the first [goneOnRunCount]
-/// constructions.
+/// constructions. [loadErrors] reports resource errors right after
+/// `onLoadStart`, one per entry, with that entry as `isForMainFrame`.
 class FakeWebviewFactory {
   int calls = 0;
   final List<MockHeadlessWebview> created = [];
@@ -71,6 +72,11 @@ class FakeWebviewFactory {
   /// The page starts loading but its `load` event (`onLoadStop`) never
   /// fires, as on a page with hundreds of eager images.
   bool loadStopNever = false;
+
+  /// Resource errors `run()` reports right after `onLoadStart`, in order:
+  /// each entry is that error's `isForMainFrame` (null = unknown, as on
+  /// platforms that do not tell).
+  List<bool?> loadErrors = [];
 
   /// What the DOM-ready probe ([scriptPageReadyProbe]) evaluates to.
   bool domReady = false;
@@ -216,6 +222,19 @@ class FakeWebviewFactory {
       }
       if (loadHangs || loadHangsAt.contains(index)) return;
       onLoadStart?.call(controller, null);
+      for (final isForMainFrame in loadErrors) {
+        onReceivedError?.call(
+          controller,
+          WebResourceRequest(
+            url: WebUri('https://x/res'),
+            isForMainFrame: isForMainFrame,
+          ),
+          WebResourceError(
+            type: WebResourceErrorType.UNKNOWN,
+            description: 'net::ERR_BLOCKED_BY_ORB',
+          ),
+        );
+      }
       if (loadStopNever) return;
       onLoadStop?.call(controller, null);
     });
