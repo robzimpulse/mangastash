@@ -87,5 +87,13 @@ void main() {
       expect(fixSourceTargetOf(error), null);
       expect(isTransientLoadError(error), isFalse);
     });
+
+    test('is null for an EmptyChapterException (#247)', () {
+      const error = EmptyChapterException(
+        'https://manhuaplus.com/manga/x/ch-1/',
+        source: 'Manhua Plus',
+      );
+      expect(fixSourceTargetOf(error), isNull);
+    });
   });
 }

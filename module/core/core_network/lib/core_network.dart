@@ -13,6 +13,7 @@ export 'src/core_network_registrar.dart';
 export 'src/exception/bot_challenge_exception.dart';
 export 'src/exception/cloudflare_challenge_exception.dart';
 export 'src/exception/data_not_found_exception.dart';
+export 'src/exception/empty_chapter_exception.dart';
 export 'src/exception/failed_parsing_html_exception.dart';
 export 'src/exception/http_status_exception.dart';
 export 'src/exception/map_dio_error.dart';

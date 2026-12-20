@@ -6,6 +6,7 @@
 //
 // Run with: fvm flutter test test/exception/recrawlable_error_test.dart
 import 'package:core_network/src/exception/cloudflare_challenge_exception.dart';
+import 'package:core_network/src/exception/empty_chapter_exception.dart';
 import 'package:core_network/src/exception/failed_parsing_html_exception.dart';
 import 'package:core_network/src/script/source_script_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,5 +53,15 @@ void main() {
     expect(recrawlUrlOf(challenge), 'https://b.com/p');
     expect(isRecrawlableError(Exception('other')), isFalse);
     expect(recrawlUrlOf(null), isNull);
+  });
+
+  test('an empty chapter error is recrawlable at its url (#247)', () {
+    const error = EmptyChapterException(
+      'https://manhuaplus.com/manga/x/ch-1/',
+      source: 'Manhua Plus',
+    );
+
+    expect(isRecrawlableError(error), isTrue);
+    expect(recrawlUrlOf(error), 'https://manhuaplus.com/manga/x/ch-1/');
   });
 }
