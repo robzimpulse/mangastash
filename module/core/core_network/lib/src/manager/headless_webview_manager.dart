@@ -1087,7 +1087,12 @@ class HeadlessWebviewManager
           request: request.toMap(),
           error: error.toMap(),
         );
-        onLoadError();
+        // Chromium reports an error for every failed resource, not only the
+        // page: a failing <head> stylesheet must not settle the load, or the
+        // script runs on a half-parsed page (issue #242: Manhua Plus,
+        // net::ERR_BLOCKED_BY_ORB, 25 KB of 170 KB parsed). Unknown (null)
+        // keeps settling, as before.
+        if (request.isForMainFrame != false) onLoadError();
       },
       // Android (API 29+): every WebView of the app shares ONE renderer
       // process, so a script that spins (`while(true){}`) outlives the
