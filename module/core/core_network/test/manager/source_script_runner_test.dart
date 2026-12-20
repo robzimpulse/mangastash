@@ -1036,18 +1036,53 @@ void main() {
         'com.robzimpulse.mangastash/webview_renderer',
       );
       var terminateFails = false;
+      var releaseFails = false;
+      // A real terminate makes Chromium report onRenderProcessGone to every
+      // webview still attached, about 100 ms after the call returns (issue
+      // #241, API 35 emulator).
+      var goneOnTerminate = true;
+      // Pending gone reports, cancelled after each test so none leaks into
+      // the next test's factory.
+      final goneTimers = <Timer>[];
 
       setUp(() {
         terminateFails = false;
+        releaseFails = false;
+        goneOnTerminate = true;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
+              if (call.method == 'release') {
+                final id = (call.arguments as Map)['id'];
+                factory.events.add('release:$id');
+                if (releaseFails) throw PlatformException(code: 'boom');
+                return null;
+              }
               factory.events.add(call.method);
               if (terminateFails) throw PlatformException(code: 'boom');
+              if (goneOnTerminate) {
+                final events = factory.events;
+                final callbacksList = factory.renderProcess;
+                goneTimers.add(Timer(const Duration(milliseconds: 30), () {
+                  events.add('gone');
+                  for (var i = 0; i < callbacksList.length; i++) {
+                    if (events.contains('dispose:$i')) continue;
+                    final callbacks = callbacksList[i];
+                    callbacks.gone?.call(
+                      callbacks.controller,
+                      RenderProcessGoneDetail(didCrash: false),
+                    );
+                  }
+                }));
+              }
               return true;
             });
       });
       tearDown(() {
+        for (final timer in goneTimers) {
+          timer.cancel();
+        }
+        goneTimers.clear();
         debugDefaultTargetPlatformOverride = null;
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, null);
@@ -1066,7 +1101,10 @@ void main() {
           ),
         );
 
-        expect(factory.events, ['terminate', 'dispose:0']);
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
       });
 
       test('a timed-out page script terminates the renderer', () async {
@@ -1081,7 +1119,10 @@ void main() {
           throwsA(isA<SourceScriptException>()),
         );
 
-        expect(factory.events, ['terminate', 'dispose:0']);
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
       });
 
       test('a slow page load never terminates the renderer (heavy pages)',
@@ -1105,7 +1146,7 @@ void main() {
           ),
         );
 
-        expect(factory.events, ['dispose:0']);
+        expect(factory.events, ['release:wv0', 'dispose:0']);
       });
 
       test('a termination fails every in-flight page load at once, and the '
@@ -1150,7 +1191,10 @@ void main() {
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
 
-        expect(factory.events, ['terminate', 'dispose:0']);
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
       });
 
       test('a script that merely threw leaves the renderer alone', () async {
@@ -1175,7 +1219,7 @@ void main() {
             ),
           ),
         );
-        expect(factory.events, ['terminate', 'dispose:0']);
+        expect(factory.events, ['terminate', 'release:wv0', 'dispose:0']);
       });
 
       test('an open visible webview suppresses it; the failed call still '
@@ -1204,14 +1248,21 @@ void main() {
             ),
           ),
         );
-        expect(factory.events, ['dispose:0']);
+        expect(factory.events, ['release:wv0', 'dispose:0']);
 
         session.complete();
         await visible;
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
 
         expect(factory.calls, 2);
-        expect(factory.events, ['dispose:0', 'terminate', 'dispose:1']);
+        expect(factory.events, [
+          'release:wv0',
+          'dispose:0',
+          'terminate',
+          'gone',
+          'release:wv1',
+          'dispose:1',
+        ]);
       });
 
       test('iOS never asks to terminate', () async {
@@ -1220,6 +1271,80 @@ void main() {
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
 
         expect(factory.events, ['dispose:0']);
+      });
+
+      // Issue #241: a webview disposed before Chromium reports the renderer
+      // gone gets a plain WebViewClient that does not handle the event, and
+      // Android then kills the whole app.
+      test('the timed-out webview is disposed only after the gone event',
+          () async {
+        await expectLater(
+          manager.runOnPage(
+            url: 'https://x/p',
+            code: 'const source = {};',
+            function: 'search',
+            baseUrl: 'https://x',
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(isA<SourceScriptException>()),
+        );
+
+        expect(
+          factory.events,
+          containsAllInOrder(['terminate', 'gone', 'dispose:0']),
+        );
+      });
+
+      test('without a gone event the terminate falls back after '
+          'disposeTimeout and still fails pending calls', () async {
+        goneOnTerminate = false;
+        factory.loadHangsAt.add(0);
+        final pageRun = manager
+            .runOnPage(
+              url: 'https://x/p',
+              code: 'const source = {};',
+              function: 'search',
+              baseUrl: 'https://x',
+              timeout: const Duration(seconds: 30),
+            )
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final stopwatch = Stopwatch()..start();
+
+        await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
+        final error = await pageRun.timeout(const Duration(seconds: 2));
+
+        expect(
+          stopwatch.elapsed,
+          greaterThanOrEqualTo(HeadlessWebviewManager.disposeTimeout),
+        );
+        expect(
+          stopwatch.elapsed,
+          lessThan(
+            HeadlessWebviewManager.disposeTimeout + const Duration(seconds: 3),
+          ),
+        );
+        expect(error, isA<SourceScriptException>());
+        expect(factory.events, contains('dispose:1'));
+      });
+
+      test('a failing release call never blocks dispose', () async {
+        releaseFails = true;
+
+        await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
+
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
+      });
+
+      test('release is not sent off Android', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+        await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
+
+        expect(factory.events.where((e) => e.startsWith('release:')), isEmpty);
       });
     });
 
