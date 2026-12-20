@@ -35,7 +35,7 @@ describe('identity', () => {
       meta.iconUrl,
       'https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg',
     );
-    assert.equal(meta.version, 2);
+    assert.equal(meta.version, 3);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com']);
     assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
@@ -251,8 +251,15 @@ describe('reader', () => {
     ]);
   });
 
-  test('returns [] when the page has no reader images (like Dart; no waitFor)', async () => {
-    assert.deepEqual(await runPage(SCRIPT, 'images', '<html><body></body></html>'), []);
+  test('returns [] when reader container exists with no images (just-posted empty chapter)', async () => {
+    assert.deepEqual(await page('images', 'reader_empty'), []);
+  });
+
+  test('throws when reader container is missing (broken selector)', async () => {
+    await assert.rejects(
+      () => runPage(SCRIPT, 'images', '<html><body></body></html>'),
+      /Reader container not found: div\.reading-content/,
+    );
   });
 });
 

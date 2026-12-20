@@ -150,9 +150,11 @@ class MangaReaderScreen extends StatelessWidget {
               child: const Text('Open Debug Browser'),
             ),
           ],
-          // A page that never loaded is transient (issue #115): the script
-          // never ran, so offer Retry, not Fix source.
-          if (isTransientLoadError(error)) ...[
+          // A page that never loaded (issue #115) or a chapter whose reader
+          // container has no images yet (issue #247) is transient: offer
+          // Retry, not Fix source.
+          if (isTransientLoadError(error) ||
+              error is EmptyChapterException) ...[
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () => _cubit(context)?.init(useCache: false),

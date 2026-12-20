@@ -49,7 +49,7 @@ The app reads the header without running the script: strip the leading `// ` fro
 | `manga(doc, ctx)` | the series page | none | one `MangaScrapped` |
 | `chaptersUrl(webUrl, ctx)` (optional) | blank page | the series URL | URL string of the page listing the chapters. Default: the series URL itself. |
 | `chapters(doc, ctx)` | the chapter-list page | none | `ChapterScrapped[]` |
-| `images(doc, ctx)` | the reader page | none | `string[]` of image URLs, absolute, in reading order |
+| `images(doc, ctx)` | the reader page | none | `string[]` of image URLs, absolute, in reading order. Return `[]` only when the reader container is present on the page with no images yet; throw an `Error` (or let `ctx.waitFor` reject) when the reader container selector is missing. |
 | `tagsUrl(ctx)` (optional) | blank page | none | URL string of a page holding the genre list, or `null` to reuse `searchUrl({ page: 1 })` |
 | `tags(doc, ctx)` | the tag page | none | `TagScrapped[]` |
 
@@ -76,6 +76,7 @@ Return at least a `title` and an absolute `webUrl` for every manga and chapter; 
 4. Keep the script working in older WebViews (iOS 13.4+ WebKit / Chromium 80+): optional chaining `?.` and `??` are fine, but avoid anything newer than ES2020 (no `Array.prototype.at`, `replaceAll`, `structuredClone`, top-level `await`, logical assignment `||=`, `&&=` or `??=`, private class fields).
 5. Prefer stable selectors (ids, `data-*` attributes, `aria-label`, href shapes, structure) over generated or utility CSS class names, so the script survives redesigns.
 6. Handle empty `params.title` in `searchUrl` by returning a real browse/listing page, never an empty-query search URL.
+7. In `images(doc, ctx)`, check that the reader container exists before returning `[]`; throw an `Error` (or let `ctx.waitFor` reject) when the container selector is missing, so the app shows "Retry" for a just-published empty chapter and "Fix source" for a broken selector.
 
 # Reference example
 

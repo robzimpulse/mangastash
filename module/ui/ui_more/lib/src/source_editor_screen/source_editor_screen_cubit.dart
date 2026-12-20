@@ -317,6 +317,8 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
       if (e.function != function) failedFunction = e.function;
       final message = e.timedOut ? 'Timed out: ${e.message}' : e.message;
       return result(error: message, line: e.line, stack: e.stack, html: e.html);
+    } on EmptyChapterException {
+      return result(validation: 'Chapter has no images yet');
     } on FailedParsingHtmlException catch (e) {
       // No missing fields = the page itself failed to load, not validation.
       if (e.missingFields.isEmpty) return result(error: e.toString());

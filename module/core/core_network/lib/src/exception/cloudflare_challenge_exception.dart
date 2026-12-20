@@ -7,6 +7,7 @@
 //
 // Usage: `if (isRecrawlableError(e)) recrawl(url: recrawlUrlOf(e)!)`.
 import '../script/source_script_exception.dart';
+import 'empty_chapter_exception.dart';
 import 'failed_parsing_html_exception.dart';
 
 /// Thrown when a headless webview load ends on a Cloudflare challenge page
@@ -37,6 +38,7 @@ bool isRecrawlableError(Object? error) {
 /// The URL to reopen in the debug browser for [error], or null when the
 /// error is not recrawlable (see [isRecrawlableError]).
 String? recrawlUrlOf(Object? error) {
+  if (error is EmptyChapterException) return error.url;
   if (error is FailedParsingHtmlException) return error.url;
   if (error is CloudflareChallengeException) return error.url;
   if (error is SourceScriptException) return error.url;

@@ -883,4 +883,38 @@ void main() {
     expect(find.text('Source not found'), findsOneWidget);
     expect(find.byKey(SourceEditorScreen.editorKey), findsNothing);
   });
+
+  testWidgets('reports empty chapter as a clear validation notice (#247)', (
+    tester,
+  ) async {
+    when(
+      () => runner.runOnPage(
+        url: any(named: 'url'),
+        code: any(named: 'code'),
+        function: 'images',
+        baseUrl: any(named: 'baseUrl'),
+        searchTerm: any(named: 'searchTerm'),
+        timeout: any(named: 'timeout'),
+        useCache: any(named: 'useCache'),
+        captureHtml: any(named: 'captureHtml'),
+      ),
+    ).thenAnswer(
+      (_) async => const ScriptRunResult(
+        value: <Object?>[],
+        elapsed: Duration(milliseconds: 5),
+        html: '<div class="reading-content"></div>',
+      ),
+    );
+
+    await pumpScreen(
+      tester,
+      function: 'images',
+      url: 'https://manhuaplus.com/manga/x/ch-1/',
+    );
+    await cubit!.test();
+    await pumpFrames(tester);
+
+    expect(cubit!.state.lastRun?.validation, 'Chapter has no images yet');
+    expect(cubit!.state.lastRun?.error, isNull);
+  });
 }

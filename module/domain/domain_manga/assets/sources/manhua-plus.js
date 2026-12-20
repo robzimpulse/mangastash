@@ -4,7 +4,7 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 2,
+//   "version": 3,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com"],
 //   "timeouts": { "chapters": 60000, "images": 30000 }
@@ -28,12 +28,14 @@
  *
  * Differences from the Dart source (all deliberate):
  *  - No waitFor anywhere: Dart declared no readyWhenSelectors, so `images`
- *    returns [] on a page without reader images (it does NOT throw). The 30 s
- *    budget lives in the header `timeouts.images`, matching Dart's reader
- *    timeout. `timeouts.chapters` is 60 s because a long series page is huge
- *    (Martial Peak: 1.27 MB, 3,391 rows) and DOMContentLoaded waits for the
- *    22 blocking scripts at the end of its body; the default 15 s timed out
- *    on an Android emulator (issue #240).
+ *    returns [] when `div.reading-content` exists with no images yet (issue
+ *    #247: Retry, not Fix source) and throws when `div.reading-content` is
+ *    missing (broken selector → Fix source). The 30 s budget lives in the
+ *    header `timeouts.images`, matching Dart's reader timeout.
+ *    `timeouts.chapters` is 60 s because a long series page is huge (Martial
+ *    Peak: 1.27 MB, 3,391 rows) and DOMContentLoaded waits for the 22 blocking
+ *    scripts at the end of its body; the default 15 s timed out on an Android
+ *    emulator (issue #240).
  *  - URLs are resolved with ctx.absUrl (WHATWG URL against baseUrl) rather than
  *    Dart's startsWith('http') / '//' / '/' prefix rules; same result for all
  *    shapes the site emits, and it also trims the stray whitespace Madara puts
@@ -168,6 +170,9 @@ const source = {
   // placeholder `src`. Copy data-src into src (what the old injected script
   // did), then read src.
   async images(doc, ctx) {
+    if (doc.querySelector('div.reading-content') === null) {
+      throw new Error('Reader container not found: div.reading-content');
+    }
     const query = 'div.reading-content img';
     doc.querySelectorAll(`${query}[data-src]`).forEach((img) => {
       img.setAttribute('src', img.getAttribute('data-src'));
