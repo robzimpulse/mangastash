@@ -225,7 +225,13 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
 
         if (existing != null &&
             existing.toCompanion(true).shouldUpdate(entry.key) == false) {
-          slots.add((skipped: existing, writtenId: null, images: entry.value));
+          if (writtenIds.contains(existing.id)) {
+            slots.add(
+              (skipped: null, writtenId: existing.id, images: entry.value),
+            );
+          } else {
+            slots.add((skipped: existing, writtenId: null, images: entry.value));
+          }
           continue;
         }
 
@@ -291,6 +297,26 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
           publishAt: resolvedPublishAt,
           lastReadAt: resolvedLastReadAt,
         );
+
+        if (existing != null && existing.id != resolvedId) {
+          byId.remove(existing.id);
+          writtenIds.remove(existing.id);
+          for (var i = 0; i < slots.length; i++) {
+            final s = slots[i];
+            if (s.writtenId == existing.id || s.skipped?.id == existing.id) {
+              slots[i] = (
+                skipped: null,
+                writtenId: resolvedId,
+                images: s.images,
+              );
+            }
+          }
+        }
+        if (existing != null &&
+            existing.webUrl != null &&
+            existing.webUrl != resolvedWebUrl) {
+          byWebUrl.remove(existing.webUrl);
+        }
 
         byId[resolvedId] = snapshot;
         if (resolvedWebUrl != null) byWebUrl[resolvedWebUrl] = snapshot;
