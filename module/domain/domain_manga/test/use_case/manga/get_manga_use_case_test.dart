@@ -21,7 +21,6 @@ import '../../mock/mock_sources.dart';
 
 class MockMangaService extends Mock implements MangaService {}
 
-class MockConverterCacheManager extends Mock implements ConverterCacheManager {}
 
 class MockMangaDao extends Mock implements MangaDao {}
 
@@ -55,7 +54,6 @@ void main() {
     useCase = GetMangaUseCase(
       runner: runner,
       registry: registry,
-      converterCacheManager: MockConverterCacheManager(),
       mangaService: MockMangaService(),
       mangaDao: mangaDao,
       logBox: logBox,

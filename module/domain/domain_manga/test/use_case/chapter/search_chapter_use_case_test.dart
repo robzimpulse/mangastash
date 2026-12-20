@@ -28,8 +28,6 @@ import '../../mock/mock_sources.dart';
 
 class MockChapterRepository extends Mock implements ChapterRepository {}
 
-class MockConverterCacheManager extends Mock implements ConverterCacheManager {}
-
 class MockSearchChapterCacheManager extends Mock
     implements SearchChapterCacheManager {}
 
@@ -154,7 +152,6 @@ void main() {
       chapterRepository: MockChapterRepository(),
       runner: runner,
       registry: registry,
-      converterCacheManager: MockConverterCacheManager(),
       searchChapterCacheManager: cacheManager,
       chapterDao: chapterDao,
       mangaDao: mangaDao,
@@ -216,7 +213,6 @@ void main() {
         chapterRepository: repository,
         runner: runner,
         registry: registry,
-        converterCacheManager: MockConverterCacheManager(),
         searchChapterCacheManager: cacheManager,
         chapterDao: chapterDao,
         mangaDao: mangaDao,
@@ -431,7 +427,6 @@ void main() {
         chapterRepository: repository,
         runner: runner,
         registry: registry,
-        converterCacheManager: MockConverterCacheManager(),
         searchChapterCacheManager: cacheManager,
         chapterDao: chapterDao,
         mangaDao: mangaDao,

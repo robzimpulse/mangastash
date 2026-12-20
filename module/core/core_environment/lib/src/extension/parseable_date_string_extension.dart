@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:core_analytics/core_analytics.dart';
-import 'package:core_storage/core_storage.dart';
 import 'package:intl/intl.dart';
 
 extension ParseableDateStringExtension on String {
@@ -14,11 +11,8 @@ extension ParseableDateStringExtension on String {
     DateFormat('MMM d, yyyy', 'en_US'),
   ];
 
-  Future<DateTime?> asDateTime({
-    required LogBox logbox,
-    ConverterCacheManager? manager,
-  }) {
-    return _parseDateTime(manager: manager).then((e) {
+  Future<DateTime?> asDateTime({required LogBox logbox}) {
+    return _parseDateTime().then((e) {
       if (e == null) {
         logbox.log(
           'Failed Parsing Date ($this)',
@@ -30,7 +24,7 @@ extension ParseableDateStringExtension on String {
     });
   }
 
-  Future<DateTime?> _parseDateTime({ConverterCacheManager? manager}) async {
+  Future<DateTime?> _parseDateTime() async {
     if (isEmpty) return null;
 
     // 1. Try ISO first (Fastest, no I/O needed)
@@ -41,29 +35,10 @@ extension ParseableDateStringExtension on String {
     final relativeDate = _parseRelativeDate(this);
     if (relativeDate != null) return relativeDate;
 
-    // 3. Check Cache
-    if (manager != null) {
-      final fileInfo = await manager.getFileFromCache(this);
-      if (fileInfo != null) {
-        // Assuming cache stores the ISO string
-        final data = await fileInfo.file.readAsString(encoding: utf8);
-        final cachedDate = DateTime.tryParse(data);
-        if (cachedDate != null) return cachedDate;
-      }
-    }
-
-    // 4. Try Custom Formats
+    // 3. Try Custom Formats
     for (final formatter in _customFormats) {
       try {
-        final result = formatter.parseStrict(this).toUtc();
-
-        await manager?.putFile(
-          this,
-          utf8.encode(result.toIso8601String()),
-          key: this,
-        );
-
-        return result;
+        return formatter.parseStrict(this).toUtc();
       } catch (_) {
         continue;
       }

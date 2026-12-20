@@ -118,9 +118,6 @@ void testScreen(
 
         locator.registerSingleton<Executor>(MemoryExecutor());
         locator.registerSingleton<ImagesCacheManager>(MockImagesCacheManager());
-        locator.registerSingleton<ConverterCacheManager>(
-          MockConverterCacheManager(),
-        );
         locator.registerSingleton<HtmlCacheManager>(MockHtmlCacheManager());
         locator.registerSingleton<SearchChapterCacheManager>(
           MockSearchChapterCacheManager(),

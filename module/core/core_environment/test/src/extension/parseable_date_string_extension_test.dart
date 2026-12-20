@@ -1,45 +1,25 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
-import 'package:core_storage/core_storage.dart';
-import 'package:file/file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
 
-class MockConverterCacheManager extends Mock implements ConverterCacheManager {}
-
-class MockFileInfo extends Mock implements FileInfo {}
-
-class MockFile extends Mock implements File {}
-
 class FakeStorage extends Mock implements Storage {}
 
-class FakeEncoding extends Fake implements Encoding {}
 class FakeEntryModel extends Fake implements EntryModel {}
 
 void main() {
   group('ParseableDateStringExtension', () {
     late FakeLogBox fakeLogBox;
-    late MockConverterCacheManager mockCacheManager;
     late FakeStorage mockStorage;
 
     setUp(() {
       fakeLogBox = FakeLogBox();
       mockStorage = FakeStorage();
-      mockCacheManager = MockConverterCacheManager();
 
-      registerFallbackValue(Uint8List(0));
-      registerFallbackValue(FakeEncoding());
       registerFallbackValue(FakeEntryModel());
 
-      when(
-        () => mockCacheManager.getFileFromCache(any()),
-      ).thenAnswer((_) async => null);
-      
       when(() => fakeLogBox.storage).thenReturn(mockStorage);
       when(() => fakeLogBox.routes).thenReturn({});
       // Add empty action to prevent UnimplementedError
@@ -181,56 +161,6 @@ void main() {
       final yearDate = await '1 year ago'.asDateTime(logbox: fakeLogBox);
       expect(yearDate, isNotNull);
       expect(yearDate!.year, equals(now.year - 1));
-    });
-
-    test('asDateTime from cache returns cached value', () async {
-      final mockFileInfo = MockFileInfo();
-      final mockFile = MockFile();
-
-      when(() => mockFileInfo.file).thenReturn(mockFile);
-      when(
-        () => mockFile.readAsString(encoding: any(named: 'encoding')),
-      ).thenAnswer((_) async => '2023-11-01T10:00:00.000Z');
-
-      when(
-        () => mockCacheManager.getFileFromCache('Some Custom Date'),
-      ).thenAnswer((_) async => mockFileInfo);
-
-      final date = await 'Some Custom Date'.asDateTime(
-        logbox: fakeLogBox,
-        manager: mockCacheManager,
-      );
-
-      expect(date, isNotNull);
-      expect(date!.year, equals(2023));
-      expect(date.month, equals(11));
-
-      verify(
-        () => mockCacheManager.getFileFromCache('Some Custom Date'),
-      ).called(1);
-    });
-
-    test('asDateTime saves to cache when parsed from custom format', () async {
-      when(
-        () => mockCacheManager.getFileFromCache(any()),
-      ).thenAnswer((_) async => null);
-      when(
-        () => mockCacheManager.putFile(any(), any(), key: any(named: 'key')),
-      ).thenAnswer((_) async => MockFile());
-
-      final date = await 'October 25 2023'.asDateTime(
-        logbox: fakeLogBox,
-        manager: mockCacheManager,
-      );
-
-      expect(date, isNotNull);
-      verify(
-        () => mockCacheManager.putFile(
-          'October 25 2023',
-          any(),
-          key: 'October 25 2023',
-        ),
-      ).called(1);
     });
 
     test('asDateTime logs error when parsing fails', () async {
