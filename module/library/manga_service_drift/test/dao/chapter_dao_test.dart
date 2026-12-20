@@ -493,4 +493,235 @@ void main() {
       expect(seconds(stored.single.chapter!.lastReadAt!), equals(seconds(at)));
     });
   });
+
+  group('Batched adds (#245)', () {
+    // Drift stores DateTime at second precision.
+    DateTime seconds(DateTime value) => DateTime.fromMillisecondsSinceEpoch(
+      (value.millisecondsSinceEpoch ~/ 1000) * 1000,
+    );
+
+    tearDown(() async => await db.clear());
+
+    test('returns empty list for empty input (#245)', () async {
+      expect(await dao.adds(values: const {}), isEmpty);
+    });
+
+    test(
+      'merges duplicate keys within a single adds call sequentially (#245)',
+      () async {
+        const first = ChapterTablesCompanion(
+          id: Value('dup_batch_id'),
+          title: Value('First'),
+          mangaId: Value('manga_id_1'),
+          webUrl: Value('dup_batch_url'),
+        );
+        const second = ChapterTablesCompanion(
+          title: Value('Second'),
+          chapter: Value('2'),
+          webUrl: Value('dup_batch_url'),
+        );
+
+        final results = await dao.adds(
+          values: {first: const [], second: const []},
+        );
+
+        expect(results, hasLength(2));
+        final stored = await dao.search(webUrls: ['dup_batch_url']);
+        expect(stored, hasLength(1));
+        expect(stored.single.chapter?.id, equals('dup_batch_id'));
+        expect(stored.single.chapter?.mangaId, equals('manga_id_1'));
+        expect(stored.single.chapter?.title, equals('Second'));
+        expect(stored.single.chapter?.chapter, equals('2'));
+      },
+    );
+
+    test(
+      'seeds and re-syncs 3,000 chapters preserving merge rules and images (#245)',
+      () async {
+        final t1 = seconds(DateTime.utc(2026, 6, 1, 12));
+        final t2 = seconds(DateTime.utc(2026, 6, 2, 12));
+        const count = 3000;
+
+        final coldInput = <ChapterTablesCompanion, List<String>>{
+          for (var i = 0; i < count; i++)
+            ChapterTablesCompanion(
+              title: Value('Ch $i'),
+              mangaId: const Value('manga_id_1'),
+              chapter: Value('$i'),
+              webUrl: Value('https://example.com/ch/$i'),
+              lastReadAt: i == 0 ? Value(t1) : const Value.absent(),
+            ): i < 5 ? ['https://img/$i/1.jpg'] : const [],
+        };
+
+        final coldResults = await dao.adds(values: coldInput);
+        expect(coldResults, hasLength(count));
+        expect((await dao.all).length, equals(count));
+        expect((await imageDao.all).length, equals(5));
+        for (var i = 0; i < count; i++) {
+          expect(
+            coldResults[i].chapter?.webUrl,
+            equals('https://example.com/ch/$i'),
+          );
+        }
+
+        final ch0Id = coldResults[0].chapter!.id;
+        final ch1Id = coldResults[1].chapter!.id;
+
+        final warmInput = <ChapterTablesCompanion, List<String>>{
+          // i == 0: match by id, older lastReadAt ignored, title updated, empty images kept.
+          ChapterTablesCompanion(
+            id: Value(ch0Id),
+            title: const Value('Ch 0 Updated'),
+            mangaId: const Value('manga_id_1'),
+            chapter: const Value('0'),
+            webUrl: const Value('https://example.com/ch/0'),
+            lastReadAt: Value(t1.subtract(const Duration(days: 1))),
+          ): const [],
+          // i == 1: match by webUrl (absent id & mangaId), newer lastReadAt applied, empty images kept.
+          ChapterTablesCompanion(
+            title: const Value('Ch 1'),
+            chapter: const Value('1'),
+            webUrl: const Value('https://example.com/ch/1'),
+            lastReadAt: Value(t2),
+          ): const [],
+          // i >= 2: unchanged fields -> skipped cleanly, stored images for i == 2..4 kept.
+          for (var i = 2; i < count; i++)
+            ChapterTablesCompanion(
+              title: Value('Ch $i'),
+              mangaId: const Value('manga_id_1'),
+              chapter: Value('$i'),
+              webUrl: Value('https://example.com/ch/$i'),
+            ): const [],
+        };
+
+        final warmResults = await dao.adds(values: warmInput);
+        expect(warmResults, hasLength(count));
+        expect((await dao.all).length, equals(count));
+        expect((await imageDao.all).length, equals(5));
+
+        final ch0 = (await dao.search(ids: [ch0Id])).single;
+        expect(ch0.chapter?.title, equals('Ch 0 Updated'));
+        expect(seconds(ch0.chapter!.lastReadAt!), equals(t1));
+        expect(
+          ch0.images.map((e) => e.webUrl),
+          equals(['https://img/0/1.jpg']),
+        );
+
+        final ch1 = (await dao.search(ids: [ch1Id])).single;
+        expect(ch1.chapter?.id, equals(ch1Id));
+        expect(ch1.chapter?.mangaId, equals('manga_id_1'));
+        expect(seconds(ch1.chapter!.lastReadAt!), equals(t2));
+        expect(
+          ch1.images.map((e) => e.webUrl),
+          equals(['https://img/1/1.jpg']),
+        );
+
+        for (var i = 2; i < 5; i++) {
+          final stored =
+              (await dao.search(webUrls: ['https://example.com/ch/$i'])).single;
+          expect(
+            stored.images.map((e) => e.webUrl),
+            equals(['https://img/$i/1.jpg']),
+          );
+        }
+      },
+    );
+
+    test(
+      'evicts stale map keys and preserves slots on id or webUrl rename in one adds call (#245)',
+      () async {
+        // Case A: PK rename on duplicate webUrl
+        const a1 = ChapterTablesCompanion(
+          id: Value('ren_id_1'),
+          webUrl: Value('ren_u1'),
+          mangaId: Value('manga_id_1'),
+          title: Value('A'),
+        );
+        const a2 = ChapterTablesCompanion(
+          id: Value('ren_id_2'),
+          webUrl: Value('ren_u1'),
+          title: Value('B'),
+        );
+
+        final renResults = await dao.adds(
+          values: {
+            a1: const ['https://img/ren1.jpg'],
+            a2: const [],
+          },
+        );
+
+        expect(renResults, hasLength(2));
+        expect(renResults[0].chapter?.id, equals('ren_id_2'));
+        expect(renResults[1].chapter?.id, equals('ren_id_2'));
+        final renStored = await dao.search(webUrls: ['ren_u1']);
+        expect(renStored, hasLength(1));
+        expect(renStored.single.chapter?.id, equals('ren_id_2'));
+        expect(renStored.single.chapter?.title, equals('B'));
+        final renImages = await imageDao.search(chapterIds: ['ren_id_2']);
+        expect(
+          renImages.map((e) => e.webUrl),
+          equals(['https://img/ren1.jpg']),
+        );
+
+        // Case B: stale webUrl eviction
+        await dao.adds(
+          values: {
+            const ChapterTablesCompanion(
+              id: Value('url_id_1'),
+              webUrl: Value('old_u'),
+              mangaId: Value('manga_id_1'),
+              title: Value('Old'),
+            ): const [],
+          },
+        );
+
+        await dao.adds(
+          values: {
+            const ChapterTablesCompanion(
+              id: Value('url_id_1'),
+              webUrl: Value('new_u'),
+              title: Value('New'),
+            ): const [],
+            const ChapterTablesCompanion(
+              id: Value('url_id_2'),
+              webUrl: Value('old_u'),
+              mangaId: Value('manga_id_1'),
+              title: Value('ReusedOldUrl'),
+            ): const [],
+          },
+        );
+
+        final u1 = (await dao.search(ids: ['url_id_1'])).single;
+        final u2 = (await dao.search(ids: ['url_id_2'])).single;
+        expect(u1.chapter?.webUrl, equals('new_u'));
+        expect(u2.chapter?.webUrl, equals('old_u'));
+      },
+    );
+
+    test(
+      'skipped duplicate in the same adds call returns DB-rounded DateTime (#245)',
+      () async {
+        final subSecond = DateTime.utc(2026, 6, 1, 12, 0, 0, 500);
+        final first = ChapterTablesCompanion(
+          id: const Value('dup_dt_1'),
+          webUrl: const Value('dup_dt_u'),
+          mangaId: const Value('manga_id_1'),
+          title: const Value('Same'),
+          lastReadAt: Value(subSecond),
+        );
+        final second = ChapterTablesCompanion(
+          webUrl: const Value('dup_dt_u'),
+          title: const Value('Same'),
+          lastReadAt: Value(subSecond),
+        );
+
+        final results = await dao.adds(
+          values: {first: const [], second: const []},
+        );
+
+        expect(results, hasLength(2));
+        expect(results[1].chapter, equals(results[0].chapter));
+      },
+    );
+  });
 }

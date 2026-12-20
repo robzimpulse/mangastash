@@ -25,8 +25,6 @@ mixin SyncChaptersMixin {
       extra: {
         'before count': values.length,
         'after count': data.length,
-        'before data': [...values.map((e) => e.toJson())],
-        'after data': [...data.map((e) => e.toJson())],
         'duration': stopwatch.elapsed.toString(),
       },
       name: 'Sync Process',
