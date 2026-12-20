@@ -6,6 +6,7 @@
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:meta/meta.dart';
+import 'package:uuid/uuid.dart';
 
 import '../database/database.dart';
 import '../extension/companion_equality.dart';
@@ -136,107 +137,224 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     });
   }
 
+  static const int _chunkSize = 450;
+
+  /// Queries [chapterTables] directly (no image join) in chunks below
+  /// SQLite's bind-variable floor, deduplicating matches by row id.
+  Future<List<ChapterDrift>> _findExisting({
+    required List<String> ids,
+    required List<String> webUrls,
+  }) async {
+    final found = <String, ChapterDrift>{};
+
+    for (var i = 0; i < ids.length; i += _chunkSize) {
+      final chunk = ids.sublist(i, (i + _chunkSize).clamp(0, ids.length));
+      final rows = await (select(chapterTables)
+            ..where((t) => t.id.isIn(chunk)))
+          .get();
+      for (final row in rows) {
+        found[row.id] = row;
+      }
+    }
+
+    for (var i = 0; i < webUrls.length; i += _chunkSize) {
+      final chunk = webUrls.sublist(
+        i,
+        (i + _chunkSize).clamp(0, webUrls.length),
+      );
+      final rows = await (select(chapterTables)
+            ..where((t) => t.webUrl.isIn(chunk)))
+          .get();
+      for (final row in rows) {
+        found[row.id] = row;
+      }
+    }
+
+    return found.values.toList();
+  }
+
+  /// Queries [chapterTables] by [ids] in chunks and returns them indexed by id.
+  Future<Map<String, ChapterDrift>> _findByIds(Iterable<String> ids) async {
+    final unique = ids.toSet().toList();
+    final found = <String, ChapterDrift>{};
+
+    for (var i = 0; i < unique.length; i += _chunkSize) {
+      final chunk = unique.sublist(
+        i,
+        (i + _chunkSize).clamp(0, unique.length),
+      );
+      final rows = await (select(chapterTables)
+            ..where((t) => t.id.isIn(chunk)))
+          .get();
+      for (final row in rows) {
+        found[row.id] = row;
+      }
+    }
+
+    return found;
+  }
+
   Future<List<ChapterModel>> adds({
     required Map<ChapterTablesCompanion, List<String>> values,
   }) {
-    return transaction(() async {
-      final data = <ChapterModel>[];
+    if (values.isEmpty) return Future.value(const []);
 
-      final chapters = await search(
-        ids: [...values.keys.map((e) => e.id.valueOrNull).nonNulls],
-        webUrls: [...values.keys.map((e) => e.webUrl.valueOrNull).nonNulls],
-      );
+    return transaction(() async {
+      final ids = values.keys.map((e) => e.id.valueOrNull).nonNulls.toSet().toList();
+      final webUrls = values.keys.map((e) => e.webUrl.valueOrNull).nonNulls.toSet().toList();
+      final existingRows = await _findExisting(ids: ids, webUrls: webUrls);
+
+      final byId = <String, ChapterDrift>{
+        for (final row in existingRows) row.id: row,
+      };
+      final byWebUrl = <String, ChapterDrift>{
+        for (final row in existingRows)
+          if (row.webUrl != null) row.webUrl!: row,
+      };
+
+      final now = DateTime.timestamp();
+      const uuid = Uuid();
+      final slots = <({ChapterDrift? skipped, String? writtenId, List<String> images})>[];
+      final toWrite = <ChapterTablesCompanion>[];
+      final writtenIds = <String>{};
 
       for (final entry in values.entries) {
-        final byId = entry.key.id.valueOrNull.let(
-          (id) => chapters.firstWhereOrNull((e) => e.chapter?.id == id),
-        );
+        final existing =
+            entry.key.id.valueOrNull?.let((id) => byId[id]) ??
+            entry.key.webUrl.valueOrNull?.let((url) => byWebUrl[url]);
 
-        final byWebUrl = entry.key.webUrl.valueOrNull.let(
-          (url) => chapters.firstWhereOrNull((e) => e.chapter?.webUrl == url),
-        );
-
-        final chapter = (byId ?? byWebUrl);
-
-        if (chapter != null) {
-          final companion = chapter.chapter?.toCompanion(true);
-          final id = chapter.chapter?.id;
-          if (companion?.shouldUpdate(entry.key) == false && id != null) {
-            data.add(
-              ChapterModel(
-                chapter: chapter.chapter,
-                images: await _imageDao.adds(id, values: entry.value),
-              ),
+        if (existing != null &&
+            existing.toCompanion(true).shouldUpdate(entry.key) == false) {
+          if (writtenIds.contains(existing.id)) {
+            slots.add(
+              (skipped: null, writtenId: existing.id, images: entry.value),
             );
-            continue;
+          } else {
+            slots.add((skipped: existing, writtenId: null, images: entry.value));
           }
+          continue;
         }
 
-        final oldLastReadAt = chapter?.chapter?.lastReadAt;
+        final oldLastReadAt = existing?.lastReadAt;
         final newLastReadAt = entry.key.lastReadAt.valueOrNull;
+        final resolvedId =
+            entry.key.id.valueOrNull ?? existing?.id ?? uuid.v4();
+        final resolvedTitle = entry.key.title.valueOrNull ?? existing?.title;
+        final resolvedMangaId =
+            entry.key.mangaId.valueOrNull ?? existing?.mangaId;
+        final resolvedVolume = entry.key.volume.valueOrNull ?? existing?.volume;
+        final resolvedChapter =
+            entry.key.chapter.valueOrNull ?? existing?.chapter;
+        final resolvedTranslatedLanguage =
+            entry.key.translatedLanguage.valueOrNull ??
+            existing?.translatedLanguage;
+        final resolvedScanlationGroup =
+            entry.key.scanlationGroup.valueOrNull ?? existing?.scanlationGroup;
+        final resolvedWebUrl = entry.key.webUrl.valueOrNull ?? existing?.webUrl;
+        final resolvedReadableAt =
+            entry.key.readableAt.valueOrNull ?? existing?.readableAt;
+        final resolvedPublishAt =
+            entry.key.publishAt.valueOrNull ?? existing?.publishAt;
+        final resolvedLastReadAt =
+            (oldLastReadAt != null && newLastReadAt != null)
+                ? (oldLastReadAt.isBefore(newLastReadAt)
+                    ? newLastReadAt
+                    : oldLastReadAt)
+                : (newLastReadAt ?? oldLastReadAt);
+        final resolvedCreatedAt =
+            entry.key.createdAt.valueOrNull ?? existing?.createdAt ?? now;
+        final resolvedUpdatedAt =
+            entry.key.updatedAt.valueOrNull ?? existing?.updatedAt ?? now;
 
         final value = entry.key.copyWith(
-          id: Value.absentIfNull(
-            entry.key.id.valueOrNull ?? chapter?.chapter?.id,
-          ),
-          title: Value.absentIfNull(
-            entry.key.title.valueOrNull ?? chapter?.chapter?.title,
-          ),
-          mangaId: Value.absentIfNull(
-            entry.key.mangaId.valueOrNull ?? chapter?.chapter?.mangaId,
-          ),
-          volume: Value.absentIfNull(
-            entry.key.volume.valueOrNull ?? chapter?.chapter?.volume,
-          ),
-          chapter: Value.absentIfNull(
-            entry.key.chapter.valueOrNull ?? chapter?.chapter?.chapter,
-          ),
-          translatedLanguage: Value.absentIfNull(
-            entry.key.translatedLanguage.valueOrNull ??
-                chapter?.chapter?.translatedLanguage,
-          ),
-          scanlationGroup: Value.absentIfNull(
-            entry.key.scanlationGroup.valueOrNull ??
-                chapter?.chapter?.scanlationGroup,
-          ),
-          webUrl: Value.absentIfNull(
-            entry.key.webUrl.valueOrNull ?? chapter?.chapter?.webUrl,
-          ),
-          readableAt: Value.absentIfNull(
-            entry.key.readableAt.valueOrNull ?? chapter?.chapter?.readableAt,
-          ),
-          publishAt: Value.absentIfNull(
-            entry.key.publishAt.valueOrNull ?? chapter?.chapter?.publishAt,
-          ),
-          lastReadAt: Value.absentIfNull(
-            (oldLastReadAt != null && newLastReadAt != null)
-                ? oldLastReadAt.isBefore(newLastReadAt)
-                    ? newLastReadAt
-                    : oldLastReadAt
-                : newLastReadAt ?? oldLastReadAt,
-          ),
-          createdAt: Value.absentIfNull(
-            entry.key.createdAt.valueOrNull ?? chapter?.chapter?.createdAt,
-          ),
-          updatedAt: Value.absentIfNull(
-            entry.key.updatedAt.valueOrNull ?? chapter?.chapter?.updatedAt,
-          ),
+          id: Value(resolvedId),
+          title: Value.absentIfNull(resolvedTitle),
+          mangaId: Value.absentIfNull(resolvedMangaId),
+          volume: Value.absentIfNull(resolvedVolume),
+          chapter: Value.absentIfNull(resolvedChapter),
+          translatedLanguage: Value.absentIfNull(resolvedTranslatedLanguage),
+          scanlationGroup: Value.absentIfNull(resolvedScanlationGroup),
+          webUrl: Value.absentIfNull(resolvedWebUrl),
+          readableAt: Value.absentIfNull(resolvedReadableAt),
+          publishAt: Value.absentIfNull(resolvedPublishAt),
+          lastReadAt: Value.absentIfNull(resolvedLastReadAt),
+          createdAt: Value(resolvedCreatedAt),
+          updatedAt: Value(resolvedUpdatedAt),
         );
 
+        final snapshot = ChapterDrift(
+          createdAt: resolvedCreatedAt,
+          updatedAt: resolvedUpdatedAt,
+          id: resolvedId,
+          mangaId: resolvedMangaId,
+          title: resolvedTitle,
+          volume: resolvedVolume,
+          chapter: resolvedChapter,
+          translatedLanguage: resolvedTranslatedLanguage,
+          scanlationGroup: resolvedScanlationGroup,
+          webUrl: resolvedWebUrl,
+          readableAt: resolvedReadableAt,
+          publishAt: resolvedPublishAt,
+          lastReadAt: resolvedLastReadAt,
+        );
+
+        if (existing != null && existing.id != resolvedId) {
+          byId.remove(existing.id);
+          writtenIds.remove(existing.id);
+          for (var i = 0; i < slots.length; i++) {
+            final s = slots[i];
+            if (s.writtenId == existing.id || s.skipped?.id == existing.id) {
+              slots[i] = (
+                skipped: null,
+                writtenId: resolvedId,
+                images: s.images,
+              );
+            }
+          }
+        }
+        if (existing != null &&
+            existing.webUrl != null &&
+            existing.webUrl != resolvedWebUrl) {
+          byWebUrl.remove(existing.webUrl);
+        }
+
+        byId[resolvedId] = snapshot;
+        if (resolvedWebUrl != null) byWebUrl[resolvedWebUrl] = snapshot;
+
+        toWrite.add(value);
+        writtenIds.add(resolvedId);
+        slots.add((skipped: null, writtenId: resolvedId, images: entry.value));
+      }
+
+      if (toWrite.isNotEmpty) {
         // DoUpdate, not insertOrReplace: REPLACE would delete the chapter
         // row and cascade its images away (FK ON). Empty target matches any
         // uniqueness violation (id, webUrl, …) as an UPDATE.
-        final result = await into(chapterTables).insertReturning(
-          value,
-          onConflict: DoUpdate((_) => value, target: const []),
-        );
+        await batch((b) {
+          for (final value in toWrite) {
+            b.insert(
+              chapterTables,
+              value,
+              onConflict: DoUpdate((_) => value, target: const []),
+            );
+          }
+        });
+      }
 
-        data.add(
-          ChapterModel(
-            chapter: result,
-            images: await _imageDao.adds(result.id, values: entry.value),
-          ),
-        );
+      final writtenById =
+          writtenIds.isEmpty
+              ? const <String, ChapterDrift>{}
+              : await _findByIds(writtenIds);
+
+      final data = <ChapterModel>[];
+      for (final slot in slots) {
+        final chapter = slot.skipped ?? writtenById[slot.writtenId];
+        if (chapter == null) continue;
+        final images =
+            slot.images.isEmpty
+                ? const <ImageDrift>[]
+                : await _imageDao.adds(chapter.id, values: slot.images);
+        data.add(ChapterModel(chapter: chapter, images: images));
       }
 
       return data;
