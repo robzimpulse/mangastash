@@ -16,6 +16,9 @@ import 'package:mocktail/mocktail.dart';
 
 class MockLogBox extends Mock implements LogBox {}
 
+class _MockRunSourceScriptUseCase extends Mock
+    implements RunSourceScriptUseCase {}
+
 const _url = 'https://asurascans.com/comics/solo-leveling';
 const _source = 'Asura Scans';
 
@@ -171,16 +174,13 @@ void main() {
   });
 
   group('requireChapterImages', () {
-    test('an empty image list is a parse failure', () {
+    test('an empty image list throws EmptyChapterException (#247)', () {
       expect(
         () => requireChapterImages(<String>[], source: _source, url: _url),
         throwsA(
-          isA<FailedParsingHtmlException>()
+          isA<EmptyChapterException>()
               .having((e) => e.url, 'url', _url)
-              .having((e) => e.parser, 'parser', 'images')
-              .having((e) => e.missingFields, 'missingFields', [
-                'image urls',
-              ]),
+              .having((e) => e.source, 'source', _source),
         ),
       );
     });
@@ -195,6 +195,30 @@ void main() {
       );
 
       expect(result, same(images));
+    });
+  });
+
+  group('validateOrEvict', () {
+    test('evicts runner cache and rethrows on EmptyChapterException (#247)',
+        () async {
+      final runner = _MockRunSourceScriptUseCase();
+      when(() => runner.evict(url: _url)).thenAnswer((_) async {});
+
+      await expectLater(
+        validateOrEvict<List<String>>(
+          runner,
+          url: _url,
+          validate: () =>
+              throw const EmptyChapterException(_url, source: _source),
+        ),
+        throwsA(
+          isA<EmptyChapterException>()
+              .having((e) => e.url, 'url', _url)
+              .having((e) => e.source, 'source', _source),
+        ),
+      );
+
+      verify(() => runner.evict(url: _url)).called(1);
     });
   });
 }

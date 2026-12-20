@@ -119,28 +119,26 @@ extension ChapterScrappedRowsValidation on List<ChapterScrapped> {
 
 /// Fails fast when a chapter reader scrape extracted no image URLs
 /// (issue #114): an empty list used to sync as a "filled" chapter whose
-/// reader then rendered nothing.
+/// reader then rendered nothing. Throws [EmptyChapterException] (#247) so
+/// the UI offers Retry instead of Fix source when the reader container
+/// exists on the page with no images yet.
 List<String> requireChapterImages(
   List<String> images, {
   required String source,
   required String url,
 }) {
   if (images.isEmpty) {
-    throw FailedParsingHtmlException(
-      url,
-      source: source,
-      parser: 'images',
-      missingFields: const ['image urls'],
-    );
+    throw EmptyChapterException(url, source: source);
   }
   return images;
 }
 
 /// Runs [validate] on a scripted source's result fetched from [url]; when it
-/// throws [FailedParsingHtmlException], first evicts [runner]'s cached results
-/// for [url] (issue #115). The runner caches a script's JSON before domain
-/// validation sees it, so without the eviction a broken result would be
-/// served again for the cache's 30 minutes.
+/// throws [FailedParsingHtmlException] or [EmptyChapterException], first
+/// evicts [runner]'s cached results for [url] (issues #115, #247). The runner
+/// caches a script's JSON before domain validation sees it, so without the
+/// eviction a broken or empty result would be served again for the cache's
+/// 30 minutes.
 Future<T> validateOrEvict<T>(
   RunSourceScriptUseCase runner, {
   required String url,
@@ -149,6 +147,9 @@ Future<T> validateOrEvict<T>(
   try {
     return validate();
   } on FailedParsingHtmlException {
+    await runner.evict(url: url);
+    rethrow;
+  } on EmptyChapterException {
     await runner.evict(url: url);
     rethrow;
   }

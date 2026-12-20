@@ -136,7 +136,7 @@ void main() {
   });
 
   test(
-    'an empty image parse fails as a parse error instead of a blank reader (#114)',
+    'an empty image parse fails as EmptyChapterException instead of a blank reader (#114, #247)',
     () async {
       when(
         () => source.images(url: _chapterUrl, useCache: any(named: 'useCache')),
@@ -150,15 +150,53 @@ void main() {
 
       expect(result, isA<Error<Chapter>>());
       final error = (result as Error<Chapter>).error;
-      expect(error, isA<FailedParsingHtmlException>());
-      expect((error as FailedParsingHtmlException).url, _chapterUrl);
+      expect(error, isA<EmptyChapterException>());
+      expect((error as EmptyChapterException).url, _chapterUrl);
       expect(error.source, 'Manga Katana');
-      expect(error.parser, 'images');
-      expect(error.missingFields, ['image urls']);
       // The image-less chapter never reaches the DB sync, and the cached
       // script result behind it is dropped.
       verifyNever(() => chapterDao.adds(values: any(named: 'values')));
       verify(() => runner.evict(url: _chapterUrl)).called(1);
+    },
+  );
+
+  test(
+    'empty chapter evicts cache, skips DB sync (#114), and succeeds on retry once images appear (#247)',
+    () async {
+      var attempt = 0;
+      when(
+        () => source.images(url: _chapterUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async {
+        attempt++;
+        return attempt == 1 ? <String>[] : <String>['https://img/1.jpg'];
+      });
+      when(
+        () => chapterDao.adds(values: any(named: 'values')),
+      ).thenAnswer(
+        (_) async => [storedChapter(images: ['https://img/1.jpg'])],
+      );
+
+      final first = await useCase.execute(
+        source: source,
+        mangaId: _mangaId,
+        chapterId: _chapterId,
+      );
+      expect(first, isA<Error<Chapter>>());
+      expect((first as Error<Chapter>).error, isA<EmptyChapterException>());
+      verify(() => runner.evict(url: _chapterUrl)).called(1);
+      verifyNever(() => chapterDao.adds(values: any(named: 'values')));
+
+      final second = await useCase.execute(
+        source: source,
+        mangaId: _mangaId,
+        chapterId: _chapterId,
+        useCache: false,
+      );
+      expect(second, isA<Success<Chapter>>());
+      expect(
+        (second as Success<Chapter>).data.images,
+        equals(['https://img/1.jpg']),
+      );
     },
   );
 
