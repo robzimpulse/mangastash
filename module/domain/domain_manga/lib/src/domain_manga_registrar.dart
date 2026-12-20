@@ -160,7 +160,6 @@ class DomainMangaRegistrar extends Registrar {
         mangaDao: locator(),
         mangaRepository: locator(),
         searchMangaCacheManager: locator(),
-        converterCacheManager: locator(),
       ),
     );
     locator.registerFactory(
@@ -172,7 +171,6 @@ class DomainMangaRegistrar extends Registrar {
         chapterDao: locator(),
         chapterRepository: locator(),
         searchChapterCacheManager: locator(),
-        converterCacheManager: locator(),
       ),
     );
     locator.registerFactory(
@@ -191,7 +189,6 @@ class DomainMangaRegistrar extends Registrar {
         registry: locator(),
         mangaDao: locator(),
         mangaService: locator(),
-        converterCacheManager: locator(),
       ),
     );
     locator.registerFactory(
@@ -200,7 +197,6 @@ class DomainMangaRegistrar extends Registrar {
         registry: locator(),
         mangaDao: locator(),
         logBox: locator(),
-        converterCacheManager: locator(),
       ),
     );
     locator.registerFactory(

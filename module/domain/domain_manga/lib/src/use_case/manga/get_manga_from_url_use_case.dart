@@ -26,7 +26,6 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
   final RunSourceScriptUseCase _runner;
   final MangaDao _mangaDao;
   final LogBox _logBox;
-  final ConverterCacheManager _converterCacheManager;
   final SourceRegistry _registry;
 
   GetMangaFromUrlUseCase({
@@ -34,7 +33,6 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
     required this._registry,
     required this._mangaDao,
     required this._logBox,
-    required this._converterCacheManager,
   });
 
   Future<Manga> _scrapping({
@@ -55,10 +53,7 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
       },
     );
 
-    final manga = await valid.convert(
-      logbox: _logBox,
-      manager: _converterCacheManager,
-    );
+    final manga = await valid.convert(logbox: _logBox);
 
     return manga.copyWith(source: source.name, webUrl: url);
   }

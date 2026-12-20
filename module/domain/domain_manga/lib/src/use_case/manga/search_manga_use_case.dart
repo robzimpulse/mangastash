@@ -31,7 +31,6 @@ class SearchMangaUseCase with SyncMangasMixin {
   final MangaRepository _mangaRepository;
   final RunSourceScriptUseCase _runner;
   final SourceRegistry _registry;
-  final ConverterCacheManager _converterCacheManager;
   final SearchMangaCacheManager _searchMangaCacheManager;
   final MangaDao _mangaDao;
   final LogBox _logBox;
@@ -40,7 +39,6 @@ class SearchMangaUseCase with SyncMangasMixin {
     required this._mangaRepository,
     required this._runner,
     required this._registry,
-    required this._converterCacheManager,
     required this._searchMangaCacheManager,
     required this._mangaDao,
     required this._logBox,
@@ -94,9 +92,7 @@ class SearchMangaUseCase with SyncMangasMixin {
           ),
     );
     final mangas = await Future.wait(
-      cards.map(
-        (e) => e.convert(logbox: _logBox, manager: _converterCacheManager),
-      ),
+      cards.map((e) => e.convert(logbox: _logBox)),
     );
 
     return Pagination(

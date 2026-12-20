@@ -40,7 +40,6 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
   final ChapterRepository _chapterRepository;
   final RunSourceScriptUseCase _runner;
   final SourceRegistry _registry;
-  final ConverterCacheManager _converterCacheManager;
   final SearchChapterCacheManager _searchChapterCacheManager;
   final ChapterDao _chapterDao;
   final MangaDao _mangaDao;
@@ -50,7 +49,6 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
     required this._chapterRepository,
     required this._runner,
     required this._registry,
-    required this._converterCacheManager,
     required this._searchChapterCacheManager,
     required this._chapterDao,
     required this._mangaDao,
@@ -80,11 +78,9 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
             mangaId: mangaId,
             readableAt: await value.attributes?.readableAt?.asDateTime(
               logbox: _logBox,
-              manager: _converterCacheManager,
             ),
             publishAt: await value.attributes?.publishAt?.asDateTime(
               logbox: _logBox,
-              manager: _converterCacheManager,
             ),
           ),
       ],
@@ -132,9 +128,7 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
     );
 
     final chapters = await Future.wait(
-      valid.map(
-        (e) => e.convert(logbox: _logBox, manager: _converterCacheManager),
-      ),
+      valid.map((e) => e.convert(logbox: _logBox)),
     );
 
     // Scraped sources serve the entire chapter list in a single document —

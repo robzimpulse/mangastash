@@ -17,7 +17,6 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../mock/mock_sources.dart';
 
-class MockConverterCacheManager extends Mock implements ConverterCacheManager {}
 
 class MockMangaDao extends Mock implements MangaDao {}
 
@@ -50,7 +49,6 @@ void main() {
       registry: registry,
       mangaDao: mangaDao,
       logBox: logBox,
-      converterCacheManager: MockConverterCacheManager(),
     );
 
     when(

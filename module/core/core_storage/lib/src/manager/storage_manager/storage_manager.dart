@@ -3,11 +3,6 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../custom_cache_manager/custom_cache_manager.dart';
 import 'file_service/custom_file_service.dart';
 
-class ConverterCacheManager extends CustomCacheManager {
-  ConverterCacheManager({required CustomFileService fileService})
-    : super(Config('converter', fileService: fileService));
-}
-
 class HtmlCacheManager extends CustomCacheManager {
   HtmlCacheManager({required CustomFileService fileService})
     : super(Config('html', fileService: fileService));

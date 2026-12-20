@@ -1,45 +1,25 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
-import 'package:core_storage/core_storage.dart';
-import 'package:file/file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
 
-class MockConverterCacheManager extends Mock implements ConverterCacheManager {}
-
-class MockFileInfo extends Mock implements FileInfo {}
-
-class MockFile extends Mock implements File {}
-
 class FakeStorage extends Mock implements Storage {}
 
-class FakeEncoding extends Fake implements Encoding {}
 class FakeEntryModel extends Fake implements EntryModel {}
 
 void main() {
   group('ParseableDateStringExtension', () {
     late FakeLogBox fakeLogBox;
-    late MockConverterCacheManager mockCacheManager;
     late FakeStorage mockStorage;
 
     setUp(() {
       fakeLogBox = FakeLogBox();
       mockStorage = FakeStorage();
-      mockCacheManager = MockConverterCacheManager();
 
-      registerFallbackValue(Uint8List(0));
-      registerFallbackValue(FakeEncoding());
       registerFallbackValue(FakeEntryModel());
 
-      when(
-        () => mockCacheManager.getFileFromCache(any()),
-      ).thenAnswer((_) async => null);
-      
       when(() => fakeLogBox.storage).thenReturn(mockStorage);
       when(() => fakeLogBox.routes).thenReturn({});
       // Add empty action to prevent UnimplementedError
@@ -88,6 +68,48 @@ void main() {
       expect(localDate.month, equals(10));
       expect(localDate.day, equals(25));
     });
+
+    test('asDateTime parses full month name with comma', () async {
+      for (final (input, month, day) in [
+        ('August 7, 2026', 8, 7),
+        ('April 18, 2026', 4, 18),
+        ('August 07, 2026', 8, 7),
+      ]) {
+        final date = await input.asDateTime(logbox: fakeLogBox);
+        expect(date, isNotNull, reason: input);
+        expect(date!.isUtc, isTrue, reason: input);
+        final local = date.toLocal();
+        expect(
+          [local.year, local.month, local.day],
+          [2026, month, day],
+          reason: input,
+        );
+      }
+    });
+
+    test('asDateTime parses abbreviated month name with comma', () async {
+      final date = await 'Aug 7, 2026'.asDateTime(logbox: fakeLogBox);
+      expect(date, isNotNull);
+      final local = date!.toLocal();
+      expect([local.year, local.month, local.day], [2026, 8, 7]);
+    });
+
+    test(
+      'asDateTime rejects an impossible comma date and logs it',
+      () async {
+        final date = await 'August 32, 2026'.asDateTime(logbox: fakeLogBox);
+        expect(date, isNull);
+        final captured =
+            verify(
+              () => mockStorage.add(log: captureAny(named: 'log')),
+            ).captured;
+        expect(captured, hasLength(1));
+        expect(
+          (captured.single as LogEntryModel).message,
+          contains('August 32, 2026'),
+        );
+      },
+    );
 
     test('asDateTime parses relative dates - yesterday', () async {
       final date = await 'yesterday'.asDateTime(logbox: fakeLogBox);
@@ -139,56 +161,6 @@ void main() {
       final yearDate = await '1 year ago'.asDateTime(logbox: fakeLogBox);
       expect(yearDate, isNotNull);
       expect(yearDate!.year, equals(now.year - 1));
-    });
-
-    test('asDateTime from cache returns cached value', () async {
-      final mockFileInfo = MockFileInfo();
-      final mockFile = MockFile();
-
-      when(() => mockFileInfo.file).thenReturn(mockFile);
-      when(
-        () => mockFile.readAsString(encoding: any(named: 'encoding')),
-      ).thenAnswer((_) async => '2023-11-01T10:00:00.000Z');
-
-      when(
-        () => mockCacheManager.getFileFromCache('Some Custom Date'),
-      ).thenAnswer((_) async => mockFileInfo);
-
-      final date = await 'Some Custom Date'.asDateTime(
-        logbox: fakeLogBox,
-        manager: mockCacheManager,
-      );
-
-      expect(date, isNotNull);
-      expect(date!.year, equals(2023));
-      expect(date.month, equals(11));
-
-      verify(
-        () => mockCacheManager.getFileFromCache('Some Custom Date'),
-      ).called(1);
-    });
-
-    test('asDateTime saves to cache when parsed from custom format', () async {
-      when(
-        () => mockCacheManager.getFileFromCache(any()),
-      ).thenAnswer((_) async => null);
-      when(
-        () => mockCacheManager.putFile(any(), any(), key: any(named: 'key')),
-      ).thenAnswer((_) async => MockFile());
-
-      final date = await 'October 25 2023'.asDateTime(
-        logbox: fakeLogBox,
-        manager: mockCacheManager,
-      );
-
-      expect(date, isNotNull);
-      verify(
-        () => mockCacheManager.putFile(
-          'October 25 2023',
-          any(),
-          key: 'October 25 2023',
-        ),
-      ).called(1);
     });
 
     test('asDateTime logs error when parsing fails', () async {

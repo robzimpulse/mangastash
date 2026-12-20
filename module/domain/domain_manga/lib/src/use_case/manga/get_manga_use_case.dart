@@ -32,13 +32,11 @@ class GetMangaUseCase with SyncMangasMixin {
   final MangaService _mangaService;
   final MangaDao _mangaDao;
   final LogBox _logBox;
-  final ConverterCacheManager _converterCacheManager;
   final SourceRegistry _registry;
 
   GetMangaUseCase({
     required this._runner,
     required this._registry,
-    required this._converterCacheManager,
     required this._mangaService,
     required this._mangaDao,
     required this._logBox,
@@ -83,10 +81,7 @@ class GetMangaUseCase with SyncMangasMixin {
       validate: () => data.requireDetailFields(source: source.name, url: url),
     );
 
-    final manga = await valid.convert(
-      logbox: _logBox,
-      manager: _converterCacheManager,
-    );
+    final manga = await valid.convert(logbox: _logBox);
 
     return manga.copyWith(source: source.name, webUrl: url);
   }

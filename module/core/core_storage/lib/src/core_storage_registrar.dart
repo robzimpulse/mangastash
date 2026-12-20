@@ -66,10 +66,6 @@ class CoreStorageRegistrar extends Registrar {
       dispose: (e) => e.dispose(),
     );
     locator.registerLazySingleton(
-      () => ConverterCacheManager(fileService: locator()),
-      dispose: (e) => e.dispose(),
-    );
-    locator.registerLazySingleton(
       () => HtmlCacheManager(fileService: locator()),
       dispose: (e) => e.dispose(),
     );
