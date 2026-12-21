@@ -55,9 +55,11 @@ def svg(size, scale, tx, ty):
     )
 
 
-# Android adaptive foreground: the bbox diagonal fits the centre 66% circle.
+# Android adaptive foreground: the bbox diagonal fits the 66dp safe circle
+# (Material guarantees 66 of the 108dp canvas is visible under any mask;
+# on the API 35 Pixel launcher a 66%-of-canvas mark touches the circle edge).
 size = 1024
-scale = 0.66 * size / ((width ** 2 + height ** 2) ** 0.5)
+scale = 66 / 108 * size / ((width ** 2 + height ** 2) ** 0.5)
 open(f'{work}/adaptive_foreground.svg', 'w').write(
     svg(
         size,
