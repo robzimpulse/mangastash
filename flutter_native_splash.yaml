@@ -1,0 +1,11 @@
+# Generates the native launch screens from the brand sources.
+# Regenerate with: fvm dart run flutter_native_splash:create
+#
+# No *_dark keys: the navy splash serves light and dark mode alike.
+flutter_native_splash:
+  color: "#0B1527"
+  image: assets/branding/splash_mark.png
+  android_12:
+    image: assets/branding/adaptive_foreground.png
+    color: "#0B1527"
+  web: true
