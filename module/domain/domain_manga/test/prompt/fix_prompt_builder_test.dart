@@ -270,6 +270,16 @@ void main() {
       expect(extractScriptFromReply('```ts\nA\n```'), isNull);
     });
 
+    test('extracts the script from a probe-report reply', () {
+      const reply =
+          '**Probe report**\n\n| page | URL | result | notes |\n|---|---|---|---|\n'
+          '| browse | https://x.example/ | OK | 24 cards |\n\n'
+          '```js\n$_header\nconst source = {};\n```\n\n'
+          '**Issue draft**\n\nTitle: Support login\n';
+
+      expect(extractScriptFromReply(reply), '$_header\nconst source = {};');
+    });
+
     test('an unterminated js fence yields null', () {
       expect(extractScriptFromReply('```js\nconst a = 1;'), isNull);
     });
@@ -365,6 +375,7 @@ void main() {
         '{{error}}',
         '{{stack}}',
         '{{html}}',
+        '{{user_agent}}',
       ]) {
         expect(prompt, isNot(contains(placeholder)));
       }
@@ -398,6 +409,27 @@ void main() {
         '{{error}}',
         '{{stack}}',
         '{{html}}',
+        '# Probe the live site',
+        '{{user_agent}}',
+        '--dump-dom',
+        'curl -A',
+        'Just a moment',
+        'Attention Required',
+        '429',
+        'Retry-After',
+        'Turnstile',
+        'age gate',
+        'never solve',
+        '15 page loads',
+        '2 seconds',
+        '__NEXT_DATA__',
+        'Probe report',
+        'Issue draft',
+        'TODO(mangastash#issue)',
+        'https://github.com/robzimpulse/mangastash/issues/new',
+        'never file it yourself',
+        'not at fault',
+        'primary evidence',
       ]) {
         expect(template, contains(needle), reason: needle);
       }
