@@ -58,7 +58,12 @@ void main() {
       expect(prompt, contains('const source ='));
       expect(prompt, contains(exampleScript.trim()));
       expect(prompt, contains('```js'));
-      for (final placeholder in const ['{{target_url}}', '{{example_script}}']) {
+      expect(prompt, contains('UA'));
+      for (final placeholder in const [
+        '{{target_url}}',
+        '{{example_script}}',
+        '{{user_agent}}',
+      ]) {
         expect(prompt, isNot(contains(placeholder)));
       }
     });
@@ -155,6 +160,25 @@ void main() {
         'iOS 13.4',
         '{{target_url}}',
         '{{example_script}}',
+        '# Probe the live site',
+        '{{user_agent}}',
+        '--dump-dom',
+        'curl -A',
+        'Just a moment',
+        'Attention Required',
+        '429',
+        'Retry-After',
+        'Turnstile',
+        'age gate',
+        'never solve',
+        '15 page loads',
+        '2 seconds',
+        '__NEXT_DATA__',
+        'Probe report',
+        'Issue draft',
+        'TODO(mangastash#issue)',
+        'https://github.com/robzimpulse/mangastash/issues/new',
+        'never file it yourself',
       ]) {
         expect(template, contains(needle), reason: needle);
       }
