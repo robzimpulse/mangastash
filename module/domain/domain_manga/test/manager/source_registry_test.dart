@@ -5,12 +5,16 @@
 // (MemoryExecutor) with the real SourceScriptDao, a map-backed loadAsset
 // standing in for rootBundle, and a mocktail RunSourceScriptUseCase.
 // Run: fvm flutter test test/manager/source_registry_test.dart
+import 'dart:io';
+
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/src/extension/source_moved_extension.dart';
 import 'package:domain_manga/src/manager/source_registry.dart';
 import 'package:domain_manga/src/model/source_entry.dart';
 import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
 import 'package:domain_manga/src/sources/script_source_external.dart';
+import 'package:domain_manga/src/sources/sources.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/testing.dart';
@@ -633,5 +637,57 @@ void main() {
       expect(seen.last, edited);
       await sub.cancel();
     });
+
+    test(
+      'bundled manhua-plus.js parses at v4 and resolves cdn.manhuaplus.com',
+      () async {
+        final bundledCode = File(
+          'assets/sources/manhua-plus.js',
+        ).readAsStringSync();
+        const key = 'packages/domain_manga/assets/sources/manhua-plus.js';
+
+        // Simulate a user edit saved while the shipped script was at v3.
+        final v3Code = bundledCode.replaceFirst('"version": 4,', '"version": 3,');
+        assetMap[key] = v3Code;
+        final previous = await create();
+        await previous.save(v3Code);
+
+        // Reload with the bundled v4 asset and confirm updateAvailable.
+        assetMap[key] = bundledCode;
+        final registry = await create();
+        final entry = registry.entries.value.firstWhere(
+          (e) => e.script.id == 'manhua-plus',
+        );
+        expect(entry.shipped?.version, 4);
+        expect(entry.shipped?.hosts, [
+          'manhuaplus.com',
+          'cdn.mhpcdn.com',
+          'cdn.manhuaplus.com',
+        ]);
+        expect(entry.shipped?.timeouts, {'chapters': 60000, 'images': 30000});
+        expect(entry.status, SourceStatus.updateAvailable);
+
+        // Reset to bundled v4 and verify all host consumers.
+        await registry.reset('manhua-plus');
+        Sources.bind(registry);
+        addTearDown(() => Sources.unbind(registry));
+
+        for (final host in [
+          'manhuaplus.com',
+          'cdn.mhpcdn.com',
+          'cdn.manhuaplus.com',
+          'CDN.MANHUAPLUS.COM',
+        ]) {
+          expect(registry.fromHost(host)?.name, 'Manhua Plus', reason: host);
+          expect(Sources.fromHost(host)?.name, 'Manhua Plus', reason: host);
+        }
+
+        final source = registry.fromName('Manhua Plus')!;
+        expect(
+          source.movedHostOf('https://cdn.manhuaplus.com/2026/12/19/page.jpg'),
+          isNull,
+        );
+      },
+    );
   });
 }
