@@ -1,17 +1,32 @@
 import 'package:ui_common/ui_common.dart';
 
+import '../app_theme.dart';
+
+/// The first frame of the app, matching the native launch screen so there is
+/// no visible jump (mark position or colour) between the two.
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return const MaterialApp(
       title: 'Manga Stash',
-      theme: ThemeData(primarySwatch: Colors.blue),
       debugShowCheckedModeBanner: false,
-      home: const Scaffold(
+      home: Scaffold(
+        backgroundColor: BrandColors.navy,
         body: Center(
-          child: CircularProgressIndicator(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image(
+                image: AssetImage('assets/branding/splash_mark.png'),
+                width: 192,
+                height: 192,
+              ),
+              SizedBox(height: 32),
+              CircularProgressIndicator(color: BrandColors.cyan),
+            ],
+          ),
         ),
       ),
     );
