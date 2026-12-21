@@ -320,6 +320,7 @@ void main() {
           requested = path;
           return template;
         },
+        userAgent: () => 'UA',
       );
 
       await builder.build(
@@ -337,7 +338,10 @@ void main() {
     });
 
     test('fills every section of the real template', () async {
-      final builder = FixPromptBuilder(loadAsset: (_) async => template);
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => template,
+        userAgent: () => 'UA',
+      );
 
       final prompt = await builder.build(
         code: 'const source = { marker: 1 };',
@@ -402,6 +406,7 @@ void main() {
     test('the stack lands in its own section', () async {
       final builder = FixPromptBuilder(
         loadAsset: (_) async => '<stack>\n{{stack}}\n</stack>',
+        userAgent: () => 'UA',
       );
 
       final prompt = await builder.build(
@@ -423,6 +428,7 @@ void main() {
           loadAsset:
               (_) async =>
                   '[{{script}}][{{function}}][{{url}}][{{error}}][{{html}}]',
+          userAgent: () => 'UA',
         );
 
         final prompt = await builder.build(
@@ -441,9 +447,58 @@ void main() {
       },
     );
 
+    test('reads userAgent on every build', () async {
+      var ua = 'Static/1';
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => 'UA={{user_agent}}',
+        userAgent: () => ua,
+      );
+
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: 'u',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        'UA=Static/1',
+      );
+      ua = 'Published/2';
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: 'u',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        'UA=Published/2',
+      );
+    });
+
+    test('user agent joins the single pass', () async {
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => '[{{url}}][{{user_agent}}][{{html}}]',
+        userAgent: () => 'UA {{html}}',
+      );
+
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: '{{user_agent}}',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        '[{{user_agent}}][UA {{html}}][h]',
+      );
+    });
+
     test('unknown placeholders in the template are left as they are', () async {
       final builder = FixPromptBuilder(
         loadAsset: (_) async => '{{other}} {{script}}',
+        userAgent: () => 'UA',
       );
 
       expect(

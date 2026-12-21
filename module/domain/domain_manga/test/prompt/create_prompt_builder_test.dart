@@ -28,6 +28,7 @@ void main() {
           }
           throw StateError('Unexpected asset path: $path');
         },
+        userAgent: () => 'UA',
       );
 
       await builder.build(targetUrl: 'https://example.com');
@@ -45,6 +46,7 @@ void main() {
               ? template
               : exampleScript;
         },
+        userAgent: () => 'UA',
       );
 
       final prompt = await builder.build(
@@ -68,6 +70,7 @@ void main() {
               ? 'Site: {{target_url}}\n{{example_script}}'
               : 'EXAMPLE';
         },
+        userAgent: () => 'UA',
       );
 
       expect(
@@ -89,6 +92,7 @@ void main() {
                 ? '[{{target_url}}][{{example_script}}][{{other}}]'
                 : 'code {{target_url}}';
           },
+          userAgent: () => 'UA',
         );
 
         final prompt = await builder.build(
@@ -101,6 +105,34 @@ void main() {
         );
       },
     );
+
+    test('reads userAgent on every build', () async {
+      var ua = 'Static/1';
+      final builder = CreatePromptBuilder(
+        loadAsset: (path) async => path == CreatePromptBuilder.templateAsset
+            ? 'UA={{user_agent}}'
+            : '',
+        userAgent: () => ua,
+      );
+
+      expect(await builder.build(), 'UA=Static/1');
+      ua = 'Published/2';
+      expect(await builder.build(), 'UA=Published/2');
+    });
+
+    test('user agent joins the single pass', () async {
+      final builder = CreatePromptBuilder(
+        loadAsset: (path) async => path == CreatePromptBuilder.templateAsset
+            ? '[{{target_url}}][{{user_agent}}][{{example_script}}]'
+            : 'code',
+        userAgent: () => 'UA {{target_url}}',
+      );
+
+      expect(
+        await builder.build(targetUrl: 'https://x.com/{{user_agent}}'),
+        '[https://x.com/{{user_agent}}][UA {{target_url}}][code]',
+      );
+    });
 
     test('real template states the contract and rules', () {
       for (final needle in const [

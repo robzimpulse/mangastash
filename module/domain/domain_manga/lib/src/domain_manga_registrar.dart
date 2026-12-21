@@ -13,6 +13,7 @@
 // core registrars (see WrapperScreen in lib/main.dart), then
 // `await locator.allReady()`.
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_network/core_network.dart' show UserAgentManager;
 import 'package:flutter/services.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:service_locator/service_locator.dart';
@@ -125,12 +126,19 @@ class DomainMangaRegistrar extends Registrar {
     locator.alias<ListenReadHistoryUseCase, HistoryManager>();
     locator.alias<ListenUnreadHistoryUseCase, HistoryManager>();
 
-    // source prompt builders: templates read from the bundle
+    // source prompt builders: templates read from the bundle, the UA read at
+    // build time from UserAgentManager (published after boot discovery)
     locator.registerFactory(
-      () => CreatePromptBuilder(loadAsset: rootBundle.loadString),
+      () => CreatePromptBuilder(
+        loadAsset: rootBundle.loadString,
+        userAgent: () => locator<UserAgentManager>().current,
+      ),
     );
     locator.registerFactory(
-      () => FixPromptBuilder(loadAsset: rootBundle.loadString),
+      () => FixPromptBuilder(
+        loadAsset: rootBundle.loadString,
+        userAgent: () => locator<UserAgentManager>().current,
+      ),
     );
 
     // manga dex services

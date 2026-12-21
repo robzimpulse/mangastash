@@ -250,20 +250,28 @@ String? extractScriptFromReply(String reply) {
 /// Builds the fix prompt from the template shipped at
 /// `packages/domain_manga/assets/prompt/fix_source_prompt.md`.
 ///
-/// The template holds six placeholders, replaced in a single pass (so
+/// The template holds seven placeholders, replaced in a single pass (so
 /// placeholder-like text inside a value is never expanded again):
 /// `{{script}}` the current script, `{{function}}` the failing function name,
 /// `{{url}}` the URL that was loaded, `{{error}}` the error or validation
 /// message, `{{stack}}` the raw stack of the script error (empty when the
-/// runtime has none) and `{{html}}` the page HTML as the webview saw it,
-/// passed through [trimPageHtml]. Unknown `{{...}}` text is left untouched.
+/// runtime has none), `{{html}}` the page HTML as the webview saw it, passed
+/// through [trimPageHtml], and `{{user_agent}}` the User-Agent the app sends,
+/// read at build time. Unknown `{{...}}` text is left untouched.
 class FixPromptBuilder {
   static const String templateAsset =
       'packages/domain_manga/assets/prompt/fix_source_prompt.md';
 
   final Future<String> Function(String path) loadAsset;
 
-  const FixPromptBuilder({required this.loadAsset});
+  /// Reads the User-Agent the app sends; called on every [build] so a
+  /// published UA is used even when the builder was created before it.
+  final String Function() userAgent;
+
+  const FixPromptBuilder({
+    required this.loadAsset,
+    required this.userAgent,
+  });
 
   Future<String> build({
     required String code,
@@ -281,9 +289,10 @@ class FixPromptBuilder {
       'error': errorMessage,
       'stack': stack,
       'html': trimPageHtml(html),
+      'user_agent': userAgent(),
     };
     return template.replaceAllMapped(
-      RegExp(r'\{\{(script|function|url|error|stack|html)\}\}'),
+      RegExp(r'\{\{(script|function|url|error|stack|html|user_agent)\}\}'),
       (match) => values[match.group(1)]!,
     );
   }

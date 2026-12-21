@@ -118,6 +118,7 @@ void main() {
           }
           return '// example-script';
         },
+        userAgent: () => 'UA',
       ),
     );
   });
