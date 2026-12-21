@@ -26,13 +26,25 @@ rsvg-convert -w 1024 -h 1024 icon_macos.svg -o icon_macos.png
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-python3 - "$work" "${MARK_BBOX[@]}" <<'PY'
+python3 - "$work" "$NAVY" "${MARK_BBOX[@]}" <<'PY'
 import sys
 
-work, x0, y0, x1, y1 = sys.argv[1], *map(float, sys.argv[2:6])
+work, navy = sys.argv[1], sys.argv[2]
+x0, y0, x1, y1 = map(float, sys.argv[3:7])
 mark = open('mark.svg').read()
 group = mark[mark.index('<g '):mark.rindex('</g>') + 4]
 width, height = x1 - x0, y1 - y0
+
+# Small-size fallback: the detailed mark turns to noise below ~32 px, so the
+# favicon and the small Windows .ico entries use mark_small.svg instead.
+small = open('mark_small.svg').read()
+small_group = small[small.index('<g '):small.rindex('</g>') + 4]
+open(f'{work}/icon_small.svg', 'w').write(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" '
+    'viewBox="0 0 2000 2000">\n'
+    f'<rect width="2000" height="2000" fill="{navy}"/>\n'
+    f'{small_group}\n</svg>\n',
+)
 
 
 def svg(size, scale, tx, ty):
@@ -65,3 +77,29 @@ PY
 
 rsvg-convert -w 1024 -h 1024 "$work/adaptive_foreground.svg" -o adaptive_foreground.png
 rsvg-convert -w 768 -h 768 "$work/splash_mark.svg" -o splash_mark.png
+
+# Small sizes: the favicon and the small Windows .ico entries. These files are
+# also written by flutter_launcher_icons, so run this script after it.
+rsvg-convert -w 1024 -h 1024 "$work/icon_small.svg" -o icon_small.png
+rsvg-convert -w 16 -h 16 "$work/icon_small.svg" -o ../../web/favicon.png
+for size in 16 32 48; do
+  rsvg-convert -w "$size" -h "$size" "$work/icon_small.svg" -o "$work/icon_$size.png"
+done
+python3 - "$work" <<'PY'
+import struct
+import sys
+
+work = sys.argv[1]
+images = [(size, open(f'{work}/icon_{size}.png', 'rb').read()) for size in (16, 32, 48)]
+images.append((256, open('icon.png', 'rb').read()))
+offset = 6 + 16 * len(images)
+entries = b''
+data = b''
+for size, png in images:
+    dimension = 0 if size == 256 else size
+    entries += struct.pack('<BBBBHHII', dimension, dimension, 0, 0, 1, 32, len(png), offset)
+    data += png
+    offset += len(png)
+ico = struct.pack('<HHH', 0, 1, len(images)) + entries + data
+open('../../windows/runner/resources/app_icon.ico', 'wb').write(ico)
+PY
