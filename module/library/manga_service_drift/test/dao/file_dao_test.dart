@@ -186,6 +186,36 @@ void main() {
       expect(await blocked.exists(), isTrue);
     });
 
+    test('sync continues when one entry cannot be deleted', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      final stale = await dao.addFromFile(
+        webUrl: 'http://test.com/a.png',
+        file: input,
+      );
+      final directory = await dao.directory();
+      await directory.childFile(stale.relativePath).delete();
+      // A non-recursive delete of a non-empty folder throws. The listing order
+      // is not defined, so put orphans on both sides of the blocked entry.
+      final blocked = directory.childDirectory('blocked');
+      await blocked.childFile('child').create(recursive: true);
+      final orphans = [
+        for (final name in ['a.png', 'z.png']) directory.childFile(name),
+      ];
+      for (final orphan in orphans) {
+        await orphan.create();
+      }
+
+      await dao.sync();
+
+      expect(await dao.search(ids: [stale.id]), isEmpty);
+      for (final orphan in orphans) {
+        expect(await orphan.exists(), isFalse);
+      }
+      expect(await blocked.exists(), isTrue);
+    });
+
     test('remove', () async {
       final tempDir = await fs.systemTempDirectory.createTemp('test_in');
       final input = tempDir.childFile('image_del.png');
