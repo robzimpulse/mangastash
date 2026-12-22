@@ -77,7 +77,11 @@ void main() {
 
       // Only image_ok survives: image_orphan's chapter never existed, and
       // image_of_orphan's chapter was removed by the cleanup itself.
-      expect(await db.imageDao.all, hasLength(1));
+      final image = (await db.imageDao.all).single;
+      expect(
+        (image.id, image.chapterId, image.webUrl, image.order),
+        ('image_ok', 'chapter_ok', 'https://ok/img', 0),
+      );
       expect(await db.select(db.libraryTables).get(), hasLength(1));
       expect(await db.select(db.relationshipTables).get(), hasLength(1));
 

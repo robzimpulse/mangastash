@@ -1,10 +1,11 @@
-// The app's Drift database (schema v7): declares every table and DAO, the
+// The app's Drift database (schema v9): declares every table and DAO, the
 // stepByStep migrations, and backup/restore/clear helpers.
 //
 // Usage: construct with an `Executor`; after changing a table, DAO or
 // `schemaVersion`, run build_runner and `drift_dev make-migrations` (see
 // CLAUDE.md "Adding a Drift Schema Version") and hand-write the new
-// `fromNToN+1` step below. v7 (issue #115) adds `SourceScriptTables`.
+// `fromNToN+1` step below. v7 (issue #115) adds `SourceScriptTables`, v8
+// (issue #218) and v9 (issue #258) relax the chapter and image unique keys.
 import 'dart:async';
 
 import 'package:drift/drift.dart';
@@ -77,7 +78,7 @@ class AppDatabase extends _$AppDatabase {
       super(executor.build());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration {
@@ -140,9 +141,11 @@ class AppDatabase extends _$AppDatabase {
           // drifted the same way. Keep the columns, the five unique keys
           // and the FK byte-equivalent to drift_schema_v3.json: the
           // migration tests introspect this DDL and compare it against
-          // the v3 fixtures. image/library/relationship are still
-          // recreated via TableMigration because their live definitions
-          // never drifted from v3.
+          // the v3 fixtures. image_tables is pinned below for the same
+          // reason: v9 (#258) dropped its url-bearing unique keys.
+          // library/relationship are still recreated via TableMigration
+          // because their live definitions never drifted from v3 — pin
+          // them here as well before changing either one.
           await customStatement(
             'CREATE TABLE chapter_tables_new ('
             'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
@@ -173,8 +176,28 @@ class AppDatabase extends _$AppDatabase {
           await customStatement(
             'ALTER TABLE chapter_tables_new RENAME TO chapter_tables',
           );
-          // ignore: experimental_member_use
-          await m.alterTable(TableMigration(imageTables));
+          await customStatement(
+            'CREATE TABLE image_tables_new ('
+            'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
+            'id TEXT NOT NULL, "order" INTEGER NOT NULL, '
+            'chapter_id TEXT NOT NULL, web_url TEXT NOT NULL, '
+            'PRIMARY KEY (id), '
+            'UNIQUE (chapter_id, web_url, "order"), '
+            'UNIQUE (chapter_id, web_url), UNIQUE (web_url, "order"), '
+            'UNIQUE (chapter_id, "order"), '
+            'FOREIGN KEY (chapter_id) REFERENCES chapter_tables (id) '
+            'ON DELETE CASCADE)',
+          );
+          await customStatement(
+            'INSERT INTO image_tables_new (created_at, updated_at, id, '
+            '"order", chapter_id, web_url) '
+            'SELECT created_at, updated_at, id, "order", chapter_id, '
+            'web_url FROM image_tables',
+          );
+          await customStatement('DROP TABLE image_tables');
+          await customStatement(
+            'ALTER TABLE image_tables_new RENAME TO image_tables',
+          );
           // ignore: experimental_member_use
           await m.alterTable(TableMigration(libraryTables));
           // ignore: experimental_member_use
@@ -330,6 +353,16 @@ class AppDatabase extends _$AppDatabase {
           // image_tables children and lastReadAt intact.
           // ignore: experimental_member_use (see from2To3)
           await m.alterTable(TableMigration(chapterTables));
+        },
+        from8To9: (m, schema) async {
+          // v9 (issue #258): a page is unique per (chapter_id, order) only.
+          // v8's url keys ({chapterId, webUrl}, {webUrl, order}) collided
+          // for chapters sharing a banner at the same position and for a
+          // url repeated in one chapter, and ImageDao.adds' REPLACE then
+          // deleted the earlier page. Same rebuild as v8: the new key is
+          // one of the old ones, so no existing row violates it.
+          // ignore: experimental_member_use (see from2To3)
+          await m.alterTable(TableMigration(imageTables));
         },
       ),
     );
