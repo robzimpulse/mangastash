@@ -22,8 +22,9 @@
  * true when a renderer was terminated, false when none was running or the
  * platform is older than API 29) right after a script run times out, and
  * disposes the webview only after its `onRenderProcessGone` arrived. It
- * invokes `release` (argument `id`, the `HeadlessInAppWebView.id`) right
- * before it disposes any script-run webview.
+ * invokes `release` (argument `id`, the `HeadlessInAppWebView.id`) before it
+ * disposes any headless webview; a running termination is waited for between
+ * the two calls.
  *
  * Why `release` (issue #241): a disposed headless webview stays attached to
  * the renderer until its `about:blank` load finishes, but the plugin has

@@ -10,8 +10,10 @@
 /// result for 30 minutes (cache read/write failures are logged, never fatal);
 /// `runOnBlank` runs URL builders in one warm, reused blank webview
 /// (serialized; navigations off the blank page are cancelled; rebuilt after
-/// a timeout, a platform error, or when found off the blank page). Script-run
-/// disposes are bounded by `disposeTimeout`;
+/// a timeout, a platform error, or when found off the blank page). A page
+/// whose main frame fails to load fails its caller at once
+/// ([PageLoadException]; script runs: `loadFailed`). Disposes are bounded by
+/// `disposeTimeout`;
 /// `evict` drops a URL's cached script results. On Android all webviews share
 /// one renderer process, so a script run that times out (or a warm blank page
 /// that never loads) first terminates that renderer through
@@ -23,9 +25,10 @@
 /// once; the warm blank webview is discarded and its creation retried once)
 /// and `onRenderProcessUnresponsive` (TERMINATE for script webviews). A
 /// termination waits for that gone report before the timed-out webview is
-/// disposed, and every script-run webview is released to `MainActivity`
-/// before its dispose, so no half-disposed webview is left to crash the app
-/// when the renderer dies (issue #241). Only a
+/// disposed, and every webview is first released to `MainActivity`, then
+/// waits for a running termination, then is disposed, so no half-disposed
+/// webview is left to crash the app when the renderer dies (issues #241,
+/// #264). Only a
 /// script-run timeout and a blank-page load timeout terminate the renderer: a
 /// heavy page that is merely slow to load never does. Every webview — page
 /// fetch, script page, warm blank — is built by
@@ -56,6 +59,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:mutex/mutex.dart';
 
 import '../exception/failed_parsing_html_exception.dart';
+import '../exception/page_load_exception.dart';
 import '../exception/script_evaluation_exception.dart';
 import '../script/source_script_exception.dart';
 import '../script/source_script_harness.dart';
@@ -165,6 +169,7 @@ void handleRejectedImage(
 
 /// The script injected into the page that fetches [url] with [headers] and
 /// posts the data-url result through the `resolved`/`reject` bridge handlers.
+/// An HTTP error status or an empty body is rejected.
 ///
 /// Every Dart value is emitted through [jsLiteral] (JSON encoding plus
 /// U+2028/2029 escaping) so arbitrary URLs and header maps stay valid JS
@@ -176,8 +181,12 @@ String imageScript({required String url, Map<String, String>? headers}) {
       headers != null ? ', ${jsLiteral({'headers': headers})}' : '';
   return '''
         const toDataURL = url => fetch(url$fetchOptions)
-          .then(response => response.blob())
+          .then(response => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.blob();
+          })
           .then(blob => new Promise((resolve, reject) => {
+            if (blob.size === 0) throw new Error('Empty image');
             const reader = new FileReader();
             reader.onloadend = () => resolve(reader.result);
             reader.onerror = reject;
@@ -310,6 +319,22 @@ const String scriptPageReadyProbe =
 /// loads.
 const Duration _domReadyPollInterval = Duration(milliseconds: 200);
 
+/// Whether a main-frame load error of [type] does not mean that the page is
+/// broken: the load was cancelled or handed over (redirect, new navigation,
+/// navigation policy), so the page can still arrive. iOS and macOS report the
+/// policy case (WebKit error 102) as `UNKNOWN`. Such an error leaves the load
+/// waiting; its timeout still bounds it.
+@visibleForTesting
+bool isIgnoredMainFrameError(WebResourceErrorType type) {
+  if (type == WebResourceErrorType.CANCELLED) return true;
+  if (type == WebResourceErrorType.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE) {
+    return true;
+  }
+  return type == WebResourceErrorType.UNKNOWN &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+}
+
 /// Bundled `ctx` helpers evaluated ahead of every source script.
 Future<String> _loadBundledSourceCtx() {
   return rootBundle.loadString('packages/core_network/assets/source_ctx.js');
@@ -379,7 +404,7 @@ class HeadlessWebviewManager
   Completer<void>? _rendererGone;
 
   /// How many [_terminateRenderer] calls are using [_rendererGone]; the last
-  /// one to leave clears a completer that was never completed.
+  /// one to leave completes and clears a completer that is still set.
   int _rendererGoneWaiters = 0;
 
   /// Script calls awaiting their bridge message, keyed by call id.
@@ -409,13 +434,11 @@ class HeadlessWebviewManager
 
   Future<void> dispose() async {
     _blankWebview = null;
+    // Copied: _disposeBounded untracks each instance (issue #217).
     await Future.wait([
-      for (final instance in _instances.values) instance.dispose(),
+      for (final instance in _instances.values.toList())
+        _disposeBounded(instance),
     ]);
-    // The loop above bypasses _disposeWebview, so nothing untracked the
-    // instances it disposed — clear them instead of retaining dead
-    // webviews (issue #217).
-    _instances.clear();
   }
 
   /// How many webviews are currently tracked for `MainActivity`'s renderer
@@ -547,6 +570,13 @@ class HeadlessWebviewManager
                   'terminated while the page loaded',
               url: url,
               timedOut: true,
+              loadFailed: true,
+            );
+          } on PageLoadException catch (e) {
+            throw SourceScriptException(
+              function: function,
+              message: '$function could not load the page: ${e.description}',
+              url: url,
               loadFailed: true,
             );
           } on TimeoutException {
@@ -696,7 +726,9 @@ class HeadlessWebviewManager
     Map<String, String>? headers,
     Duration? timeout,
   }) async {
-    final Completer<String> completer = Completer();
+    // Ignored until awaited: the page can reject before anything listens, or
+    // after the fetch already failed (issue #264).
+    final completer = Completer<String>()..future.ignore();
 
     await _fetch(
       uri: WebUri(url),
@@ -822,6 +854,17 @@ class HeadlessWebviewManager
         // getTitle would otherwise hang here forever and, via the dedupe
         // maps' whenComplete, poison every concurrent caller for this URL.
         Future<(String?, String?)> snapshot() async {
+          // Bridge-signalled callers never get an answer from a challenge
+          // page: return it at once, so the shared retry below runs instead
+          // of the image script (issue #264).
+          if (signalComplete != null) {
+            final html = await webview.webViewController?.getHtml();
+            final title = await webview.webViewController?.getTitle();
+            if (isCloudflareChallenge(title: title, html: html)) {
+              return (html, title);
+            }
+          }
+
           for (final (index, script) in scripts.indexed) {
             if (script.isEmpty) continue;
             await Future.delayed(const Duration(milliseconds: 250));
@@ -921,10 +964,11 @@ class HeadlessWebviewManager
 
   /// Shared load stage of page fetches and page script runs: builds a
   /// webview for [uri] with [handlers], runs it and waits (bounded by
-  /// [timeout]) for load start plus load stop or a load error. Returns the
-  /// live webview — the caller owns it and must dispose it via
-  /// [_disposeWebview]. On failure the webview is disposed, the observer
-  /// gets the error, and the error is rethrown.
+  /// [timeout]) for load start plus load stop. Returns the live webview — the
+  /// caller owns it and must dispose it via [_disposeBounded]. On failure the
+  /// webview is disposed, the observer gets the error, and the error is
+  /// rethrown; a main-frame load error fails at once with a
+  /// [PageLoadException].
   Future<HeadlessInAppWebView> _loadPage({
     required WebUri uri,
     required InAppWebviewObserver delegate,
@@ -939,7 +983,8 @@ class HeadlessWebviewManager
   }) async {
     final onLoadStartCompleter = Completer();
     final onLoadStopCompleter = Completer();
-    final onLoadErrorCompleter = Completer();
+    // Ignored: an error can arrive after the load already settled.
+    final onLoadErrorCompleter = Completer<void>()..future.ignore();
 
     final webview = _createWebview(
       initialUrlRequest: URLRequest(url: uri),
@@ -949,7 +994,9 @@ class HeadlessWebviewManager
       scripts: scripts,
       onLoadStart: () => onLoadStartCompleter.safeComplete(),
       onLoadStop: () => onLoadStopCompleter.safeComplete(),
-      onLoadError: () => onLoadErrorCompleter.safeComplete(),
+      onLoadError: (error) => onLoadErrorCompleter.safeCompleteError(
+        PageLoadException(uri.toString(), error.description),
+      ),
       terminateWhenUnresponsive: terminateWhenUnresponsive,
       onRendererGone: onRendererGone,
     );
@@ -968,7 +1015,8 @@ class HeadlessWebviewManager
               (_) => _waitDomReady(webview, isSettled: () => settled),
             ),
         ]),
-      ]);
+        // Eager: a load error must not wait for the other futures.
+      ], eagerError: true);
       await Future.any<Object?>([
         loaded,
         if (rendererLost != null)
@@ -1030,7 +1078,7 @@ class HeadlessWebviewManager
     List<String> scripts = const [],
     required void Function() onLoadStart,
     required void Function() onLoadStop,
-    required void Function() onLoadError,
+    required void Function(WebResourceError error) onLoadError,
     bool Function()? terminateWhenUnresponsive,
     void Function()? onRendererGone,
   }) {
@@ -1104,8 +1152,11 @@ class HeadlessWebviewManager
         // page: a failing <head> stylesheet must not settle the load, or the
         // script runs on a half-parsed page (issue #242: Manhua Plus,
         // net::ERR_BLOCKED_BY_ORB, 25 KB of 170 KB parsed). Unknown (null)
-        // keeps settling, as before.
-        if (request.isForMainFrame != false) onLoadError();
+        // counts as the page.
+        if (request.isForMainFrame != false &&
+            !isIgnoredMainFrameError(error.type)) {
+          onLoadError(error);
+        }
       },
       // Android (API 29+): every WebView of the app shares ONE renderer
       // process, so a script that spins (`while(true){}`) outlives the
@@ -1194,19 +1245,22 @@ class HeadlessWebviewManager
   /// keep the attacker page alive (review on #194).
   static bool _isBlankUrl(Uri? url) => url?.scheme == 'about';
 
-  /// [_disposeWebview] for script runs: bounded by [disposeTimeout] and
+  /// [_disposeWebview] for every teardown: bounded by [disposeTimeout] and
   /// never throwing (logged), so a hung or failing native dispose can
   /// neither hold the warm-blank mutex nor mask the call's real outcome.
   /// On Android the webview is first handed to `MainActivity`
   /// ([_releaseWebview]). While a termination waits for its gone report, the
-  /// dispose waits too (bounded): a webview disposed in that window no
-  /// longer handles the report, and Android would kill the app (issue #241).
+  /// dispose waits too: a webview disposed in that window no longer handles
+  /// the report, and Android would kill the app (issue #241). A termination
+  /// can start during the release or right after another one, so the check
+  /// repeats until none is left; it ends because [_terminateRenderer] is
+  /// bounded and always completes [_rendererGone].
   Future<void> _disposeBounded(HeadlessInAppWebView? webview) async {
-    final gone = _rendererGone;
-    if (gone != null) {
+    if (webview != null) await _releaseWebview(webview);
+    for (var gone = _rendererGone; gone != null; gone = _rendererGone) {
       await gone.future.timeout(disposeTimeout).catchError((_) {});
     }
-    if (webview != null) await _releaseWebview(webview);
+    // No await between the last check above and the dispose call.
     try {
       await _disposeWebview(webview)?.timeout(disposeTimeout);
     } catch (e) {
@@ -1397,8 +1451,11 @@ class HeadlessWebviewManager
       );
     } finally {
       // Only the last waiter clears it: an overlapping termination may still
-      // wait for the same report (review on #246).
-      if (--_rendererGoneWaiters == 0 && identical(_rendererGone, gone)) {
+      // wait for the same report (review on #246). It can be a later
+      // completer than [gone]. Completing it frees the disposes that wait for
+      // a report that never comes (issue #264).
+      if (--_rendererGoneWaiters == 0) {
+        _rendererGone?.safeComplete();
         _rendererGone = null;
       }
     }
@@ -1538,7 +1595,7 @@ class HeadlessWebviewManager
       handlers: _scriptHandlers(owner),
       onLoadStart: () {},
       onLoadStop: () => onLoadStopCompleter.safeComplete(),
-      onLoadError: () => onLoadErrorCompleter.safeComplete(),
+      onLoadError: (_) => onLoadErrorCompleter.safeComplete(),
       // Nothing legitimate runs on the blank page for long: an unresponsive
       // renderer here is a leftover runaway script's.
       terminateWhenUnresponsive: () => true,

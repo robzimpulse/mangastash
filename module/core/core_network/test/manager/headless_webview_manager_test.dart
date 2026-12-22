@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_network/src/exception/page_load_exception.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
 import 'package:core_network/src/mixin/user_agent_mixin.dart';
@@ -289,7 +290,104 @@ void main() {
     });
   });
 
+  group('HeadlessWebviewManager.image failures (#264)', () {
+    const url = 'https://example.com/image.png';
+    const image = 'data:image/png;base64,AQID';
+    late FakeWebviewFactory factory;
+    late HeadlessWebviewManager manager;
+
+    setUp(() {
+      factory = FakeWebviewFactory();
+      manager = HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: FakeHtmlCacheManager(),
+        webviewFactory: factory.call,
+      );
+    });
+
+    // Posts a bridge message from the page of webview [index].
+    void post(int index, String handler, Object? argument) {
+      factory.handlerMaps[index][handler]!(
+        JavaScriptHandlerFunctionData(
+          args: [argument],
+          isMainFrame: true,
+          origin: WebUri(url),
+          requestUrl: WebUri(url),
+        ),
+      );
+    }
+
+    test('a main-frame load error fails the fetch', () async {
+      factory
+        ..loadErrors = [true]
+        ..loadStopNever = true;
+
+      await expectLater(
+        manager.image(url, timeout: const Duration(seconds: 3)),
+        throwsA(
+          isA<PageLoadException>()
+              .having((e) => e.url, 'url', url)
+              .having(
+                (e) => e.description,
+                'description',
+                'net::ERR_BLOCKED_BY_ORB',
+              ),
+        ),
+      );
+      expect(factory.events, ['dispose:0']);
+    });
+
+    test('a rejected image that also times out leaves no unhandled '
+        'error', () async {
+      final unhandled = <Object>[];
+      Object? error;
+
+      await runZonedGuarded(() async {
+        error = await manager
+            .image(url, timeout: const Duration(milliseconds: 100))
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        post(0, 'reject', 'boom');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }, (e, _) => unhandled.add(e));
+
+      expect(error, isA<TimeoutException>());
+      expect(unhandled, isEmpty);
+    });
+
+    test('a Cloudflare page is retried before the image script '
+        'runs', () async {
+      factory.titles = ['Just a moment...', 'Page'];
+
+      final fetching = manager.image(url, timeout: const Duration(seconds: 3));
+      unawaited(
+        Future.doWhile(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return factory.calls < 2;
+        }).then((_) => post(1, 'resolved', image)),
+      );
+
+      expect(await fetching, image);
+      verifyNever(
+        () => factory.renderProcess[0].controller.evaluateJavascript(
+          source: any(named: 'source', that: contains('toDataURL')),
+        ),
+      );
+      verify(
+        () => factory.renderProcess[1].controller.evaluateJavascript(
+          source: any(named: 'source', that: contains('toDataURL')),
+        ),
+      ).called(1);
+    });
+  });
+
   group('imageScript', () {
+    test('rejects bad responses', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      expect(script, contains('if (!response.ok) throw'));
+      expect(script, contains('if (blob.size === 0) throw'));
+    });
+
     test('json-encodes headers as a fetch options object', () {
       final script = imageScript(
         url: 'https://example.com/image.png',
