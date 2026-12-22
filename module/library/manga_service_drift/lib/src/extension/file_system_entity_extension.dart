@@ -1,15 +1,15 @@
 import 'package:file/file.dart';
 
 extension FileSystemEntityExtension on FileSystemEntity {
-  String? get _lastPathComponent => path.split('/').lastOrNull;
+  /// The [filename] without its extension. The parts of the path are read with
+  /// the path style of the entity's file system.
+  String? get name => fileSystem.path.basenameWithoutExtension(path);
 
-  String? get name {
-    return (_lastPathComponent?.split('.')?..removeLast())?.join('.');
-  }
+  /// The extension without its dot, or empty when there is none.
+  String? get ext => fileSystem.path.extension(path).replaceFirst('.', '');
 
-  String? get ext => _lastPathComponent?.split('.').lastOrNull;
-
-  String? get filename => [name, ext].nonNulls.join('.');
+  /// The last component of the path.
+  String? get filename => basename;
 }
 
 extension FileStatExtension on FileStat {
@@ -46,8 +46,8 @@ extension IntExtension on int {
 
   String get formattedSize {
     if (this < 1000) return '$this b';
-    if (inKb < 1000) return '$inKb Kb';
-    if (inMb < 1000) return '$inMb Mb';
-    return '$inGb Gb';
+    if (inKb < 1000) return '${inKb.toStringAsFixed(2)} Kb';
+    if (inMb < 1000) return '${inMb.toStringAsFixed(2)} Mb';
+    return '${inGb.toStringAsFixed(2)} Gb';
   }
 }
