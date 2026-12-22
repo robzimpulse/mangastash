@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_storage/src/manager/custom_cache_manager/custom_cache_manager.dart';
 import 'package:core_storage/src/manager/custom_cache_manager/custom_cache_store.dart';
 import 'package:fake_async/fake_async.dart';
@@ -56,7 +58,7 @@ class _FakeConfig implements Config {
   final FileService fileService = _FakeFileService();
 }
 
-CacheObject _object({required int id, required String key}) {
+CacheObject _object({int? id, required String key}) {
   return CacheObject(
     'https://example.com/$key',
     key: key,
@@ -91,6 +93,17 @@ void main() {
     when(() => repo.close()).thenAnswer((_) async => true);
     when(() => repo.deleteAll(any())).thenAnswer((_) async => 0);
   });
+
+  /// Stubs an empty lookup and the scheduled cleanup's two queries.
+  void stubCleanup({List<CacheObject> overCapacity = const []}) {
+    when(() => repo.get(any())).thenAnswer((_) async => null);
+    when(
+      () => repo.getObjectsOverCapacity(any()),
+    ).thenAnswer((_) async => overCapacity);
+    when(
+      () => repo.getOldObjects(any()),
+    ).thenAnswer((_) async => <CacheObject>[]);
+  }
 
   group('CustomCacheStore', () {
     test('removeCachedFile deletes the file and index row', () async {
@@ -175,50 +188,110 @@ void main() {
       });
     });
 
-    test('rescueEvictedFile runs before the file is deleted', () async {
-      final events = <String>[];
-      Future<void> rescue(CacheObject object, File file) async {
-        events.add('rescue:${object.key}');
-      }
-
-      final store = CustomCacheStore(
-        _FakeConfig(repo: repo, fileSystem: fileSystem),
-        rescueEvictedFile: rescue,
-      );
-      final object = _object(id: 1, key: 'a');
-      final file = fs.file('a.html')
-        ..createSync(recursive: true)
-        ..writeAsStringSync('data');
-
-      await store.removeCachedFile(object);
-
-      expect(events, ['rescue:a']);
-      expect(file.existsSync(), isFalse);
-      verify(() => repo.deleteAll([1])).called(1);
-    });
-
-    test(
-      'a rescue failure is logged and the file is still deleted',
-      () async {
-        Future<void> rescue(CacheObject object, File file) async {
-          throw Exception('rescue boom');
-        }
+    test('scheduled cleanup rescues before deleting', () {
+      fakeAsync((async) {
+        final object = _object(id: 1, key: 'a');
+        final file = fs.file('a.html')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('data');
+        stubCleanup(overCapacity: [object]);
+        final rescued = <String, bool>{};
 
         final store = CustomCacheStore(
           _FakeConfig(repo: repo, fileSystem: fileSystem),
-          rescueEvictedFile: rescue,
-        );
+          rescueEvictedFile: (object, file) async {
+            rescued[object.key] = file.existsSync();
+          },
+        )..cleanupRunMinInterval = Duration.zero;
+
+        store.retrieveCacheData('a');
+        async.flushTimers();
+
+        expect(rescued, {'a': true});
+        expect(file.existsSync(), isFalse);
+        verify(() => repo.deleteAll([1])).called(1);
+      });
+    });
+
+    test('scheduled cleanup still deletes the file when the rescue fails', () {
+      fakeAsync((async) {
         final object = _object(id: 1, key: 'a');
-        fs.file('a.html')
+        final file = fs.file('a.html')
           ..createSync(recursive: true)
           ..writeAsStringSync('data');
+        stubCleanup(overCapacity: [object]);
+        var attempts = 0;
 
-        await store.removeCachedFile(object);
+        final store = CustomCacheStore(
+          _FakeConfig(repo: repo, fileSystem: fileSystem),
+          rescueEvictedFile: (object, file) async {
+            attempts++;
+            throw Exception('rescue boom');
+          },
+        )..cleanupRunMinInterval = Duration.zero;
 
-        expect(fs.file('a.html').existsSync(), isFalse);
+        store.retrieveCacheData('a');
+        async.flushTimers();
+
+        expect(attempts, 1);
+        expect(file.existsSync(), isFalse);
         verify(() => repo.deleteAll([1])).called(1);
-      },
-    );
+      });
+    });
+
+    test('emptyCache and removeCachedFile never rescue', () async {
+      final rescued = <String>[];
+      final store = CustomCacheStore(
+        _FakeConfig(repo: repo, fileSystem: fileSystem),
+        rescueEvictedFile: (object, file) async => rescued.add(object.key),
+      );
+      final a = _object(id: 1, key: 'a');
+      final b = _object(id: 2, key: 'b');
+      fs.file('a.html').writeAsStringSync('data');
+      fs.file('b.html').writeAsStringSync('data');
+      when(() => repo.getAllObjects()).thenAnswer((_) async => [a]);
+
+      await store.emptyCache();
+      await store.removeCachedFile(b);
+
+      expect(rescued, isEmpty);
+      expect(fs.file('a.html').existsSync(), isFalse);
+      expect(fs.file('b.html').existsSync(), isFalse);
+    });
+
+    test('an object without id is removed without throwing', () async {
+      final store = CustomCacheStore(
+        _FakeConfig(repo: repo, fileSystem: fileSystem),
+      );
+      fs.file('a.html').writeAsStringSync('data');
+
+      await store.removeCachedFile(_object(key: 'a'));
+
+      expect(fs.file('a.html').existsSync(), isFalse);
+      verify(() => repo.deleteAll([])).called(1);
+    });
+
+    test('remove during a pending lookup leaves no memory entry', () async {
+      final object = _object(id: 1, key: 'a');
+      fs.file('a.html').writeAsStringSync('data');
+      final row = Completer<CacheObject?>();
+      when(() => repo.get(any())).thenAnswer((_) => row.future);
+      when(() => repo.updateOrInsert(any())).thenAnswer((_) async => object);
+      final store = CustomCacheStore(
+        _FakeConfig(repo: repo, fileSystem: fileSystem),
+      );
+
+      final lookup = store.retrieveCacheData('a');
+      final removal = store.removeCachedFile(object);
+      await pumpEventQueue();
+      row.complete(object);
+      await Future.wait([lookup, removal]);
+
+      expect(store.memoryCacheContainsKey('a'), isFalse);
+      expect(fs.file('a.html').existsSync(), isFalse);
+
+      await store.dispose();
+    });
 
     test(
       'a FileSystemException during deletion is swallowed and rows are still removed',
@@ -229,7 +302,7 @@ void main() {
         when(
           () => mockFs.createFile(any()),
         ).thenAnswer((_) async => mockFile);
-        when(() => mockFile.existsSync()).thenReturn(true);
+        when(() => mockFile.exists()).thenAnswer((_) async => true);
         when(() => mockFile.delete()).thenThrow(const FileSystemException('boom'));
 
         final store = CustomCacheStore(_FakeConfig(repo: repo, fileSystem: mockFs));
@@ -299,6 +372,86 @@ void main() {
       });
     },
     );
+
+    test('dispose waits for a running cleanup', () {
+      fakeAsync((async) {
+        final overCapacity = Completer<List<CacheObject>>();
+        stubCleanup();
+        when(
+          () => repo.getObjectsOverCapacity(any()),
+        ).thenAnswer((_) => overCapacity.future);
+        final store = CustomCacheStore(
+          _FakeConfig(repo: repo, fileSystem: fileSystem),
+        )..cleanupRunMinInterval = Duration.zero;
+
+        store.retrieveCacheData('a');
+        async.flushTimers();
+        verify(() => repo.getObjectsOverCapacity(any())).called(1);
+
+        store.dispose();
+        async.flushMicrotasks();
+        verifyNever(() => repo.close());
+
+        overCapacity.complete([]);
+        async.flushMicrotasks();
+        verifyInOrder([
+          () => repo.deleteAll(any()),
+          () => repo.close(),
+        ]);
+      });
+    });
+
+    test('dispose closes the repository after a failed cleanup', () {
+      fakeAsync((async) {
+        stubCleanup();
+        when(
+          () => repo.getObjectsOverCapacity(any()),
+        ).thenAnswer((_) async => throw Exception('repo boom'));
+        final store = CustomCacheStore(
+          _FakeConfig(repo: repo, fileSystem: fileSystem),
+        )..cleanupRunMinInterval = Duration.zero;
+
+        store.retrieveCacheData('a');
+        async.flushTimers();
+        store.dispose();
+        async.flushMicrotasks();
+
+        verify(() => repo.close()).called(1);
+      });
+    });
+
+    for (final fileExists in [true, false]) {
+      test('a lookup finishing after dispose starts no cleanup and writes '
+          'nothing (file exists: $fileExists)', () {
+        fakeAsync((async) {
+          final object = _object(id: 1, key: 'a');
+          if (fileExists) fs.file('a.html').writeAsStringSync('data');
+          final row = Completer<CacheObject?>();
+          stubCleanup();
+          when(() => repo.get(any())).thenAnswer((_) => row.future);
+          when(
+            () => repo.updateOrInsert(any()),
+          ).thenAnswer((_) async => object);
+          when(() => repo.delete(any())).thenAnswer((_) async => 1);
+          final store = CustomCacheStore(
+            _FakeConfig(repo: repo, fileSystem: fileSystem),
+          )..cleanupRunMinInterval = Duration.zero;
+
+          CacheObject? found;
+          store.retrieveCacheData('a').then((value) => found = value);
+          async.flushMicrotasks();
+          store.dispose();
+          async.flushMicrotasks();
+          row.complete(object);
+          async.flushTimers();
+
+          expect(found, fileExists ? same(object) : null);
+          verifyNever(() => repo.updateOrInsert(any()));
+          verifyNever(() => repo.delete(any()));
+          verifyNever(() => repo.getObjectsOverCapacity(any()));
+        });
+      });
+    }
   });
 
   group('CustomCacheManager', () {
@@ -309,14 +462,7 @@ void main() {
           ..createSync(recursive: true)
           ..writeAsStringSync('data');
         final rescued = <String>[];
-        when(() => repo.get(any())).thenAnswer((_) async => object);
-        when(() => repo.updateOrInsert(any())).thenAnswer((_) async => object);
-        when(
-          () => repo.getObjectsOverCapacity(any()),
-        ).thenAnswer((_) async => <CacheObject>[]);
-        when(
-          () => repo.getOldObjects(any()),
-        ).thenAnswer((_) async => <CacheObject>[]);
+        stubCleanup(overCapacity: [object]);
 
         final manager = CustomCacheManager(
           _FakeConfig(repo: repo, fileSystem: fileSystem),
@@ -325,12 +471,40 @@ void main() {
           },
         );
 
-        manager.removeFile('a');
+        manager.getFileFromCache('a');
         async.flushTimers();
 
         expect(rescued, ['a']);
         expect(fs.file('a.html').existsSync(), isFalse);
         verify(() => repo.deleteAll([1])).called(1);
+      });
+    });
+
+    test('dispose closes the repository once', () async {
+      final manager = CustomCacheManager(
+        _FakeConfig(repo: repo, fileSystem: fileSystem),
+      );
+
+      await manager.dispose();
+
+      verify(() => repo.close()).called(1);
+    });
+
+    test('dispose cancels the scheduled cleanup', () {
+      fakeAsync((async) {
+        stubCleanup();
+        final manager = CustomCacheManager(
+          _FakeConfig(repo: repo, fileSystem: fileSystem),
+        );
+
+        manager.getFileFromCache('a');
+        async.flushMicrotasks();
+        expect(async.pendingTimers, hasLength(1));
+
+        manager.dispose();
+        async.flushTimers();
+
+        verifyNever(() => repo.getObjectsOverCapacity(any()));
       });
     });
   });

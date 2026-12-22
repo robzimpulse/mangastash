@@ -150,6 +150,42 @@ void main() {
       expect(await (await dao.file(added)).exists(), isTrue);
     });
 
+    test('clear deletes every row and file', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      final urls = ['http://test.com/a.png', 'http://test.com/b.png'];
+      for (final url in urls) {
+        await dao.addFromFile(webUrl: url, file: input);
+      }
+
+      await dao.clear();
+
+      expect(await dao.search(webUrls: urls), isEmpty);
+      expect(await (await dao.directory()).list().toList(), isEmpty);
+    });
+
+    test('clear continues when one entry cannot be deleted', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      const url = 'http://test.com/a.png';
+      final added = await dao.addFromFile(webUrl: url, file: input);
+      final directory = await dao.directory();
+      // A non-recursive delete of a non-empty folder throws.
+      final blocked = directory.childDirectory('blocked');
+      await blocked.childFile('child').create(recursive: true);
+
+      await dao.clear();
+
+      expect(await dao.search(webUrls: [url]), isEmpty);
+      expect(
+        await directory.childFile(added.relativePath).exists(),
+        isFalse,
+      );
+      expect(await blocked.exists(), isTrue);
+    });
+
     test('remove', () async {
       final tempDir = await fs.systemTempDirectory.createTemp('test_in');
       final input = tempDir.childFile('image_del.png');
