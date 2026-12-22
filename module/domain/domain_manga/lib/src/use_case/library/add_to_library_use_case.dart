@@ -38,7 +38,7 @@ class AddToLibraryUseCase {
     }
 
     try {
-      _libraryDao.add(mangaId);
+      await _libraryDao.add(mangaId);
       return Success(true);
     } catch (e) {
       return Error(e);

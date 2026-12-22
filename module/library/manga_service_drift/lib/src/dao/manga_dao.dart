@@ -14,6 +14,7 @@ import '../tables/tag_tables.dart';
 import '../util/normalized_host.dart';
 import 'chapter_dao.dart';
 import 'file_dao.dart';
+import 'image_dao.dart';
 import 'tag_dao.dart';
 
 part 'manga_dao.g.dart';
@@ -25,6 +26,7 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
   late final TagDao _tagDao = TagDao(db);
   late final ChapterDao _chapterDao = ChapterDao(db);
   late final FileDao _fileDao = FileDao(db);
+  late final ImageDao _imageDao = ImageDao(db);
 
   JoinedSelectStatement<HasResultSet, dynamic> get _aggregate {
     return select(mangaTables).join([
@@ -145,18 +147,31 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
         data.add(MangaModel(manga: result, tags: [...?old?.tags]));
       }
 
-      await _fileDao.remove(
-        webUrls: [
-          for (final chapter in chapters)
-            if (removedMangaIds.contains(chapter.chapter?.mangaId))
-              ...chapter.images.map((e) => e.webUrl),
-        ],
-      );
+      final imageUrls = {
+        for (final chapter in chapters)
+          if (removedMangaIds.contains(chapter.chapter?.mangaId))
+            ...chapter.images.map((e) => e.webUrl),
+      };
+      // Another chapter can use the same image address: keep its file record.
+      final shared = <String>{};
+      for (final slice in imageUrls.slices(450)) {
+        final images = await _imageDao.search(webUrls: slice);
+        shared.addAll(images.map((e) => e.webUrl));
+      }
+
+      await _fileDao.remove(webUrls: [...imageUrls.difference(shared)]);
 
       return data;
     });
   }
 
+  /// Inserts or updates [values], and returns one model for each entry.
+  ///
+  /// An entry matches a stored row by id, then by web address. An entry without
+  /// an id also matches by title and source, on the same host. A matched row
+  /// keeps its id, so use the returned ids for child rows, not the incoming
+  /// ones. A web address that belongs to another row stays with that row. An
+  /// entry that changes nothing is not written.
   Future<List<MangaModel>> adds({
     required Map<MangaTablesCompanion, List<String>> values,
   }) {
@@ -164,65 +179,83 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
       final mangas = await search(
         ids: [...values.keys.map((e) => e.id.valueOrNull).nonNulls],
         webUrls: [...values.keys.map((e) => e.webUrl.valueOrNull).nonNulls],
-        titles: [...values.keys.map((e) => e.title.valueOrNull).nonNulls],
-        sources: [...values.keys.map((e) => e.source.valueOrNull).nonNulls],
+        titles: [
+          for (final key in values.keys)
+            if (key.id.valueOrNull == null) ?key.title.valueOrNull,
+        ],
       );
+      final byId = {for (final e in mangas) ?e.manga?.id: e};
+      final byWebUrl = {for (final e in mangas) ?e.manga?.webUrl: e};
+      final writtenIds = <String>{};
 
       final data = <MangaModel>[];
 
-      for (final entry in values.entries) {
-        final byId = entry.key.id.valueOrNull?.let(
-          (id) => mangas.firstWhereOrNull((e) => e.manga?.id == id),
+      for (final incoming in values.entries) {
+        final owner = incoming.key.webUrl.valueOrNull?.let(
+          (webUrl) => byWebUrl[webUrl],
         );
-        final byWebUrl = entry.key.webUrl.valueOrNull?.let(
-          (webUrl) => mangas.firstWhereOrNull((e) => e.manga?.webUrl == webUrl),
-        );
+        // The title is only a hint for rows without an id: two Manga Dex
+        // titles can have the same name (#262).
+        //
         // Issue #206: the title+source fallback must not relink a user's
         // saved manga to a result scraped from another host (a moved
         // source). Match only when one side has no host (legacy rows) or
         // both normalise to the same host; cross-host results insert a
         // separate manga row instead.
-        final byTitleAndSource = entry.key.title.valueOrNull?.let(
-          (title) => entry.key.source.valueOrNull.let(
-            (source) => mangas.firstWhereOrNull(
-              (e) =>
-                  e.manga?.title == title &&
-                  e.manga?.source == source &&
-                  _sameHost(e.manga?.webUrl, entry.key.webUrl.valueOrNull),
-            ),
+        final byTitleAndSource =
+            incoming.key.id.valueOrNull != null
+                ? null
+                : incoming.key.title.valueOrNull?.let(
+                  (title) => incoming.key.source.valueOrNull.let(
+                    (source) => byId.values.firstWhereOrNull(
+                      (e) =>
+                          !writtenIds.contains(e.manga?.id) &&
+                          e.manga?.title == title &&
+                          e.manga?.source == source &&
+                          _sameHost(
+                            e.manga?.webUrl,
+                            incoming.key.webUrl.valueOrNull,
+                          ),
+                    ),
+                  ),
+                );
+
+        final manga =
+            incoming.key.id.valueOrNull?.let((id) => byId[id]) ??
+            owner ??
+            byTitleAndSource;
+        final existing = manga?.manga;
+        final ownedByOther = owner != null && owner.manga?.id != existing?.id;
+        final entry = MapEntry(
+          incoming.key.copyWith(
+            id: existing?.let((e) => Value(e.id)),
+            webUrl: ownedByOther ? const Value.absent() : null,
           ),
+          incoming.value,
         );
+        final tags = [
+          ...{...entry.value, ...?manga?.tags.map((e) => e.name)},
+        ];
 
-        final manga = (byId ?? byWebUrl ?? byTitleAndSource);
+        if (existing != null &&
+            !existing.toCompanion(true).shouldUpdate(entry.key)) {
+          final model = MangaModel(
+            manga: existing,
+            tags: await _tagDao.reattach(
+              mangaId: existing.id,
+              source: existing.source,
+              values: tags,
+            ),
+          );
+          byId[existing.id] = model;
+          existing.webUrl?.let((webUrl) => byWebUrl[webUrl] = model);
+          data.add(model);
 
-        if (manga != null) {
-          final companion = manga.manga?.toCompanion(true);
-          final id = manga.manga?.id;
-          final source = manga.manga?.source;
-          final shouldUpdate = companion?.shouldUpdate(entry.key) == true;
-          if (!shouldUpdate && id != null && source != null) {
-            data.add(
-              MangaModel(
-                manga: manga.manga,
-                tags: await _tagDao.reattach(
-                  mangaId: id,
-                  source: source,
-                  values: [
-                    ...{
-                      ...entry.value,
-                      ...manga.tags.map((e) => e.name).nonNulls,
-                    },
-                  ],
-                ),
-              ),
-            );
-
-            continue;
-          }
+          continue;
         }
 
         final value = entry.key.copyWith(
-          id: Value.absentIfNull(entry.key.id.valueOrNull ?? manga?.manga?.id),
+          id: Value.absentIfNull(existing?.id ?? entry.key.id.valueOrNull),
           title: Value.absentIfNull(
             entry.key.title.valueOrNull ?? manga?.manga?.title,
           ),
@@ -265,21 +298,19 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
           onConflict: DoUpdate((_) => value, target: const []),
         );
 
-        data.add(
-          MangaModel(
-            manga: result,
-            tags: await _tagDao.reattach(
-              mangaId: result.id,
-              source: result.source,
-              values: [
-                ...{
-                  ...entry.value,
-                  ...?manga?.tags.map((e) => e.name).nonNulls,
-                },
-              ],
-            ),
+        final model = MangaModel(
+          manga: result,
+          tags: await _tagDao.reattach(
+            mangaId: result.id,
+            source: result.source,
+            values: tags,
           ),
         );
+        writtenIds.add(result.id);
+        byId[result.id] = model;
+        byWebUrl.remove(existing?.webUrl);
+        result.webUrl?.let((webUrl) => byWebUrl[webUrl] = model);
+        data.add(model);
       }
 
       return data;

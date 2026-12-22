@@ -11,6 +11,7 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
 import 'package:manga_service_drift/testing.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../mock/mock_sources.dart';
@@ -105,7 +106,37 @@ void main() {
     rows = await libraryDao.stream.first;
     expect(rows, isEmpty);
   });
+
+  // Issue #262: the write was not awaited, so its error escaped as an
+  // unhandled async error and the use case still answered Success.
+  test('a failed write returns Error for add', () async {
+    final dao = _MockLibraryDao();
+    when(() => dao.add(any())).thenAnswer((_) async => throw Exception('add'));
+
+    final useCase = AddToLibraryUseCase(
+      libraryDao: dao,
+      listenSourcesUseCase: _FakeListenSources(enabledSources),
+    );
+
+    expect(await useCase.execute(manga: disabledManga()), isA<Error<bool>>());
+  });
+
+  test('a failed write returns Error for remove', () async {
+    final dao = _MockLibraryDao();
+    when(
+      () => dao.remove(any()),
+    ).thenAnswer((_) async => throw Exception('remove'));
+
+    final useCase = RemoveFromLibraryUseCase(
+      libraryDao: dao,
+      listenSourcesUseCase: _FakeListenSources(enabledSources),
+    );
+
+    expect(await useCase.execute(manga: disabledManga()), isA<Error<bool>>());
+  });
 }
+
+class _MockLibraryDao extends Mock implements LibraryDao {}
 
 class _FakeListenSources implements ListenSourcesUseCase {
   _FakeListenSources(this._sources);

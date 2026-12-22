@@ -218,6 +218,209 @@ void main() {
     });
   });
 
+  // Issue #262: a web address that is already stored decides the row id, and
+  // the title is only used for rows that carry no id.
+  group('Known manga (#262)', () {
+    const stored = MangaTablesCompanion(
+      id: Value('m1'),
+      title: Value('Old'),
+      webUrl: Value('https://host.com/m'),
+      source: Value('S'),
+    );
+
+    test('a known web address keeps its id', () async {
+      await dao.adds(values: {stored: const ['Action']});
+      await chapterDao.adds(
+        values: {
+          const ChapterTablesCompanion(
+            id: Value('c1'),
+            mangaId: Value('m1'),
+            webUrl: Value('https://host.com/m/1'),
+          ): const [],
+        },
+      );
+      await libraryDao.add('m1');
+
+      final results = await dao.adds(
+        values: {
+          stored.copyWith(
+            id: const Value('m2'),
+            title: const Value('New'),
+          ): const [],
+        },
+      );
+
+      expect(results.single.manga?.id, 'm1');
+      final row = (await dao.all).single;
+      expect(row.manga?.id, 'm1');
+      expect(row.manga?.title, 'New');
+      expect(row.tags.map((e) => e.name), ['Action']);
+      expect((await chapterDao.all).single.chapter?.mangaId, 'm1');
+      expect((await libraryDao.stream.first).single.manga?.id, 'm1');
+    });
+
+    test('an unchanged row with a new id is not written', () async {
+      final before = DateTime.utc(2026, 1, 1);
+      await dao.adds(
+        values: {stored.copyWith(updatedAt: Value(before)): const []},
+      );
+
+      final results = await dao.adds(
+        values: {
+          stored.copyWith(
+            id: const Value('m2'),
+            updatedAt: Value(DateTime.utc(2026, 2, 1)),
+          ): const [],
+        },
+      );
+
+      expect(results.single.manga?.id, 'm1');
+      final row = (await dao.all).single;
+      expect(row.manga?.updatedAt.toUtc(), before);
+    });
+
+    for (final oneCall in [true, false]) {
+      final calls = oneCall ? 'one call' : 'two calls';
+
+      test('two titles with the same name stay two rows in $calls', () async {
+        const first = MangaTablesCompanion(
+          id: Value('md-1'),
+          title: Value('Same'),
+          description: Value('First'),
+          webUrl: Value('https://mangadex.org/title/md-1'),
+          source: Value('Manga Dex'),
+        );
+        const second = MangaTablesCompanion(
+          id: Value('md-2'),
+          title: Value('Same'),
+          webUrl: Value('https://mangadex.org/title/md-2'),
+          source: Value('Manga Dex'),
+        );
+
+        if (oneCall) {
+          await dao.adds(values: {first: const ['Action'], second: const []});
+        } else {
+          await dao.adds(values: {first: const ['Action']});
+          await dao.adds(values: {second: const []});
+        }
+
+        final rows = {for (final row in await dao.all) row.manga?.id: row};
+        expect(rows.keys, unorderedEquals(['md-1', 'md-2']));
+        // The second title takes nothing from the first one.
+        expect(rows['md-1']?.manga?.description, 'First');
+        expect(rows['md-2']?.manga?.description, isNull);
+        expect(rows['md-2']?.tags, isEmpty);
+      });
+    }
+
+    test('the same manga twice in one call', () async {
+      final value = stored.copyWith(id: const Value.absent());
+
+      final results = await dao.adds(
+        values: {
+          value: const ['Action'],
+          value.copyWith(title: const Value('New')): const ['Drama'],
+        },
+      );
+
+      final row = (await dao.all).single;
+      expect(row.manga?.title, 'New');
+      expect(row.tags.map((e) => e.name), unorderedEquals(['Action', 'Drama']));
+      expect(results.map((e) => e.manga?.id), [row.manga?.id, row.manga?.id]);
+    });
+
+    test('the id wins and an address of another row stays there', () async {
+      final other = stored.copyWith(
+        id: const Value('m2'),
+        webUrl: const Value('https://host.com/other'),
+      );
+      await dao.adds(values: {stored: const [], other: const []});
+
+      final results = await dao.adds(
+        values: {
+          other.copyWith(
+            id: const Value('m1'),
+            title: const Value('New'),
+          ): const [],
+        },
+      );
+
+      expect(results.single.manga?.id, 'm1');
+      expect(
+        (await dao.all).map(
+          (e) => (e.manga?.id, e.manga?.title, e.manga?.webUrl),
+        ),
+        unorderedEquals([
+          ('m1', 'New', 'https://host.com/m'),
+          ('m2', 'Old', 'https://host.com/other'),
+        ]),
+      );
+    });
+
+    test('ids that move between known addresses do not fail', () async {
+      final other = stored.copyWith(
+        id: const Value('m2'),
+        webUrl: const Value('https://host.com/other'),
+      );
+      await dao.adds(values: {stored: const [], other: const []});
+
+      await dao.adds(
+        values: {
+          stored.copyWith(id: const Value('m3')): const [],
+          other.copyWith(id: const Value('m1')): const [],
+        },
+      );
+
+      expect(
+        (await dao.all).map((e) => (e.manga?.id, e.manga?.webUrl)),
+        unorderedEquals([
+          ('m1', 'https://host.com/m'),
+          ('m2', 'https://host.com/other'),
+        ]),
+      );
+    });
+  });
+
+  test('removing a manga keeps images another chapter uses (#262)', () async {
+    // The shared address has another order in each chapter: the image table
+    // also has a unique key on the address and the order.
+    const images = {
+      'a': ['shared', 'only_a'],
+      'b': ['only_b', 'shared'],
+    };
+    for (final MapEntry(key: id, value: urls) in images.entries) {
+      await dao.adds(
+        values: {
+          MangaTablesCompanion(id: Value(id), title: Value(id)): const [],
+        },
+      );
+      await chapterDao.adds(
+        values: {
+          ChapterTablesCompanion(
+            id: Value('chapter_$id'),
+            mangaId: Value(id),
+            webUrl: Value('chapter_url_$id'),
+          ): urls,
+        },
+      );
+    }
+    final source = await supportDir.createTemp('src');
+    final file = source.childFile('page.bin');
+    await file.writeAsBytes(utf8.encode('page'));
+    for (final url in ['shared', 'only_a', 'only_b']) {
+      await fileDao.addFromFile(webUrl: url, file: file);
+    }
+    Future<List<String>> files() async => [
+      for (final e in await db.select(db.fileTables).get()) e.webUrl,
+    ];
+
+    await dao.remove(ids: ['a']);
+    expect(await files(), unorderedEquals(['shared', 'only_b']));
+
+    await dao.remove(ids: ['b']);
+    expect(await files(), isEmpty);
+  });
+
   group('Manga Dao Test', () {
     setUp(() async {
       await dao.adds(values: {for (final (manga, tags) in mangas) manga: tags});

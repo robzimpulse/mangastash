@@ -57,6 +57,15 @@ void main() {
       }
     });
 
+    test('adding twice keeps one row', () async {
+      final id = mangas.first.id.value;
+
+      await libraryDao.add(id);
+
+      final rows = await db.select(db.libraryTables).get();
+      expect(rows.where((e) => e.mangaId == id), hasLength(1));
+    });
+
     group('Get Library', () {
       test('With Non Empty Tags', () async {
         for (final manga in mangas) {

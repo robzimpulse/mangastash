@@ -37,7 +37,7 @@ class RemoveFromLibraryUseCase {
     }
 
     try {
-      _libraryDao.remove(mangaId);
+      await _libraryDao.remove(mangaId);
       return Success(true);
     } catch (e) {
       return Error(e);

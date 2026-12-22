@@ -45,9 +45,12 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
 
   Stream<List<MangaModel>> get stream => _aggregate.watch().map(_parse);
 
+  /// Adds a manga to the library. Does nothing when it is already there.
   Future<void> add(String mangaId) {
     final data = LibraryTablesCompanion.insert(mangaId: mangaId);
-    return transaction(() => into(libraryTables).insert(data));
+    return transaction(
+      () => into(libraryTables).insert(data, mode: InsertMode.insertOrIgnore),
+    );
   }
 
   Future<void> remove(String mangaId) {
