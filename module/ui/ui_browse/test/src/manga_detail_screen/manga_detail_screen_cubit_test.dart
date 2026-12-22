@@ -11,8 +11,8 @@
 //   - download (#119) — All/Unread scoping, the enqueued-count contract the
 //     screen's snackbars depend on, the synchronous staging of queued ids, the
 //     isPrefetchingAll lane, and downloadManga / downloadChapter.
-//   - failed chapter list (#265) — the bulk actions queue nothing and do not
-//     throw.
+//   - failed chapter list (#265) — the bulk actions queue nothing; prefetch
+//     completes, the downloads throw so the screen can say why.
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_cubit_test.dart
 import 'dart:async';
@@ -608,7 +608,9 @@ void main() {
       ).thenAnswer((_) async => chapters);
     }
 
-    group('a failed chapter list queues nothing (#265)', () {
+    group('a failed chapter list (#265)', () {
+      final failure = Exception('page 1 failed');
+
       setUp(() {
         when(
           () => getAllChapterUseCase.execute(
@@ -616,7 +618,7 @@ void main() {
             mangaId: any(named: 'mangaId'),
             parameter: any(named: 'parameter'),
           ),
-        ).thenAnswer((_) async => throw Exception('page 1 failed'));
+        ).thenAnswer((_) async => throw failure);
         downloadCubit = buildCubit();
       });
 
@@ -631,23 +633,23 @@ void main() {
         );
       }
 
-      test('prefetch', () async {
+      test('prefetch completes and queues nothing', () async {
         await downloadCubit.prefetch();
         expectNothingQueued();
       });
 
-      test('download', () async {
-        expect(
-          await downloadCubit.download(option: DownloadOption.all),
-          0,
+      test('download throws and queues nothing', () async {
+        await expectLater(
+          downloadCubit.download(option: DownloadOption.all),
+          throwsA(same(failure)),
         );
         expectNothingQueued();
       });
 
-      test('similar manga download', () async {
-        expect(
-          await downloadCubit.downloadManga(manga: const Manga(id: 'm-2')),
-          0,
+      test('similar manga download throws and queues nothing', () async {
+        await expectLater(
+          downloadCubit.downloadManga(manga: const Manga(id: 'm-2')),
+          throwsA(same(failure)),
         );
         expectNothingQueued();
       });
