@@ -95,14 +95,17 @@ void main() {
   });
 
   /// Stubs an empty lookup and the scheduled cleanup's two queries.
-  void stubCleanup({List<CacheObject> overCapacity = const []}) {
+  void stubCleanup({
+    List<CacheObject> overCapacity = const [],
+    List<CacheObject> oldObjects = const [],
+  }) {
     when(() => repo.get(any())).thenAnswer((_) async => null);
     when(
       () => repo.getObjectsOverCapacity(any()),
     ).thenAnswer((_) async => overCapacity);
     when(
       () => repo.getOldObjects(any()),
-    ).thenAnswer((_) async => <CacheObject>[]);
+    ).thenAnswer((_) async => oldObjects);
   }
 
   group('CustomCacheStore', () {
@@ -195,6 +198,31 @@ void main() {
           ..createSync(recursive: true)
           ..writeAsStringSync('data');
         stubCleanup(overCapacity: [object]);
+        final rescued = <String, bool>{};
+
+        final store = CustomCacheStore(
+          _FakeConfig(repo: repo, fileSystem: fileSystem),
+          rescueEvictedFile: (object, file) async {
+            rescued[object.key] = file.existsSync();
+          },
+        )..cleanupRunMinInterval = Duration.zero;
+
+        store.retrieveCacheData('a');
+        async.flushTimers();
+
+        expect(rescued, {'a': true});
+        expect(file.existsSync(), isFalse);
+        verify(() => repo.deleteAll([1])).called(1);
+      });
+    });
+
+    test('scheduled cleanup rescues a stale file before deleting', () {
+      fakeAsync((async) {
+        final object = _object(id: 1, key: 'a');
+        final file = fs.file('a.html')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('data');
+        stubCleanup(oldObjects: [object]);
         final rescued = <String, bool>{};
 
         final store = CustomCacheStore(
