@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../dao/chapter_dao.dart';
 import '../dao/diagnostic_dao.dart';
-import '../dao/image_dao.dart';
-import '../dao/manga_dao.dart';
-import '../dao/tag_dao.dart';
 import '../database/database.dart';
 import '../extension/nullable_generic.dart';
 import '../model/diagnostic_model.dart';
@@ -38,10 +34,6 @@ class DiagnosticScreen extends StatefulWidget {
 
 class _DiagnosticScreenState extends State<DiagnosticScreen> {
   late final DiagnosticDao _diagnosticDao = DiagnosticDao(widget.database);
-  late final MangaDao _mangaDao = MangaDao(widget.database);
-  late final ChapterDao _chapterDao = ChapterDao(widget.database);
-  late final TagDao _tagDao = TagDao(widget.database);
-  late final ImageDao _imageDao = ImageDao(widget.database);
 
   late final _menus = <String, WidgetBuilder>{
     'Chapter Gap': (context) {
@@ -164,6 +156,9 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Chapter: ${value.key.chapter}'),
+                      Text('Volume: ${value.key.volume ?? '-'}'),
+                      Text('Language: ${value.key.translatedLanguage ?? '-'}'),
+                      Text('Group: ${value.key.scanlationGroup ?? '-'}'),
                       Text('Source: ${value.key.manga?.source}'),
                     ],
                   ),
@@ -292,6 +287,49 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
     },
   };
 
+  /// Shows what the cleanup deletes and runs it when the user agrees.
+  Future<void> _cleanUp() async {
+    final summary = await _diagnosticDao.cleanupSummary;
+    if (!mounted) return;
+
+    if (summary.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Nothing to delete')));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Clean up database'),
+          content: Text(
+            'Delete ${summary.duplicateChapters} duplicate chapters, '
+            '${summary.duplicateTags} duplicate tags, '
+            '${summary.orphanChapters} chapters without a manga and '
+            '${summary.orphanImages} images without a chapter? '
+            'The best copy of each duplicate stays. '
+            'Duplicate manga are not deleted.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || confirmed != true) return;
+
+    await _diagnosticDao.cleanup();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -310,37 +348,7 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
           ),
           actions: [
             IconButton(
-              onPressed: () async {
-                final mangas = await _diagnosticDao.duplicateManga.then(
-                  (e) => e.values.expand((e) => e.map((e) => e.id)),
-                );
-
-                await _mangaDao.remove(ids: [...mangas]);
-
-                final chapters = await _diagnosticDao.duplicateChapter.then(
-                  (e) => e.values.expand((e) => e.map((e) => e.id)),
-                );
-
-                await _chapterDao.remove(ids: [...chapters]);
-
-                final tags = await _diagnosticDao.duplicateTag.then(
-                  (e) => e.values.expand((e) => e.map((e) => e.id)),
-                );
-
-                await _tagDao.remove(ids: [...tags]);
-
-                final orphanChapter = await _diagnosticDao.orphanChapter.then(
-                  (e) => e.map((e) => e.id),
-                );
-
-                await _chapterDao.remove(ids: [...orphanChapter]);
-
-                final orphanImage = await _diagnosticDao.orphanImage.then(
-                  (e) => e.map((e) => e.id),
-                );
-
-                await _imageDao.remove(ids: [...orphanImage]);
-              },
+              onPressed: _cleanUp,
               icon: const Icon(Icons.delete),
             ),
           ],
