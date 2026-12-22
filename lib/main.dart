@@ -11,6 +11,7 @@ import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
 import 'firebase_options.dart';
+import 'reset_locator.dart';
 import 'screen/apps_screen.dart';
 import 'screen/splash_screen.dart';
 import 'screen/startup_error_screen.dart';
@@ -25,7 +26,7 @@ void main() async {
     WrapperScreen(
       locatorBuilder: () {
         return Future(() async {
-          await locator.reset();
+          await resetLocator(locator);
 
           // TODO: register module registrar here
           await locator.registerRegistrar(
