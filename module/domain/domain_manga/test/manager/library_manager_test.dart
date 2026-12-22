@@ -176,6 +176,8 @@ void main() {
     final stream = manager.libraryMangaIds;
 
     expect(await stream.first, {'manga_0'});
+    // Let a ref-counted stream close now that its listener is gone.
+    await pumpEventQueue();
 
     final values = <Set<String>>[];
     var done = false;

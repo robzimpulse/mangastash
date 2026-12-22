@@ -304,4 +304,21 @@ void main() {
     expect(logMessages(), isNot(contains(startsWith('Success execute job'))));
     expect(await db.select(db.jobTables).get(), isEmpty);
   });
+
+  test('an unreadable job row is logged, not thrown (#265)', () async {
+    final errors = <Object>[];
+    await manager.dispose();
+    await db.customStatement(
+      'INSERT INTO job_tables (type, created_at, updated_at) '
+      "VALUES ('unknownType', 0, 0)",
+    );
+
+    await runZonedGuarded(() async {
+      manager = buildManager();
+      await pump();
+    }, (error, _) => errors.add(error));
+
+    expect(errors, isEmpty);
+    expect(logMessages(), contains('Failed to read the job queue'));
+  });
 }

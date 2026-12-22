@@ -461,11 +461,22 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (mangaId == null || source == null) return;
     emit(state.copyWith(isPrefetchingAll: true));
     try {
-      final chapters = await _getAllChapterUseCase.execute(
-        source: source,
-        mangaId: mangaId,
-        parameter: state.chapterParameter.copyWith(offset: 0, page: 1, limit: 20),
-      );
+      final List<Chapter> chapters;
+      try {
+        chapters = await _getAllChapterUseCase.execute(
+          source: source,
+          mangaId: mangaId,
+          parameter: state.chapterParameter.copyWith(
+            offset: 0,
+            page: 1,
+            limit: 20,
+          ),
+        );
+      } catch (_) {
+        // prefetch() reports nothing back, so the failure ends here. A
+        // returned page error is already logged by GetAllChapterUseCase.
+        return;
+      }
       for (final chapterId in chapters.map((e) => e.id).nonNulls) {
         if (state.prefetchedChapterIds.contains(chapterId)) continue;
         _prefetchChapterUseCase.prefetchChapter(
@@ -474,8 +485,6 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
           chapterId: chapterId,
         );
       }
-    } catch (_) {
-      // prefetch() reports nothing back; GetAllChapterUseCase has logged it.
     } finally {
       emit(state.copyWith(isPrefetchingAll: false));
     }
