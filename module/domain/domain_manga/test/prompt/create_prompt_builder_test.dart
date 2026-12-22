@@ -28,6 +28,7 @@ void main() {
           }
           throw StateError('Unexpected asset path: $path');
         },
+        userAgent: () => 'UA',
       );
 
       await builder.build(targetUrl: 'https://example.com');
@@ -45,6 +46,7 @@ void main() {
               ? template
               : exampleScript;
         },
+        userAgent: () => 'UA',
       );
 
       final prompt = await builder.build(
@@ -56,7 +58,12 @@ void main() {
       expect(prompt, contains('const source ='));
       expect(prompt, contains(exampleScript.trim()));
       expect(prompt, contains('```js'));
-      for (final placeholder in const ['{{target_url}}', '{{example_script}}']) {
+      expect(prompt, contains('UA'));
+      for (final placeholder in const [
+        '{{target_url}}',
+        '{{example_script}}',
+        '{{user_agent}}',
+      ]) {
         expect(prompt, isNot(contains(placeholder)));
       }
     });
@@ -68,6 +75,7 @@ void main() {
               ? 'Site: {{target_url}}\n{{example_script}}'
               : 'EXAMPLE';
         },
+        userAgent: () => 'UA',
       );
 
       expect(
@@ -89,6 +97,7 @@ void main() {
                 ? '[{{target_url}}][{{example_script}}][{{other}}]'
                 : 'code {{target_url}}';
           },
+          userAgent: () => 'UA',
         );
 
         final prompt = await builder.build(
@@ -101,6 +110,34 @@ void main() {
         );
       },
     );
+
+    test('reads userAgent on every build', () async {
+      var ua = 'Static/1';
+      final builder = CreatePromptBuilder(
+        loadAsset: (path) async => path == CreatePromptBuilder.templateAsset
+            ? 'UA={{user_agent}}'
+            : '',
+        userAgent: () => ua,
+      );
+
+      expect(await builder.build(), 'UA=Static/1');
+      ua = 'Published/2';
+      expect(await builder.build(), 'UA=Published/2');
+    });
+
+    test('user agent joins the single pass', () async {
+      final builder = CreatePromptBuilder(
+        loadAsset: (path) async => path == CreatePromptBuilder.templateAsset
+            ? '[{{target_url}}][{{user_agent}}][{{example_script}}]'
+            : 'code',
+        userAgent: () => 'UA {{target_url}}',
+      );
+
+      expect(
+        await builder.build(targetUrl: 'https://x.com/{{user_agent}}'),
+        '[https://x.com/{{user_agent}}][UA {{target_url}}][code]',
+      );
+    });
 
     test('real template states the contract and rules', () {
       for (final needle in const [
@@ -123,6 +160,25 @@ void main() {
         'iOS 13.4',
         '{{target_url}}',
         '{{example_script}}',
+        '# Probe the live site',
+        '{{user_agent}}',
+        '--dump-dom',
+        'curl -A',
+        'Just a moment',
+        'Attention Required',
+        '429',
+        'Retry-After',
+        'Turnstile',
+        'age gate',
+        'never solve',
+        '15 page loads',
+        '2 seconds',
+        '__NEXT_DATA__',
+        'Probe report',
+        'Issue draft',
+        'TODO(mangastash#issue)',
+        'https://github.com/robzimpulse/mangastash/issues/new',
+        'never file it yourself',
       ]) {
         expect(template, contains(needle), reason: needle);
       }

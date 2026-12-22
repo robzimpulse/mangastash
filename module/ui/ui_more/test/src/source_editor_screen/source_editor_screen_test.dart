@@ -190,6 +190,7 @@ void main() {
         loadAsset:
             (_) async =>
                 'FN={{function}} ERR={{error}} STACK={{stack}} URL={{url}}',
+        userAgent: () => 'UA',
       ),
     );
     cubit = created;

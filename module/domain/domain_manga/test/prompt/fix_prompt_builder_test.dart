@@ -270,6 +270,16 @@ void main() {
       expect(extractScriptFromReply('```ts\nA\n```'), isNull);
     });
 
+    test('extracts the script from a probe-report reply', () {
+      const reply =
+          '**Probe report**\n\n| page | URL | result | notes |\n|---|---|---|---|\n'
+          '| browse | https://x.example/ | OK | 24 cards |\n\n'
+          '```js\n$_header\nconst source = {};\n```\n\n'
+          '**Issue draft**\n\nTitle: Support login\n';
+
+      expect(extractScriptFromReply(reply), '$_header\nconst source = {};');
+    });
+
     test('an unterminated js fence yields null', () {
       expect(extractScriptFromReply('```js\nconst a = 1;'), isNull);
     });
@@ -320,6 +330,7 @@ void main() {
           requested = path;
           return template;
         },
+        userAgent: () => 'UA',
       );
 
       await builder.build(
@@ -337,7 +348,10 @@ void main() {
     });
 
     test('fills every section of the real template', () async {
-      final builder = FixPromptBuilder(loadAsset: (_) async => template);
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => template,
+        userAgent: () => 'UA',
+      );
 
       final prompt = await builder.build(
         code: 'const source = { marker: 1 };',
@@ -361,6 +375,7 @@ void main() {
         '{{error}}',
         '{{stack}}',
         '{{html}}',
+        '{{user_agent}}',
       ]) {
         expect(prompt, isNot(contains(placeholder)));
       }
@@ -394,6 +409,27 @@ void main() {
         '{{error}}',
         '{{stack}}',
         '{{html}}',
+        '# Probe the live site',
+        '{{user_agent}}',
+        '--dump-dom',
+        'curl -A',
+        'Just a moment',
+        'Attention Required',
+        '429',
+        'Retry-After',
+        'Turnstile',
+        'age gate',
+        'never solve',
+        '15 page loads',
+        '2 seconds',
+        '__NEXT_DATA__',
+        'Probe report',
+        'Issue draft',
+        'TODO(mangastash#issue)',
+        'https://github.com/robzimpulse/mangastash/issues/new',
+        'never file it yourself',
+        'not at fault',
+        'primary evidence',
       ]) {
         expect(template, contains(needle), reason: needle);
       }
@@ -402,6 +438,7 @@ void main() {
     test('the stack lands in its own section', () async {
       final builder = FixPromptBuilder(
         loadAsset: (_) async => '<stack>\n{{stack}}\n</stack>',
+        userAgent: () => 'UA',
       );
 
       final prompt = await builder.build(
@@ -423,6 +460,7 @@ void main() {
           loadAsset:
               (_) async =>
                   '[{{script}}][{{function}}][{{url}}][{{error}}][{{html}}]',
+          userAgent: () => 'UA',
         );
 
         final prompt = await builder.build(
@@ -441,9 +479,58 @@ void main() {
       },
     );
 
+    test('reads userAgent on every build', () async {
+      var ua = 'Static/1';
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => 'UA={{user_agent}}',
+        userAgent: () => ua,
+      );
+
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: 'u',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        'UA=Static/1',
+      );
+      ua = 'Published/2';
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: 'u',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        'UA=Published/2',
+      );
+    });
+
+    test('user agent joins the single pass', () async {
+      final builder = FixPromptBuilder(
+        loadAsset: (_) async => '[{{url}}][{{user_agent}}][{{html}}]',
+        userAgent: () => 'UA {{html}}',
+      );
+
+      expect(
+        await builder.build(
+          code: 'c',
+          function: 'f',
+          url: '{{user_agent}}',
+          errorMessage: 'e',
+          html: 'h',
+        ),
+        '[{{user_agent}}][UA {{html}}][h]',
+      );
+    });
+
     test('unknown placeholders in the template are left as they are', () async {
       final builder = FixPromptBuilder(
         loadAsset: (_) async => '{{other}} {{script}}',
+        userAgent: () => 'UA',
       );
 
       expect(
