@@ -403,8 +403,9 @@ class DataStorageScreen extends StatelessWidget {
   }
 
   void _onTapSaveBackup(BuildContext context, File file) async {
+    final bool saved;
     try {
-      await fileSaverUseCase.execute(
+      saved = await fileSaverUseCase.execute(
         filename: file.filename,
         data: await file.readAsBytes(),
       );
@@ -415,7 +416,11 @@ class DataStorageScreen extends StatelessWidget {
       return;
     }
     if (!context.mounted) return;
-    context.showSnackBar(message: 'Success save backup to file');
+    context.showSnackBar(
+      message: saved
+          ? 'Success save backup to file'
+          : 'Cancel save backup to file',
+    );
   }
 
   /// Restores [file] after confirmation: failure shows a snackbar and the

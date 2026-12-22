@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:file/file.dart' as fs;
 import 'package:file/local.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
@@ -19,6 +20,8 @@ import '../drift/database/generated/schema_v7.dart';
 class _MockAppDatabase extends Mock implements AppDatabase {}
 
 class _MockExecutor extends Mock implements Executor {}
+
+class _MockDirectory extends Mock implements fs.Directory {}
 
 void main() {
   late Directory tempDir;
@@ -79,9 +82,53 @@ void main() {
 
   test('throws on corrupt bytes and leaves no scratch files', () async {
     final corrupt = Uint8List.fromList(List.generate(64, (i) => i % 256));
+    // SQLite can leave side files next to both scratch files.
+    final directory = _MockDirectory();
+    when(() => directory.childFile(any())).thenAnswer((invocation) {
+      final name = invocation.positionalArguments.single as String;
+      final file = LocalFileSystem().directory(tempDir.path).childFile(name);
+      if (name.endsWith('.sqlite')) {
+        for (final suffix in ['-journal', '-wal', '-shm']) {
+          File('${file.path}$suffix').writeAsStringSync('side file');
+        }
+      }
+      return file;
+    });
+    when(() => executor.databaseDirectory()).thenAnswer((_) async => directory);
 
     await expectLater(
       restoreDatabase(data: corrupt, database: database, executor: executor),
+      throwsA(isA<InvalidBackupException>()),
+    );
+    expect(Executor.getBackup() == null, isTrue);
+    expect(tempDir.listSync(), isEmpty);
+  });
+
+  test('reports a damaged database as an invalid backup', () async {
+    final bytes = await validDatabaseBytes();
+    // Keep the header page and overwrite the pages behind it.
+    bytes.fillRange(4096, bytes.length, 0xFF);
+
+    await expectLater(
+      restoreDatabase(data: bytes, database: database, executor: executor),
+      throwsA(isA<InvalidBackupException>()),
+    );
+    expect(tempDir.listSync(), isEmpty);
+  });
+
+  test('rethrows other SQLite errors', () async {
+    final sourceDir = await Directory.systemTemp.createTemp('restore_other');
+    final source = File('${sourceDir.path}/other.sqlite');
+    // The copy fails with SQLITE_ERROR: the collation is unknown there.
+    sqlite3.open(source.path)
+      ..createCollation(name: 'custom', function: (a, b) => 0)
+      ..execute('CREATE TABLE t(id TEXT COLLATE custom UNIQUE)')
+      ..dispose();
+    final bytes = source.readAsBytesSync();
+    sourceDir.deleteSync(recursive: true);
+
+    await expectLater(
+      restoreDatabase(data: bytes, database: database, executor: executor),
       throwsA(isA<SqliteException>()),
     );
     expect(tempDir.listSync(), isEmpty);

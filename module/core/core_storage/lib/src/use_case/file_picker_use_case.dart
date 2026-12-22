@@ -1,31 +1,26 @@
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import 'get_root_path_use_case.dart';
 
+/// Lets the user pick one file through the system file dialog.
+///
+/// The dialog itself grants access to the chosen file, so no storage
+/// permission is needed.
 class FilePickerUseCase {
   final GetRootPathUseCase _getRootPathUseCase;
 
   const FilePickerUseCase({required this._getRootPathUseCase});
 
+  /// Returns the bytes of the picked file, or null when the user cancelled.
+  ///
+  /// [allowedExtensions] are written without a dot, for example `sqlite`.
   Future<Uint8List?> execute({required List<String> allowedExtensions}) async {
     String initialDirectory = _getRootPathUseCase.rootPath.path;
 
     if (defaultTargetPlatform == TargetPlatform.android) {
       initialDirectory = '/storage/emulated/0';
-    }
-
-    if (!kIsWeb) {
-      await [Permission.manageExternalStorage, Permission.storage].request();
-
-      final isGranted = await Future.wait([
-        Permission.manageExternalStorage.isGranted,
-        Permission.storage.isGranted,
-      ]);
-
-      if (!isGranted.contains(true)) return null;
     }
 
     final result = await FilePicker.platform.pickFiles(
