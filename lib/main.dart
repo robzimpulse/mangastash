@@ -12,8 +12,8 @@ import 'package:ui_common/ui_common.dart';
 
 import 'firebase_options.dart';
 import 'screen/apps_screen.dart';
-import 'screen/error_screen.dart';
 import 'screen/splash_screen.dart';
+import 'screen/startup_error_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +30,8 @@ void main() async {
           // TODO: register module registrar here
           await locator.registerRegistrar(
             CoreAnalyticsRegistrar(
-              firebaseOptions: DefaultFirebaseOptions.currentPlatform,
+              firebaseOptionsBuilder: () =>
+                  DefaultFirebaseOptions.currentPlatform,
             ),
           );
           await locator.registerRegistrar(CoreStorageRegistrar());
@@ -110,7 +111,10 @@ void main() async {
         );
       },
       splashScreenBuilder: (_) => const SplashScreen(),
-      errorScreenBuilder: (_, error) => ErrorScreen(text: error.toString()),
+      errorScreenBuilder: (context, error) => StartupErrorScreen(
+        text: error.toString(),
+        onTapRetry: () => WrapperScreen.restart(context),
+      ),
     ),
   );
 }
