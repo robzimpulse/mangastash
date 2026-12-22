@@ -2,11 +2,11 @@ import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_route/core_route.dart';
 import 'package:core_storage/core_storage.dart';
-import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:ios_willpop_transition_theme/ios_willpop_transition_theme.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../app_theme.dart';
 import '../main_path.dart';
 import '../main_route.dart';
 
@@ -86,50 +86,12 @@ class _AppsScreenState extends State<AppsScreen> {
 
   // taken from https://rydmike.com/flexcolorscheme/themesplayground-latest/
   ThemeData _themeLight() {
-    return FlexThemeData.light(
-      scheme: FlexScheme.outerSpace,
-      surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-      blendLevel: 7,
-      subThemesData: const FlexSubThemesData(
-        blendOnLevel: 10,
-        blendOnColors: false,
-        useMaterial3Typography: true,
-        useM2StyleDividerInM3: true,
-        alignedDropdown: true,
-        useInputDecoratorThemeInDialogs: true,
-        inputDecoratorUnfocusedHasBorder: false,
-        inputDecoratorFocusedHasBorder: false,
-        appBarBackgroundSchemeColor: SchemeColor.primary,
-        outlinedButtonRadius: 8,
-      ),
-      visualDensity: FlexColorScheme.comfortablePlatformDensity,
-      useMaterial3: true,
-      swapLegacyOnMaterial3: true,
-    );
+    return appLightTheme();
   }
 
   // taken from https://rydmike.com/flexcolorscheme/themesplayground-latest/
   ThemeData _themeDark() {
-    return FlexThemeData.dark(
-      scheme: FlexScheme.outerSpace,
-      surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-      blendLevel: 13,
-      tabBarStyle: FlexTabBarStyle.forAppBar,
-      subThemesData: const FlexSubThemesData(
-        blendOnLevel: 20,
-        useMaterial3Typography: true,
-        useM2StyleDividerInM3: true,
-        alignedDropdown: true,
-        useInputDecoratorThemeInDialogs: true,
-        inputDecoratorUnfocusedHasBorder: false,
-        inputDecoratorFocusedHasBorder: false,
-        outlinedButtonSchemeColor: SchemeColor.onPrimary,
-        outlinedButtonRadius: 8,
-      ),
-      visualDensity: FlexColorScheme.comfortablePlatformDensity,
-      useMaterial3: true,
-      swapLegacyOnMaterial3: true,
-    );
+    return appDarkTheme();
   }
 
   @override

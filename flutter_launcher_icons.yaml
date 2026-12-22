@@ -1,0 +1,22 @@
+# Generates every platform launcher icon from the brand sources.
+# Regenerate with: fvm dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/branding/icon.png
+  remove_alpha_ios: true
+  adaptive_icon_background: "#0B1527"
+  adaptive_icon_foreground: assets/branding/adaptive_foreground.png
+  # The foreground PNG is already scaled to the 66% safe circle.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: assets/branding/adaptive_foreground.png
+  web:
+    generate: true
+    background_color: "#0B1527"
+    theme_color: "#0B1527"
+  windows:
+    generate: true
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: assets/branding/icon_macos.png
