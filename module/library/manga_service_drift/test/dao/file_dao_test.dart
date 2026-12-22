@@ -133,6 +133,23 @@ void main() {
       expect(await orphanFile.exists(), isFalse);
     });
 
+    test('sync keeps a file saved without extension', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('page');
+      await input.writeAsBytes(utf8.encode('data'));
+
+      final added = await dao.addFromFile(
+        webUrl: 'http://test.com/page',
+        file: input,
+      );
+      expect(added.relativePath, isNot(contains('.')));
+
+      await dao.sync();
+
+      expect((await dao.search(ids: [added.id])).length, 1);
+      expect(await (await dao.file(added)).exists(), isTrue);
+    });
+
     test('remove', () async {
       final tempDir = await fs.systemTempDirectory.createTemp('test_in');
       final input = tempDir.childFile('image_del.png');
@@ -169,6 +186,7 @@ void main() {
     test('addFromFile deletes the destination when the copy fails', () async {
       final mockFile = MockFile();
       when(() => mockFile.path).thenReturn('/tmp/input.png');
+      when(() => mockFile.fileSystem).thenReturn(fs);
       when(() => mockFile.openRead()).thenThrow(Exception('read failed'));
 
       await expectLater(
@@ -186,6 +204,7 @@ void main() {
         'source stream errors mid-copy', () async {
       final mockFile = MockFile();
       when(() => mockFile.path).thenReturn('/tmp/input.png');
+      when(() => mockFile.fileSystem).thenReturn(fs);
       when(() => mockFile.openRead()).thenAnswer(
         (_) async* {
           yield [1, 2, 3];
