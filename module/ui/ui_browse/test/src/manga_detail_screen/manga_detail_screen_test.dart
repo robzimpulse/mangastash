@@ -219,44 +219,31 @@ void main() {
   }
 
   group('download menu (#119)', () {
-    // Spec §4: "Chapter-list fetch fails -> abort + snackbar, enqueue
-    // nothing". download() has no catch, so without a handler here the error
-    // escapes through the void async caller and the user sees nothing at all.
-    testWidgets(
-      'a failed chapter-list fetch reports itself and queues nothing',
-      (tester) async {
-        when(
-          () => getAllChapterUseCase.execute(
-            source: any(named: 'source'),
-            mangaId: any(named: 'mangaId'),
-            parameter: any(named: 'parameter'),
-          ),
-        ).thenThrow(Exception('chapter fetch failed'));
-        cubit = buildCubit();
-        await pumpScreen(tester);
+    // Issue #265: the cubit swallows a failed chapter-list fetch and returns 0,
+    // so the screen reports it like an empty target and queues nothing.
+    testWidgets('a failed chapter-list fetch queues nothing', (tester) async {
+      when(
+        () => getAllChapterUseCase.execute(
+          source: any(named: 'source'),
+          mangaId: any(named: 'mangaId'),
+          parameter: any(named: 'parameter'),
+        ),
+      ).thenAnswer((_) async => throw Exception('chapter fetch failed'));
+      cubit = buildCubit();
+      await pumpScreen(tester);
 
-        await tapDownloadOption(tester, 'All');
+      await tapDownloadOption(tester, 'All');
 
-        verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
-            mangaId: any(named: 'mangaId'),
-            source: any(named: 'source'),
-            chapterId: any(named: 'chapterId'),
-          ),
-        );
-        // The handler also wraps the enqueue calls, so the message names the
-        // action rather than the fetch step it most often fails at.
-        // "Exception: " is stripped so the snackbar reads like the sibling
-        // "Failed to add manga: ..." wording in library_manga_screen.
-        expect(
-          find.text('Failed to download: chapter fetch failed'),
-          findsOneWidget,
-        );
-        // download()'s finally block resets the flag on the throw, so a
-        // failed fetch must not leave the run stuck.
-        expect(cubit.state.isPrefetchingAll, isFalse);
-      },
-    );
+      verifyNever(
+        () => prefetchChapterUseCase.prefetchChapter(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          chapterId: any(named: 'chapterId'),
+        ),
+      );
+      expect(find.text('Nothing to download'), findsOneWidget);
+      expect(cubit.state.isPrefetchingAll, isFalse);
+    });
 
     testWidgets(
       'All enqueues every chapter and drops the construction banner',

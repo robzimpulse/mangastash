@@ -273,6 +273,7 @@ class DomainMangaRegistrar extends Registrar {
         libraryDao: locator(),
         listenSourcesUseCase: locator(),
       ),
+      dispose: (e) => e.dispose(),
     );
     locator.alias<ListenMangaFromLibraryUseCase, LibraryManager>();
 

@@ -11,6 +11,7 @@ import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
@@ -449,6 +450,29 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
   }
 
+  /// The chapters the bulk actions queue from, or none when the chapter list
+  /// cannot be fetched (issue #265). The `limit: 20` bound is deliberate
+  /// (issue #118), see [download].
+  Future<List<Chapter>> _chaptersToQueue({
+    required SourceExternal source,
+    required String mangaId,
+  }) async {
+    try {
+      return await _getAllChapterUseCase.execute(
+        source: source,
+        mangaId: mangaId,
+        parameter: state.chapterParameter.copyWith(
+          offset: 0,
+          page: 1,
+          limit: 20,
+        ),
+      );
+    } catch (_) {
+      // GetAllChapterUseCase's search step has already logged the failure.
+      return const [];
+    }
+  }
+
   /// Enqueues every chapter of the manga for prefetching. Re-entry while a
   /// run is already awaiting the chapter list is ignored, and chapters
   /// already sitting in the job queue are skipped — re-tapping the button
@@ -460,10 +484,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (mangaId == null || source == null) return;
     emit(state.copyWith(isPrefetchingAll: true));
     try {
-      final chapters = await _getAllChapterUseCase.execute(
+      final chapters = await _chaptersToQueue(
         source: source,
         mangaId: mangaId,
-        parameter: state.chapterParameter.copyWith(offset: 0, page: 1, limit: 20),
       );
       for (final chapterId in chapters.map((e) => e.id).nonNulls) {
         if (state.prefetchedChapterIds.contains(chapterId)) continue;
@@ -499,7 +522,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   ///
   /// Returns how many chapters were enqueued, so the caller can tell real
   /// queueing from "nothing left to download" — the screen shows the
-  /// empty-target snackbar on 0 (#119).
+  /// empty-target snackbar on 0 (#119). A chapter list that cannot be fetched
+  /// also returns 0 (issue #265).
   ///
   /// Reuses prefetch()'s #127 guards (one run at a time, chapters already in
   /// the job queue skipped) and additionally stages the enqueued ids into
@@ -519,10 +543,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (mangaId == null || mangaId.isEmpty || source == null) return 0;
     emit(state.copyWith(isPrefetchingAll: true));
     try {
-      final chapters = await _getAllChapterUseCase.execute(
+      final chapters = await _chaptersToQueue(
         source: source,
         mangaId: mangaId,
-        parameter: state.chapterParameter.copyWith(offset: 0, page: 1, limit: 20),
       );
       final targets = resolveDownloadChapterIds(
         chapters: chapters,
@@ -587,10 +610,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (mangaId == null || mangaId.isEmpty || source == null) return 0;
     emit(state.copyWith(isPrefetchingAll: true));
     try {
-      final chapters = await _getAllChapterUseCase.execute(
+      final chapters = await _chaptersToQueue(
         source: source,
         mangaId: mangaId,
-        parameter: state.chapterParameter.copyWith(offset: 0, page: 1, limit: 20),
       );
       final targets = resolveDownloadChapterIds(
         chapters: chapters,

@@ -1,7 +1,8 @@
 // Tests for GetAllChapterUseCase.execute page loop (issue #118, Task 8):
 // the use case fans a single call out to at most [maxPages] SearchChapter
-// pages instead of recursing without a bound, and stops early when a page
-// fails while keeping the chapters collected so far.
+// pages instead of recursing without a bound, and stops early when a later
+// page fails while keeping the chapters collected so far. A failed first page
+// is thrown (issue #265).
 //
 // Run with: fvm flutter test test/use_case/chapter/get_all_chapter_use_case_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -151,6 +152,21 @@ void main() {
         useCache: any(named: 'useCache'),
       ),
     ).called(2);
+  });
+
+  test('throws when the first page fails (#265)', () async {
+    final failure = Exception('page 1 failed');
+    when(
+      () => searchChapterUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Error<Pagination<Chapter>>(failure));
+
+    await expectLater(
+      useCase.execute(source: MangaDexSourceExternal(), mangaId: _mangaId),
+      throwsA(same(failure)),
+    );
   });
 
   test('defaults to limit 500 when no parameter is passed', () async {

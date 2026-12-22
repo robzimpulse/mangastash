@@ -3,6 +3,9 @@
 // single image — resolving each job's source by name through SourceRegistry
 // (issue #115; a job whose source no longer exists fails and is dropped).
 //
+// Each job runs once: the queue head is followed by id, so a change to the
+// head's manga or chapter rows does not start it again (issue #265).
+//
 // Usage: resolved from the locator as PrefetchMangaUseCase,
 // PrefetchChapterUseCase, ListenPrefetchUseCase, ListenJobUseCase and
 // CancelJobUseCase; `dispose()` on teardown.
@@ -62,14 +65,33 @@ class JobManager
     required this._getMangaUseCase,
     required this._getAllChapterUseCase,
   }) {
-    _subscriptions.addAll([_ongoingJob.listen(_onData)]);
-    _ongoingJob.addStream(_jobDao.single.distinct());
+    _subscriptions.add(
+      _jobDao.single
+          .distinct((a, b) => a?.id == b?.id)
+          .listen(
+            (job) {
+              _ongoingJob.add(job);
+              _onData(job);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              _log.log(
+                'Failed to read the job queue',
+                error: error,
+                stackTrace: stackTrace,
+                name: runtimeType.toString(),
+              );
+            },
+          ),
+    );
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Stops the queue: no job starts after this. A job that is already running
+  /// finishes on its own.
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
     await Future.wait(_subscriptions.map((e) => e.cancel()));
+    await Future.wait([_ongoingJob.close(), _upcomingJobCount.close()]);
   }
 
   @override
@@ -116,7 +138,18 @@ class JobManager
         name: runtimeType.toString(),
       );
     } finally {
-      await _jobDao.remove(job.id);
+      try {
+        await _jobDao.remove(job.id);
+      } catch (error, stackTrace) {
+        // The database can close while the job still runs.
+        _log.log(
+          'Failed remove job ${job.id} - ${job.type}',
+          error: error,
+          stackTrace: stackTrace,
+          extra: job.toExtra(),
+          name: runtimeType.toString(),
+        );
+      }
     }
   }
 
@@ -187,6 +220,9 @@ class JobManager
       source: source,
       mangaId: mangaId,
       parameter: parameter?.copyWith(
+        limit: 500,
+        offset: 0,
+        page: 1,
         orders: {ChapterOrders.chapter: OrderDirections.ascending},
       ),
       useCache: false,
@@ -206,8 +242,13 @@ class JobManager
     final id = Uuid().v4();
     _ongoingFuture[id] = future.whenComplete(() {
       _ongoingFuture.remove(id);
-      _upcomingJobCount.add(_ongoingFuture.length);
+      _emitUpcomingJobCount();
     });
+    _emitUpcomingJobCount();
+  }
+
+  void _emitUpcomingJobCount() {
+    if (_upcomingJobCount.isClosed) return;
     _upcomingJobCount.add(_ongoingFuture.length);
   }
 

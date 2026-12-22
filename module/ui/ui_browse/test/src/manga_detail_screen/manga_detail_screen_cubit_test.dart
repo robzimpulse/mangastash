@@ -11,6 +11,8 @@
 //   - download (#119) — All/Unread scoping, the enqueued-count contract the
 //     screen's snackbars depend on, the synchronous staging of queued ids, the
 //     isPrefetchingAll lane, and downloadManga / downloadChapter.
+//   - failed chapter list (#265) — the bulk actions queue nothing and do not
+//     throw.
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_cubit_test.dart
 import 'dart:async';
@@ -605,6 +607,51 @@ void main() {
         ),
       ).thenAnswer((_) async => chapters);
     }
+
+    group('a failed chapter list queues nothing (#265)', () {
+      setUp(() {
+        when(
+          () => getAllChapterUseCase.execute(
+            source: any(named: 'source'),
+            mangaId: any(named: 'mangaId'),
+            parameter: any(named: 'parameter'),
+          ),
+        ).thenAnswer((_) async => throw Exception('page 1 failed'));
+        downloadCubit = buildCubit();
+      });
+
+      void expectNothingQueued() {
+        expect(downloadCubit.state.isPrefetchingAll, isFalse);
+        verifyNever(
+          () => prefetchChapterUseCase.prefetchChapter(
+            mangaId: any(named: 'mangaId'),
+            source: any(named: 'source'),
+            chapterId: any(named: 'chapterId'),
+          ),
+        );
+      }
+
+      test('prefetch', () async {
+        await downloadCubit.prefetch();
+        expectNothingQueued();
+      });
+
+      test('download', () async {
+        expect(
+          await downloadCubit.download(option: DownloadOption.all),
+          0,
+        );
+        expectNothingQueued();
+      });
+
+      test('similar manga download', () async {
+        expect(
+          await downloadCubit.downloadManga(manga: const Manga(id: 'm-2')),
+          0,
+        );
+        expectNothingQueued();
+      });
+    });
 
     test('download all enqueues one job per unqueued chapter', () async {
       downloadCubit = buildCubit(

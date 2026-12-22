@@ -163,14 +163,12 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               // All — see MangaDetailScreenCubit.downloadManga.
               : await cubit.downloadManga(manga: manga);
     } catch (e, s) {
-      // Neither cubit method has a catch of its own, so without this the error
-      // escapes the void async caller and the user gets no response at all —
-      // spec §4 requires "abort + snackbar, enqueue nothing". The try also
-      // wraps the enqueue calls and their state emits, not just the
-      // chapter-list fetch, so the snackbar names the action that failed
-      // rather than the fetch step it most often fails at. Strip the
-      // "Exception: " noise so this reads like the sibling "Failed to add
-      // manga: ..." wording in library_manga_screen.
+      // A failed chapter-list fetch does not get here: the cubit returns 0 for
+      // it (issue #265). This catches a failure in the enqueue calls and their
+      // state emits, which would otherwise escape the void async caller and
+      // leave the user with no response at all. Strip the "Exception: " noise
+      // so this reads like the sibling "Failed to add manga: ..." wording in
+      // library_manga_screen.
       widget.logBox.log(
         'Download handler failed',
         error: e,
