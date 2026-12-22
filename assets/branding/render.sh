@@ -69,21 +69,37 @@ open(f'{work}/adaptive_foreground.svg', 'w').write(
     ),
 )
 
-# Splash mark: the mark cropped to its bbox, longest side 768.
-size = 768
-scale = size / max(width, height)
+# Splash mark: the mark cropped to its bbox, 132 logical px at the 4x density
+# flutter_native_splash expects. lib/screen/splash_screen.dart draws it at the
+# same 132, so the mark does not move or resize between the two splashes.
+MARK = 132 * 4
+scale = MARK / max(width, height)
 open(f'{work}/splash_mark.svg', 'w').write(
-    svg(size, scale, -x0 * scale, -y0 * scale),
+    svg(MARK, scale, -x0 * scale, -y0 * scale),
+)
+
+# Android 12+ splash: the same mark on the system's 288dp icon canvas (4x).
+# The system masks it to a 192dp circle; a 132dp square's diagonal is 187dp.
+size = 288 * 4
+open(f'{work}/splash_android12.svg', 'w').write(
+    svg(
+        size,
+        scale,
+        size / 2 - scale * (x0 + width / 2),
+        size / 2 - scale * (y0 + height / 2),
+    ),
 )
 PY
 
 rsvg-convert -w 1024 -h 1024 "$work/adaptive_foreground.svg" -o adaptive_foreground.png
-rsvg-convert -w 768 -h 768 "$work/splash_mark.svg" -o splash_mark.png
+rsvg-convert -w 528 -h 528 "$work/splash_mark.svg" -o splash_mark.png
+rsvg-convert -w 1152 -h 1152 "$work/splash_android12.svg" -o splash_android12.png
 
 # Small sizes: the favicon and the small Windows .ico entries. These files are
 # also written by flutter_launcher_icons, so run this script after it.
 rsvg-convert -w 1024 -h 1024 "$work/icon_small.svg" -o icon_small.png
 rsvg-convert -w 16 -h 16 "$work/icon_small.svg" -o ../../web/favicon.png
+rsvg-convert -w 256 -h 256 icon.svg -o "$work/icon_256.png"
 for size in 16 32 48; do
   rsvg-convert -w "$size" -h "$size" "$work/icon_small.svg" -o "$work/icon_$size.png"
 done
@@ -92,8 +108,7 @@ import struct
 import sys
 
 work = sys.argv[1]
-images = [(size, open(f'{work}/icon_{size}.png', 'rb').read()) for size in (16, 32, 48)]
-images.append((256, open('icon.png', 'rb').read()))
+images = [(size, open(f'{work}/icon_{size}.png', 'rb').read()) for size in (16, 32, 48, 256)]
 offset = 6 + 16 * len(images)
 entries = b''
 data = b''
