@@ -166,6 +166,23 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
     });
   }
 
+  /// Deletes every [FileDrift] record and every file in [directory].
+  ///
+  /// An entry that cannot be deleted is skipped, so the others are still
+  /// deleted. It has no record any more, so [sync] tries to delete it again.
+  Future<void> clear() {
+    return transaction(() async {
+      await _deleter.go();
+
+      final entries = await directory().then((e) => e.list().toList());
+      for (final entry in entries) {
+        try {
+          await entry.delete();
+        } on FileSystemException catch (_) {}
+      }
+    });
+  }
+
   Future<List<FileDrift>> remove({
     List<String> ids = const [],
     List<String> webUrls = const [],
