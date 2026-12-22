@@ -146,58 +146,64 @@ class AppDatabase extends _$AppDatabase {
           // library/relationship are still recreated via TableMigration
           // because their live definitions never drifted from v3 — pin
           // them here as well before changing either one.
-          await customStatement(
-            'CREATE TABLE chapter_tables_new ('
-            'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
-            'id TEXT NOT NULL, manga_id TEXT NULL, title TEXT NULL, '
-            'volume TEXT NULL, chapter TEXT NULL, '
-            'translated_language TEXT NULL, scanlation_group TEXT NULL, '
-            '"webUrl" TEXT NULL, readable_at INTEGER NULL, '
-            'publish_at INTEGER NULL, last_read_at INTEGER NULL, '
-            'PRIMARY KEY (id), '
-            'UNIQUE (manga_id, webUrl, title), UNIQUE (manga_id, title), '
-            'UNIQUE (manga_id, webUrl), UNIQUE (webUrl, title), '
-            'UNIQUE (webUrl), '
-            'FOREIGN KEY (manga_id) REFERENCES manga_tables (id) '
-            'ON DELETE CASCADE)',
-          );
-          await customStatement(
-            'INSERT INTO chapter_tables_new (created_at, updated_at, id, '
-            'manga_id, title, volume, chapter, translated_language, '
-            'scanlation_group, "webUrl", readable_at, publish_at, '
-            'last_read_at) '
-            'SELECT created_at, updated_at, id, manga_id, title, volume, '
-            'chapter, translated_language, scanlation_group, "webUrl", '
-            'readable_at, publish_at, last_read_at FROM chapter_tables',
-          );
-          // FK enforcement is off during migration steps (beforeOpen turns
-          // it on afterwards), so DROP cannot cascade-delete image rows.
-          await customStatement('DROP TABLE chapter_tables');
-          await customStatement(
-            'ALTER TABLE chapter_tables_new RENAME TO chapter_tables',
-          );
-          await customStatement(
-            'CREATE TABLE image_tables_new ('
-            'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
-            'id TEXT NOT NULL, "order" INTEGER NOT NULL, '
-            'chapter_id TEXT NOT NULL, web_url TEXT NOT NULL, '
-            'PRIMARY KEY (id), '
-            'UNIQUE (chapter_id, web_url, "order"), '
-            'UNIQUE (chapter_id, web_url), UNIQUE (web_url, "order"), '
-            'UNIQUE (chapter_id, "order"), '
-            'FOREIGN KEY (chapter_id) REFERENCES chapter_tables (id) '
-            'ON DELETE CASCADE)',
-          );
-          await customStatement(
-            'INSERT INTO image_tables_new (created_at, updated_at, id, '
-            '"order", chapter_id, web_url) '
-            'SELECT created_at, updated_at, id, "order", chapter_id, '
-            'web_url FROM image_tables',
-          );
-          await customStatement('DROP TABLE image_tables');
-          await customStatement(
-            'ALTER TABLE image_tables_new RENAME TO image_tables',
-          );
+          //
+          // One transaction, as alterTable uses for each of its tables: an
+          // app killed between two of these statements would otherwise fail
+          // on every later start, on a missing or an already existing table.
+          await transaction(() async {
+            await customStatement(
+              'CREATE TABLE chapter_tables_new ('
+              'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
+              'id TEXT NOT NULL, manga_id TEXT NULL, title TEXT NULL, '
+              'volume TEXT NULL, chapter TEXT NULL, '
+              'translated_language TEXT NULL, scanlation_group TEXT NULL, '
+              '"webUrl" TEXT NULL, readable_at INTEGER NULL, '
+              'publish_at INTEGER NULL, last_read_at INTEGER NULL, '
+              'PRIMARY KEY (id), '
+              'UNIQUE (manga_id, webUrl, title), UNIQUE (manga_id, title), '
+              'UNIQUE (manga_id, webUrl), UNIQUE (webUrl, title), '
+              'UNIQUE (webUrl), '
+              'FOREIGN KEY (manga_id) REFERENCES manga_tables (id) '
+              'ON DELETE CASCADE)',
+            );
+            await customStatement(
+              'INSERT INTO chapter_tables_new (created_at, updated_at, id, '
+              'manga_id, title, volume, chapter, translated_language, '
+              'scanlation_group, "webUrl", readable_at, publish_at, '
+              'last_read_at) '
+              'SELECT created_at, updated_at, id, manga_id, title, volume, '
+              'chapter, translated_language, scanlation_group, "webUrl", '
+              'readable_at, publish_at, last_read_at FROM chapter_tables',
+            );
+            // FK enforcement is off during migration steps (beforeOpen turns
+            // it on afterwards), so DROP cannot cascade-delete image rows.
+            await customStatement('DROP TABLE chapter_tables');
+            await customStatement(
+              'ALTER TABLE chapter_tables_new RENAME TO chapter_tables',
+            );
+            await customStatement(
+              'CREATE TABLE image_tables_new ('
+              'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, '
+              'id TEXT NOT NULL, "order" INTEGER NOT NULL, '
+              'chapter_id TEXT NOT NULL, web_url TEXT NOT NULL, '
+              'PRIMARY KEY (id), '
+              'UNIQUE (chapter_id, web_url, "order"), '
+              'UNIQUE (chapter_id, web_url), UNIQUE (web_url, "order"), '
+              'UNIQUE (chapter_id, "order"), '
+              'FOREIGN KEY (chapter_id) REFERENCES chapter_tables (id) '
+              'ON DELETE CASCADE)',
+            );
+            await customStatement(
+              'INSERT INTO image_tables_new (created_at, updated_at, id, '
+              '"order", chapter_id, web_url) '
+              'SELECT created_at, updated_at, id, "order", chapter_id, '
+              'web_url FROM image_tables',
+            );
+            await customStatement('DROP TABLE image_tables');
+            await customStatement(
+              'ALTER TABLE image_tables_new RENAME TO image_tables',
+            );
+          });
           // ignore: experimental_member_use
           await m.alterTable(TableMigration(libraryTables));
           // ignore: experimental_member_use
