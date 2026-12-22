@@ -121,9 +121,10 @@ void main() {
 
   void expectLogged(String error) {
     final log = memory.data.whereType<analytics.LogEntryModel>().single;
-    expect(log.extra?['manga id'], 'manga_0');
-    expect(log.extra?['error'], 'Exception: $error');
-    expect(log.extra?['stack'], isNotEmpty);
+    // LogBoxBridge reports only entries with an error to the crash reporter.
+    expect(log.error, 'Exception: $error');
+    expect(log.stackTrace, isNotEmpty);
+    expect(log.extra, {'source': 'Asura Scans', 'mangaId': 'manga_0'});
   }
 
   // Issue #262: the write was not awaited, so its error escaped as an

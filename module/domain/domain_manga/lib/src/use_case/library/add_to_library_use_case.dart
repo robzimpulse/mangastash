@@ -44,15 +44,14 @@ class AddToLibraryUseCase {
       await _libraryDao.add(mangaId);
       return Success(true);
     } catch (e, st) {
-      // The callers drop the Error: without this entry the failure is lost.
+      // The callers drop the Error. An entry with `error` also goes to the
+      // crash reporter (LogBoxBridge).
       _logBox.log(
         'Failed to add manga to library',
-        extra: {
-          'manga id': mangaId,
-          'error': e.toString(),
-          'stack': st.toString(),
-        },
+        extra: {'source': source, 'mangaId': mangaId},
         name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
       );
       return Error(e);
     }
