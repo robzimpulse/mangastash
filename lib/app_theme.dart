@@ -52,13 +52,29 @@ ThemeData appLightTheme() {
 ///
 /// Every text-on-colour pair passes WCAG AA (see `test/app_theme_test.dart`).
 ThemeData appDarkTheme() {
-  // taken from https://rydmike.com/flexcolorscheme/themesplayground-latest/
-  return FlexThemeData.dark(
+  // FlexColorScheme raises surfaces from neutral greys, which the cyan blend
+  // turns green-black against the navy canvas; raise them from navy instead.
+  final colorScheme = FlexColorScheme.dark(
     colors: FlexSchemeColor.from(
       primary: BrandColors.cyan,
       secondary: BrandColors.teal,
       brightness: Brightness.dark,
     ),
+    useMaterial3: true,
+    swapLegacyOnMaterial3: true,
+  ).toScheme.copyWith(
+        surface: BrandColors.navy,
+        surfaceContainerLowest: BrandColors.navy,
+        surfaceContainerLow: _raisedNavy(0.03),
+        surfaceContainer: _raisedNavy(0.06),
+        surfaceContainerHigh: _raisedNavy(0.09),
+        surfaceContainerHighest: _raisedNavy(0.13),
+      );
+  // taken from https://rydmike.com/flexcolorscheme/themesplayground-latest/
+  return FlexThemeData.dark(
+    colorScheme: colorScheme,
+    // Exempts the bars and canvas from the blend below.
+    surface: BrandColors.navy,
     scaffoldBackground: BrandColors.navy,
     surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
     blendLevel: 13,
@@ -78,4 +94,9 @@ ThemeData appDarkTheme() {
     useMaterial3: true,
     swapLegacyOnMaterial3: true,
   );
+}
+
+/// [BrandColors.navy] lightened by [amount] (0 to 1) for a raised surface.
+Color _raisedNavy(double amount) {
+  return Color.lerp(BrandColors.navy, Colors.white, amount)!;
 }

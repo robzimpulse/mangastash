@@ -44,6 +44,30 @@ void main() {
       expect(theme.scaffoldBackgroundColor, BrandColors.navy);
     });
 
+    test('bars match the navy canvas and raised surfaces keep its hue', () {
+      final theme = appDarkTheme();
+      final scheme = theme.colorScheme;
+      expect(theme.appBarTheme.backgroundColor, BrandColors.navy);
+      expect(theme.bottomNavigationBarTheme.backgroundColor, BrandColors.navy);
+      final surfaces = {
+        'containerLow': scheme.surfaceContainerLow,
+        'container': scheme.surfaceContainer,
+        'containerHigh': scheme.surfaceContainerHigh,
+        'containerHighest': scheme.surfaceContainerHighest,
+        'card': theme.cardColor,
+      };
+      for (final MapEntry(:key, :value) in surfaces.entries) {
+        final hue = HSLColor.fromColor(value).hue;
+        final navyHue = HSLColor.fromColor(BrandColors.navy).hue;
+        expect(hue, closeTo(navyHue, 15), reason: '$key $value');
+        expect(
+          contrast(scheme.onSurface, value),
+          greaterThanOrEqualTo(4.5),
+          reason: '$key $value',
+        );
+      }
+    });
+
     test('text pairs pass AA', () {
       final scheme = appDarkTheme().colorScheme;
       expect(
