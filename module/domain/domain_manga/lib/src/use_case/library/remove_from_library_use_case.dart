@@ -1,3 +1,4 @@
+import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga/entity_manga.dart';
@@ -11,10 +12,12 @@ import '../source/listen_sources_use_case.dart';
 class RemoveFromLibraryUseCase {
   final LibraryDao _libraryDao;
   final ListenSourcesUseCase _listenSourcesUseCase;
+  final LogBox _logBox;
 
   RemoveFromLibraryUseCase({
     required this._libraryDao,
     required this._listenSourcesUseCase,
+    required this._logBox,
   });
 
   Future<Result<bool>> execute({required Manga manga}) async {
@@ -39,7 +42,17 @@ class RemoveFromLibraryUseCase {
     try {
       await _libraryDao.remove(mangaId);
       return Success(true);
-    } catch (e) {
+    } catch (e, st) {
+      // The callers drop the Error: without this entry the failure is lost.
+      _logBox.log(
+        'Failed to remove manga from library',
+        extra: {
+          'manga id': mangaId,
+          'error': e.toString(),
+          'stack': st.toString(),
+        },
+        name: runtimeType.toString(),
+      );
       return Error(e);
     }
   }

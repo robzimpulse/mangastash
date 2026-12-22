@@ -168,10 +168,11 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
   /// Inserts or updates [values], and returns one model for each entry.
   ///
   /// An entry matches a stored row by id, then by web address. An entry without
-  /// an id also matches by title and source, on the same host. A matched row
-  /// keeps its id, so use the returned ids for child rows, not the incoming
-  /// ones. A web address that belongs to another row stays with that row. An
-  /// entry that changes nothing is not written.
+  /// an id also matches by title and source, on the same host, but not a row
+  /// whose web address is in [values] too: that is another manga with the same
+  /// name. A matched row keeps its id, so use the returned ids for child rows,
+  /// not the incoming ones. A web address that belongs to another row stays
+  /// with that row. An entry that changes nothing is not written.
   Future<List<MangaModel>> adds({
     required Map<MangaTablesCompanion, List<String>> values,
   }) {
@@ -187,6 +188,9 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
       final byId = {for (final e in mangas) ?e.manga?.id: e};
       final byWebUrl = {for (final e in mangas) ?e.manga?.webUrl: e};
       final writtenIds = <String>{};
+      final incomingWebUrls = {
+        for (final key in values.keys) ?key.webUrl.valueOrNull,
+      };
 
       final data = <MangaModel>[];
 
@@ -195,7 +199,8 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
           (webUrl) => byWebUrl[webUrl],
         );
         // The title is only a hint for rows without an id: two Manga Dex
-        // titles can have the same name (#262).
+        // titles can have the same name (#262). A row whose address is in
+        // this call belongs to that entry, not to a namesake.
         //
         // Issue #206: the title+source fallback must not relink a user's
         // saved manga to a result scraped from another host (a moved
@@ -210,6 +215,7 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
                     (source) => byId.values.firstWhereOrNull(
                       (e) =>
                           !writtenIds.contains(e.manga?.id) &&
+                          !incomingWebUrls.contains(e.manga?.webUrl) &&
                           e.manga?.title == title &&
                           e.manga?.source == source &&
                           _sameHost(

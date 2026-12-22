@@ -4,6 +4,7 @@
 // the user can still see once the source is re-enabled, and an unconditional
 // add would create an invisible row. Guards use the enabled set streamed by
 // ListenSourcesUseCase.
+import 'package:core_analytics/core_analytics.dart' as analytics;
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
@@ -22,12 +23,19 @@ void main() {
   late LibraryDao libraryDao;
   late MangaDao mangaDao;
   late BehaviorSubject<List<SourceExternal>> enabledSources;
+  late _MockLogBox logBox;
+  late analytics.MemoryStorage memory;
 
   setUp(() {
     db = AppDatabase(executor: MemoryExecutor());
     libraryDao = LibraryDao(db);
     mangaDao = MangaDao(db);
     enabledSources = BehaviorSubject.seeded(testSources);
+    logBox = _MockLogBox();
+    memory = analytics.MemoryStorage();
+    when(
+      () => logBox.storage,
+    ).thenReturn(analytics.Storage(liveDataStorage: memory));
   });
 
   tearDown(() async {
@@ -54,6 +62,7 @@ void main() {
     final useCase = RemoveFromLibraryUseCase(
       libraryDao: libraryDao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
 
     final result = await useCase.execute(manga: manga);
@@ -76,6 +85,7 @@ void main() {
     final useCase = AddToLibraryUseCase(
       libraryDao: libraryDao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
 
     final result = await useCase.execute(manga: manga);
@@ -92,10 +102,12 @@ void main() {
     final remove = RemoveFromLibraryUseCase(
       libraryDao: libraryDao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
     final add = AddToLibraryUseCase(
       libraryDao: libraryDao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
 
     expect(await add.execute(manga: manga), isA<Success<bool>>());
@@ -107,8 +119,16 @@ void main() {
     expect(rows, isEmpty);
   });
 
+  void expectLogged(String error) {
+    final log = memory.data.whereType<analytics.LogEntryModel>().single;
+    expect(log.extra?['manga id'], 'manga_0');
+    expect(log.extra?['error'], 'Exception: $error');
+    expect(log.extra?['stack'], isNotEmpty);
+  }
+
   // Issue #262: the write was not awaited, so its error escaped as an
-  // unhandled async error and the use case still answered Success.
+  // unhandled async error and the use case still answered Success. The callers
+  // drop the Error, so the use case must also log it.
   test('a failed write returns Error for add', () async {
     final dao = _MockLibraryDao();
     when(() => dao.add(any())).thenAnswer((_) async => throw Exception('add'));
@@ -116,9 +136,11 @@ void main() {
     final useCase = AddToLibraryUseCase(
       libraryDao: dao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
 
     expect(await useCase.execute(manga: disabledManga()), isA<Error<bool>>());
+    expectLogged('add');
   });
 
   test('a failed write returns Error for remove', () async {
@@ -130,13 +152,17 @@ void main() {
     final useCase = RemoveFromLibraryUseCase(
       libraryDao: dao,
       listenSourcesUseCase: _FakeListenSources(enabledSources),
+      logBox: logBox,
     );
 
     expect(await useCase.execute(manga: disabledManga()), isA<Error<bool>>());
+    expectLogged('remove');
   });
 }
 
 class _MockLibraryDao extends Mock implements LibraryDao {}
+
+class _MockLogBox extends Mock implements analytics.LogBox {}
 
 class _FakeListenSources implements ListenSourcesUseCase {
   _FakeListenSources(this._sources);

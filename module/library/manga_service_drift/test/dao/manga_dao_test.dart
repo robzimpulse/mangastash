@@ -313,6 +313,42 @@ void main() {
       });
     }
 
+    for (final order in ['known first', 'new first']) {
+      test('a saved manga stays apart from its namesake, $order', () async {
+        const known = MangaTablesCompanion(
+          title: Value('Old'),
+          webUrl: Value('https://host.com/m'),
+          source: Value('S'),
+        );
+        final namesake = known.copyWith(
+          webUrl: const Value('https://host.com/namesake'),
+        );
+        await dao.adds(values: {stored: const []});
+        await libraryDao.add('m1');
+
+        final results = await dao.adds(
+          values: {
+            for (final value
+                in order == 'known first'
+                    ? [known, namesake]
+                    : [namesake, known])
+              value: const [],
+          },
+        );
+
+        expect(results.map((e) => e.manga?.id).toSet(), hasLength(2));
+        final rows = {
+          for (final row in await dao.all) row.manga?.webUrl: row.manga?.id,
+        };
+        expect(rows, hasLength(2));
+        expect(rows['https://host.com/m'], 'm1');
+        expect(rows['https://host.com/namesake'], isNot('m1'));
+        final library = (await libraryDao.stream.first).single.manga;
+        expect(library?.id, 'm1');
+        expect(library?.webUrl, 'https://host.com/m');
+      });
+    }
+
     test('the same manga twice in one call', () async {
       final value = stored.copyWith(id: const Value.absent());
 
