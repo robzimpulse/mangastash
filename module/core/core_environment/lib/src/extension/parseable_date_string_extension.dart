@@ -25,20 +25,21 @@ extension ParseableDateStringExtension on String {
   }
 
   Future<DateTime?> _parseDateTime() async {
-    if (isEmpty) return null;
+    final input = trim();
+    if (input.isEmpty) return null;
 
     // 1. Try ISO first (Fastest, no I/O needed)
-    final isoResult = DateTime.tryParse(this);
+    final isoResult = DateTime.tryParse(input);
     if (isoResult != null) return isoResult;
 
-    // 2. Try Relative Date (e.g., "2 days ago", "Yesterday")
-    final relativeDate = _parseRelativeDate(this);
+    // 2. Try Relative Date (e.g., "2 days ago", "last week", "Just now")
+    final relativeDate = _parseRelativeDate(input);
     if (relativeDate != null) return relativeDate;
 
     // 3. Try Custom Formats
     for (final formatter in _customFormats) {
       try {
-        return formatter.parseStrict(this).toUtc();
+        return formatter.parseStrict(input).toUtc();
       } catch (_) {
         continue;
       }
@@ -48,23 +49,25 @@ extension ParseableDateStringExtension on String {
   }
 
   DateTime? _parseRelativeDate(String input) {
-    final lowerInput = input.trim().toLowerCase();
+    final lowerInput = input.toLowerCase();
 
     if (lowerInput == 'yesterday') {
       return DateTime.now().subtract(const Duration(days: 1));
     }
-    if (lowerInput == 'today') {
+    if (lowerInput == 'today' || lowerInput == 'just now') {
       return DateTime.now();
     }
 
     final regex = RegExp(
-      r'^(\d+)\s+(sec|min|hour|day|week|month|year)[a-z]*\s+ago$',
+      r'^(?:(\d+|an?)\s+(sec|min|hour|day|week|month|year)[a-z]*\s+ago'
+      r'|last\s+(week|month|year))$',
     );
     final match = regex.firstMatch(lowerInput);
 
     if (match != null) {
-      final amount = int.parse(match.group(1)!);
-      final unit = match.group(2)!;
+      // `a`, `an` and `last` stand for 1.
+      final amount = int.tryParse(match.group(1) ?? '') ?? 1;
+      final unit = match.group(2) ?? match.group(3)!;
       final now = DateTime.now();
 
       switch (unit) {

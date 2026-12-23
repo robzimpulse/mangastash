@@ -126,7 +126,11 @@ class ScriptSourceExternal extends Equatable implements SourceExternal {
     const function = 'images';
     final value = await _page(function, url: url, useCache: useCache);
     return _mapPage(function, url, () {
-      return [for (final e in _list(value)) _string(e)];
+      // A blank address is null after ctx.absUrl; edited scripts may keep it.
+      return [
+        for (final e in _list(value))
+          if (e != null) _string(e),
+      ];
     });
   }
 

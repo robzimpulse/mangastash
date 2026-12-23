@@ -639,26 +639,26 @@ void main() {
     });
 
     test(
-      'bundled manhua-plus.js parses at v4 and resolves cdn.manhuaplus.com',
+      'bundled manhua-plus.js parses at v5 and resolves cdn.manhuaplus.com',
       () async {
         final bundledCode = File(
           'assets/sources/manhua-plus.js',
         ).readAsStringSync();
         const key = 'packages/domain_manga/assets/sources/manhua-plus.js';
 
-        // Simulate a user edit saved while the shipped script was at v3.
-        final v3Code = bundledCode.replaceFirst('"version": 4,', '"version": 3,');
-        assetMap[key] = v3Code;
+        // Simulate a user edit saved while the shipped script was at v4.
+        final v4Code = bundledCode.replaceFirst('"version": 5,', '"version": 4,');
+        assetMap[key] = v4Code;
         final previous = await create();
-        await previous.save(v3Code);
+        await previous.save(v4Code);
 
-        // Reload with the bundled v4 asset and confirm updateAvailable.
+        // Reload with the bundled v5 asset and confirm updateAvailable.
         assetMap[key] = bundledCode;
         final registry = await create();
         final entry = registry.entries.value.firstWhere(
           (e) => e.script.id == 'manhua-plus',
         );
-        expect(entry.shipped?.version, 4);
+        expect(entry.shipped?.version, 5);
         expect(entry.shipped?.hosts, [
           'manhuaplus.com',
           'cdn.mhpcdn.com',
@@ -667,7 +667,7 @@ void main() {
         expect(entry.shipped?.timeouts, {'chapters': 60000, 'images': 30000});
         expect(entry.status, SourceStatus.updateAvailable);
 
-        // Reset to bundled v4 and verify all host consumers.
+        // Reset to bundled v5 and verify all host consumers.
         await registry.reset('manhua-plus');
         Sources.bind(registry);
         addTearDown(() => Sources.unbind(registry));
