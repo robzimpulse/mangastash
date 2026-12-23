@@ -12,6 +12,7 @@ library;
 export 'package:manga_dex_api/manga_dex_api.dart';
 
 export 'src/domain_manga_registrar.dart';
+export 'src/exception/restore_running_exception.dart';
 export 'src/exception/source_disabled_exception.dart';
 export 'src/exception/source_moved_exception.dart';
 export 'src/extension/language_code_converter.dart';

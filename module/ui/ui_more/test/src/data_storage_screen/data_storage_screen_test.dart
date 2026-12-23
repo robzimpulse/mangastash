@@ -9,10 +9,11 @@ import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
+import 'package:service_locator/service_locator.dart';
+import 'package:ui_common/ui_common.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen_cubit.dart';
 
@@ -42,6 +43,8 @@ class _MockFilePickerUseCase extends Mock implements FilePickerUseCase {}
 class _MockDirectory extends Mock implements Directory {}
 
 class _MockFile extends Mock implements File {}
+
+class _FakeServiceLocator extends Fake implements ServiceLocator {}
 
 void main() {
   late _MockBackupDatabaseUseCase backupDatabaseUseCase;
@@ -122,21 +125,39 @@ void main() {
   }
 
   /// Pumps [DataStorageScreen] on top of a base page on a real route, so the
-  /// app bar back button exists and pop-blocking can be exercised.
-  Future<void> pumpScreenOnRoute(
+  /// app bar back button exists and pop-blocking can be exercised. Returns the
+  /// function that leaves the screen like the browser's Back button: it does
+  /// not ask [PopScope].
+  ///
+  /// With [onStart] the app is inside a [WrapperScreen] that calls it at each
+  /// start.
+  Future<VoidCallback> pumpScreenOnRoute(
     WidgetTester tester, {
     Future<bool?> Function()? onDeleteBackupConfirmation,
+    VoidCallback? onStart,
   }) async {
     when(() => getImageStorageSizeUseCase.execute()).thenAnswer((_) async => 0);
     when(() => imageCacheManager.getSize()).thenAnswer((_) async => 0);
 
     final navigatorKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigatorKey,
-        home: const Scaffold(body: Center(child: Text('More'))),
-      ),
+    final app = MaterialApp(
+      navigatorKey: navigatorKey,
+      home: const Scaffold(body: Center(child: Text('More'))),
     );
+    await tester.pumpWidget(
+      onStart == null
+          ? app
+          : WrapperScreen(
+              locatorBuilder: () async {
+                onStart();
+                return _FakeServiceLocator();
+              },
+              appScreenBuilder: (_, __) => app,
+              splashScreenBuilder: (_) => const SizedBox(),
+              errorScreenBuilder: (_, __) => const SizedBox(),
+            ),
+    );
+    await pumpFrames(tester);
     navigatorKey.currentState!.push(
       MaterialPageRoute(
         builder: (context) => BlocProvider<DataStorageScreenCubit>.value(
@@ -158,6 +179,8 @@ void main() {
     await pumpFrames(tester);
     await tester.tap(find.text('Backup and Restore'));
     await pumpFrames(tester);
+    return () =>
+        navigatorKey.currentState!.popUntil((route) => route.isFirst);
   }
 
   testWidgets('in-flight restore shows indicator and blocks back navigation', (
@@ -193,6 +216,79 @@ void main() {
     await pumpFrames(tester);
     expect(find.text('More'), findsOneWidget);
     expect(find.text('Data and Storage'), findsNothing);
+  });
+
+  group('restore and restart (#296)', () {
+    late Completer<void> restoreDone;
+    late int starts;
+
+    /// Opens the screen and starts a restore that waits for [restoreDone].
+    /// Returns the function that leaves the screen.
+    Future<VoidCallback> startRestore(WidgetTester tester) async {
+      starts = 0;
+      restoreDone = Completer<void>();
+      backupDir.childFile('1000.sqlite').writeAsStringSync('backup');
+      await cubit.refreshListBackup();
+      when(
+        () => restoreDatabaseUseCase.execute(data: any(named: 'data')),
+      ).thenAnswer((_) => restoreDone.future);
+      final leave = await pumpScreenOnRoute(tester, onStart: () => starts++);
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Restore'));
+      await pumpFrames(tester);
+      expect(find.text('Restoring backup data...'), findsOneWidget);
+      expect(starts, 1);
+      return leave;
+    }
+
+    testWidgets('a restore restarts the app once', (tester) async {
+      await startRestore(tester);
+
+      restoreDone.complete();
+      await pumpFrames(tester);
+
+      expect(starts, 2);
+    });
+
+    testWidgets('leaving during a restore still restarts the app', (
+      tester,
+    ) async {
+      final leave = await startRestore(tester);
+      leave();
+      await pumpFrames(tester);
+      expect(find.text('Data and Storage'), findsNothing);
+
+      restoreDone.complete();
+      await pumpFrames(tester);
+
+      expect(starts, 2);
+    });
+
+    testWidgets('a restore that fails after leaving says so', (tester) async {
+      final leave = await startRestore(tester);
+      leave();
+      await pumpFrames(tester);
+      expect(find.text('Data and Storage'), findsNothing);
+
+      restoreDone.completeError(Exception('corrupt backup'));
+      await pumpFrames(tester);
+
+      expect(find.text('Failed restore backup'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+      expect(starts, 1);
+    });
+
+    testWidgets('a refused second restore says why', (tester) async {
+      await startRestore(tester);
+
+      restoreDone.completeError(const RestoreRunningException());
+      await pumpFrames(tester);
+
+      expect(find.text('A restore is already running'), findsOneWidget);
+      expect(find.text('Failed restore backup'), findsNothing);
+      expect(starts, 1);
+    });
   });
 
   testWidgets('restore failure shows failure snackbar and clears the indicator', (
