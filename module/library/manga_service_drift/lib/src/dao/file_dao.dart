@@ -133,6 +133,10 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
     return file;
   }
 
+  /// Deletes records without a file, and files in [directory] without a record.
+  ///
+  /// An entry that cannot be deleted is skipped, so it does not undo the rest.
+  /// The next call tries it again.
   Future<void> sync() async {
     // Runs inside a transaction so the row-cleanup and file-cleanup phases
     // are one atomic unit (#219). Note: the concurrent-race the issue
@@ -160,8 +164,27 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
       );
       for (final file in files) {
         if (!existing.any((e) => e.relativePath == file.filename)) {
-          await file.delete();
+          try {
+            await file.delete();
+          } on FileSystemException catch (_) {}
         }
+      }
+    });
+  }
+
+  /// Deletes every [FileDrift] record and every file in [directory].
+  ///
+  /// An entry that cannot be deleted is skipped, so the others are still
+  /// deleted. It has no record any more, so [sync] tries to delete it again.
+  Future<void> clear() {
+    return transaction(() async {
+      await _deleter.go();
+
+      final entries = await directory().then((e) => e.list().toList());
+      for (final entry in entries) {
+        try {
+          await entry.delete();
+        } on FileSystemException catch (_) {}
       }
     });
   }

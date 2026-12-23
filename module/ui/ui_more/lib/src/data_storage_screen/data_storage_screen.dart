@@ -20,9 +20,12 @@ class DataStorageScreen extends StatelessWidget {
     required this.filePickerUseCase,
     required this.getImageStorageSizeUseCase,
     required this.syncImageStorageUseCase,
+    required this.clearImageStorageUseCase,
     this.onUpdateRootPathConfirmation,
     this.onRestoreBackupConfirmation,
     this.onDeleteBackupConfirmation,
+    this.onClearImageCacheConfirmation,
+    this.onClearImageStorageConfirmation,
   });
 
   final ImagesCacheManager imageCacheManager;
@@ -35,17 +38,25 @@ class DataStorageScreen extends StatelessWidget {
 
   final SyncImageStorageUseCase syncImageStorageUseCase;
 
+  final ClearImageStorageUseCase clearImageStorageUseCase;
+
   final AsyncValueGetter<bool?>? onUpdateRootPathConfirmation;
 
   final AsyncValueGetter<bool?>? onRestoreBackupConfirmation;
 
   final AsyncValueGetter<bool?>? onDeleteBackupConfirmation;
 
+  final AsyncValueGetter<bool?>? onClearImageCacheConfirmation;
+
+  final AsyncValueGetter<bool?>? onClearImageStorageConfirmation;
+
   static Widget create({
     required ServiceLocator locator,
     required AsyncValueGetter<bool?>? onUpdateRootPathConfirmation,
     required AsyncValueGetter<bool?>? onRestoreBackupConfirmation,
     required AsyncValueGetter<bool?>? onDeleteBackupConfirmation,
+    required AsyncValueGetter<bool?>? onClearImageCacheConfirmation,
+    required AsyncValueGetter<bool?>? onClearImageStorageConfirmation,
   }) {
     return BlocProvider(
       create: (context) {
@@ -58,12 +69,15 @@ class DataStorageScreen extends StatelessWidget {
       child: DataStorageScreen(
         getImageStorageSizeUseCase: locator(),
         syncImageStorageUseCase: locator(),
+        clearImageStorageUseCase: locator(),
         fileSaverUseCase: locator(),
         filePickerUseCase: locator(),
         imageCacheManager: locator(),
         onUpdateRootPathConfirmation: onUpdateRootPathConfirmation,
         onRestoreBackupConfirmation: onRestoreBackupConfirmation,
         onDeleteBackupConfirmation: onDeleteBackupConfirmation,
+        onClearImageCacheConfirmation: onClearImageCacheConfirmation,
+        onClearImageStorageConfirmation: onClearImageStorageConfirmation,
       ),
     );
   }
@@ -145,8 +159,12 @@ class DataStorageScreen extends StatelessWidget {
             },
           ),
           trailing: IconButton(
+            tooltip: 'Clear image cache',
             onPressed: () async {
+              final confirm = await onClearImageCacheConfirmation?.call();
+              if (!context.mounted || confirm != true) return;
               await imageCacheManager.emptyCache();
+              if (!context.mounted) return;
               setState(() {});
             },
             icon: const Icon(Icons.delete),
@@ -167,12 +185,29 @@ class DataStorageScreen extends StatelessWidget {
               return Text('Size: ${snapshot.data?.formattedSize}');
             },
           ),
-          trailing: IconButton(
-            onPressed: () async {
-              await syncImageStorageUseCase.execute();
-              setState(() {});
-            },
-            icon: const Icon(Icons.refresh),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Refresh image storage',
+                onPressed: () async {
+                  await syncImageStorageUseCase.execute();
+                  setState(() {});
+                },
+                icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Delete image storage',
+                onPressed: () async {
+                  final confirm = await onClearImageStorageConfirmation?.call();
+                  if (!context.mounted || confirm != true) return;
+                  await clearImageStorageUseCase.execute();
+                  if (!context.mounted) return;
+                  setState(() {});
+                },
+                icon: const Icon(Icons.delete),
+              ),
+            ],
           ),
         );
       },
