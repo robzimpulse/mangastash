@@ -73,7 +73,7 @@ Future<void> restoreWebDatabase({
     if (!listEquals(await readWebDatabase(name), data)) {
       throw StateError(_incomplete);
     }
-    // The other tab's cleanup may already delete this older copy.
+    // Another tab restored in the meantime: do not replace its newer data.
     if (window.localStorage.getItem(names.storageKey) != stored) {
       throw StateError('Another tab restored a backup');
     }
