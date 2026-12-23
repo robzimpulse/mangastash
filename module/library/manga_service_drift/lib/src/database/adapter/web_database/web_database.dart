@@ -143,9 +143,10 @@ void _requestDelete(String name) => window.indexedDB.deleteDatabase(name);
 /// Reloads the page when another tab restores a backup of [base], because
 /// this tab still shows the database [opened].
 ///
-/// Call it after each open. Only the first call per page load adds a
-/// listener; later calls, after an app restart, only update [opened]. The tab
-/// that restores gets no event itself.
+/// Call it before each open, directly after [activeWebDatabase] and without an
+/// `await` in between, so that no restore is missed. Only the first call per
+/// page load adds a listener; later calls, after an app restart, only update
+/// [opened]. The tab that restores gets no event itself.
 void reloadWhenRestoredElsewhere({
   required String base,
   required String opened,

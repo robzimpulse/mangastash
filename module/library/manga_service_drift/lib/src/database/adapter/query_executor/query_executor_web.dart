@@ -18,6 +18,9 @@ QueryExecutor queryExecutor({
 }) {
   return LazyDatabase(() async {
     final active = activeWebDatabase(name);
+    // Before the first await: a restore that another tab finishes during the
+    // open must also reload this tab.
+    reloadWhenRestoredElsewhere(base: name, opened: active);
     final probeResult = await WasmDatabase.probe(
       databaseName: active,
       sqlite3Uri: Uri.parse('sqlite3.wasm'),
@@ -34,7 +37,6 @@ QueryExecutor queryExecutor({
       WasmStorageImplementation.sharedIndexedDb,
       active,
     );
-    reloadWhenRestoredElsewhere(base: name, opened: active);
     unawaited(deleteObsoleteWebDatabases(name));
     return connection;
   });
