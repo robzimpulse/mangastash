@@ -194,6 +194,12 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     return found;
   }
 
+  /// Inserts or updates [values], and returns one model for each entry.
+  ///
+  /// An entry matches a stored row by id, then by web address. A matched row
+  /// keeps its id, so use the returned ids for child rows, not the incoming
+  /// ones. A web address that belongs to another row stays with that row. An
+  /// entry that changes nothing is not written.
   Future<List<ChapterModel>> adds({
     required Map<ChapterTablesCompanion, List<String>> values,
   }) {
@@ -218,10 +224,20 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
       final toWrite = <ChapterTablesCompanion>[];
       final writtenIds = <String>{};
 
-      for (final entry in values.entries) {
+      for (final incoming in values.entries) {
+        final owner = incoming.key.webUrl.valueOrNull?.let(
+          (url) => byWebUrl[url],
+        );
         final existing =
-            entry.key.id.valueOrNull?.let((id) => byId[id]) ??
-            entry.key.webUrl.valueOrNull?.let((url) => byWebUrl[url]);
+            incoming.key.id.valueOrNull?.let((id) => byId[id]) ?? owner;
+        final ownedByOther = owner != null && owner.id != existing?.id;
+        final entry = MapEntry(
+          incoming.key.copyWith(
+            id: existing?.let((e) => Value(e.id)),
+            webUrl: ownedByOther ? const Value.absent() : null,
+          ),
+          incoming.value,
+        );
 
         if (existing != null &&
             existing.toCompanion(true).shouldUpdate(entry.key) == false) {
@@ -238,7 +254,7 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
         final oldLastReadAt = existing?.lastReadAt;
         final newLastReadAt = entry.key.lastReadAt.valueOrNull;
         final resolvedId =
-            entry.key.id.valueOrNull ?? existing?.id ?? uuid.v4();
+            existing?.id ?? entry.key.id.valueOrNull ?? uuid.v4();
         final resolvedTitle = entry.key.title.valueOrNull ?? existing?.title;
         final resolvedMangaId =
             entry.key.mangaId.valueOrNull ?? existing?.mangaId;
@@ -298,20 +314,6 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
           lastReadAt: resolvedLastReadAt,
         );
 
-        if (existing != null && existing.id != resolvedId) {
-          byId.remove(existing.id);
-          writtenIds.remove(existing.id);
-          for (var i = 0; i < slots.length; i++) {
-            final s = slots[i];
-            if (s.writtenId == existing.id || s.skipped?.id == existing.id) {
-              slots[i] = (
-                skipped: null,
-                writtenId: resolvedId,
-                images: s.images,
-              );
-            }
-          }
-        }
         if (existing != null &&
             existing.webUrl != null &&
             existing.webUrl != resolvedWebUrl) {

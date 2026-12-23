@@ -79,24 +79,28 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
     return transaction(() => selector.goAndReturn());
   }
 
+  /// Inserts or updates [values], and returns one row for each entry.
+  ///
+  /// An entry matches a row of the same source by tag id, then by name. A
+  /// matched row keeps its id, and is not written when nothing changes.
   Future<List<TagDrift>> adds({required List<TagTablesCompanion> values}) {
     return transaction(() async {
-      final tags = await search(
+      final stored = await search(
         tagIds: [...values.map((e) => e.tagId.valueOrNull).nonNulls],
         names: [...values.map((e) => e.name.valueOrNull).nonNulls],
-        sources: [...values.map((e) => e.source.valueOrNull).nonNulls],
       );
+      final tags = {for (final e in stored) e.id: e};
 
       final data = <TagDrift>[];
 
       for (final entry in values) {
         final byTagId = entry.tagId.valueOrNull?.let(
-          (id) => tags.firstWhereOrNull(
+          (id) => tags.values.firstWhereOrNull(
             (e) => e.tagId == id && e.source == entry.source.valueOrNull,
           ),
         );
         final byName = entry.name.valueOrNull?.let(
-          (name) => tags.firstWhereOrNull(
+          (name) => tags.values.firstWhereOrNull(
             (e) => e.name == name && e.source == entry.source.valueOrNull,
           ),
         );
@@ -104,11 +108,8 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
         final tag = (byTagId ?? byName);
 
         if (tag != null) {
-          final companion = tag.toCompanion(true);
-          final tagId = tag.tagId;
-          final source = tag.source;
-          final shouldUpdate = companion.shouldUpdate(entry) == true;
-          if (!shouldUpdate && tagId != null && source != null) {
+          final incoming = entry.copyWith(id: Value(tag.id));
+          if (!tag.toCompanion(true).shouldUpdate(incoming)) {
             data.add(tag);
             continue;
           }
@@ -135,6 +136,7 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
           onConflict: DoUpdate((_) => value, target: const []),
         );
 
+        tags[result.id] = result;
         data.add(result);
       }
 

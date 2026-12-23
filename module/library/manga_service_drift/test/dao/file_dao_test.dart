@@ -234,6 +234,52 @@ void main() {
       expect(searchResult.isEmpty, isTrue);
     });
 
+    // Seeds [count] rows without a file, with one insert each in a batch.
+    Future<List<String>> seedRows(int count) async {
+      final urls = [for (var i = 0; i < count; i++) 'http://test.com/$i.png'];
+      await db.batch((b) {
+        b.insertAll(db.fileTables, [
+          for (final (i, url) in urls.indexed)
+            FileTablesCompanion.insert(
+              webUrl: url,
+              relativePath: 'missing_$i.png',
+            ),
+        ]);
+      });
+      return urls;
+    }
+
+    test('sync handles 1,000 files', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      final good = await dao.addFromFile(
+        webUrl: 'http://test.com/good.png',
+        file: input,
+      );
+      await seedRows(1000);
+      final directory = await dao.directory();
+      for (var i = 0; i < 1000; i++) {
+        directory.childFile('orphan_$i.png').createSync();
+      }
+
+      await dao.sync();
+
+      final rows = await db.select(db.fileTables).get();
+      expect(rows.map((e) => e.id), [good.id]);
+      final files = await directory.list().toList();
+      expect(files.map((e) => e.basename), [good.relativePath]);
+    });
+
+    test('remove takes more than 450 addresses', () async {
+      final urls = await seedRows(1000);
+
+      final removed = await dao.remove(webUrls: urls);
+
+      expect(removed.map((e) => e.webUrl), unorderedEquals(urls));
+      expect(await db.select(db.fileTables).get(), isEmpty);
+    });
+
     test('addFromFile flushes the copy before the row inserts', () async {
       final tempDir = await fs.systemTempDirectory.createTemp('test_flush');
       final input = tempDir.childFile('big.png');

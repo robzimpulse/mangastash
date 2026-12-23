@@ -249,5 +249,39 @@ void main() {
         );
       });
     });
+
+    group('Unchanged Tag (#262)', () {
+      for (final source in ['Asura Scans', null]) {
+        test('an unchanged tag is not written, source $source', () async {
+          final before = DateTime.utc(2026, 1, 1);
+          final tag = TagTablesCompanion(
+            name: const Value('Drama'),
+            source: Value.absentIfNull(source),
+            updatedAt: Value(before),
+          );
+          final added = await dao.adds(values: [tag]);
+
+          final again = await dao.adds(
+            values: [
+              tag.copyWith(updatedAt: Value(DateTime.utc(2026, 2, 1))),
+            ],
+          );
+
+          expect(again.single.id, added.single.id);
+          final row = (await dao.search(names: ['Drama'])).single;
+          expect(row.id, added.single.id);
+          expect(row.updatedAt.toUtc(), before);
+        });
+      }
+
+      test('a NULL-source tag twice in one call', () async {
+        const tag = TagTablesCompanion(name: Value('Drama'));
+
+        final results = await dao.adds(values: [tag, tag]);
+
+        final row = (await dao.search(names: ['Drama'])).single;
+        expect(results.map((e) => e.id), [row.id, row.id]);
+      });
+    });
   });
 }

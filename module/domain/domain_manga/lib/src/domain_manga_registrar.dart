@@ -223,12 +223,14 @@ class DomainMangaRegistrar extends Registrar {
       () => AddToLibraryUseCase(
         libraryDao: locator(),
         listenSourcesUseCase: locator(),
+        logBox: locator(),
       ),
     );
     locator.registerFactory(
       () => RemoveFromLibraryUseCase(
         libraryDao: locator(),
         listenSourcesUseCase: locator(),
+        logBox: locator(),
       ),
     );
     locator.registerFactory(
