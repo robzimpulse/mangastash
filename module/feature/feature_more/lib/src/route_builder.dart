@@ -30,8 +30,6 @@ class MoreRouteBuilder extends BaseRouteBuilder {
             onTapDataStorage: () => context.push(MoreRoutePath.dataStorage),
             onTapQueue: () => context.push(MoreRoutePath.queue),
             onTapAbout: () => context.push(MoreRoutePath.aboutUs),
-            // TODO: implement this
-            onTapHelp: () => context.showOnProgressSnackBar(),
           ),
         );
       },

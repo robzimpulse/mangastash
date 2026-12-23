@@ -12,7 +12,6 @@ class MoreScreen extends StatelessWidget {
   final VoidCallback? onTapDataStorage;
   final VoidCallback? onTapQueue;
   final VoidCallback? onTapAbout;
-  final VoidCallback? onTapHelp;
 
   const MoreScreen({
     super.key,
@@ -21,7 +20,6 @@ class MoreScreen extends StatelessWidget {
     this.onTapDataStorage,
     this.onTapQueue,
     this.onTapAbout,
-    this.onTapHelp,
   });
 
   static Widget create({
@@ -31,7 +29,6 @@ class MoreScreen extends StatelessWidget {
     VoidCallback? onTapDataStorage,
     VoidCallback? onTapQueue,
     VoidCallback? onTapAbout,
-    VoidCallback? onTapHelp,
   }) {
     return BlocProvider(
       create: (context) {
@@ -187,14 +184,6 @@ class MoreScreen extends StatelessWidget {
                   leading: const SizedBox(
                     height: double.infinity,
                     child: Icon(Icons.info_outline),
-                  ),
-                ),
-                ListTile(
-                  title: const Text('Help'),
-                  onTap: onTapHelp,
-                  leading: const SizedBox(
-                    height: double.infinity,
-                    child: Icon(Icons.help_outline),
                   ),
                 ),
               ],

@@ -33,6 +33,7 @@ export 'src/widget/base/restart_widget.dart';
 export 'src/widget/base/shimmer_loading_widget.dart';
 export 'src/widget/base/size_notifier_widget.dart';
 export 'src/widget/chapter_tile_widget.dart';
+export 'src/widget/date_display_scope.dart';
 export 'src/widget/image_menu_widget.dart';
 export 'src/widget/manga_item_widget.dart';
 export 'src/widget/manga_menu_widget.dart';

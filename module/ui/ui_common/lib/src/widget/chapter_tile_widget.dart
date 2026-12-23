@@ -8,6 +8,7 @@ import 'package:intersperse/intersperse.dart';
 
 import 'base/icon_with_text_widget.dart';
 import 'base/image_info_widget.dart';
+import 'date_display_scope.dart';
 
 class ChapterTileWidget extends StatelessWidget {
   const ChapterTileWidget({
@@ -83,6 +84,9 @@ class ChapterTileWidget extends StatelessWidget {
     final coverUrl = this.coverUrl;
     final mangaTitle = this.mangaTitle;
     final sourceIconUrl = this.sourceIconUrl;
+    final uploadedAt = this.uploadedAt;
+    final lastReadAt = this.lastReadAt;
+    final dateDisplay = DateDisplayScope.of(context);
 
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -145,7 +149,11 @@ class ChapterTileWidget extends StatelessWidget {
                           ),
                           IconWithTextWidget(
                             icon: const Icon(Icons.access_time, size: 20),
-                            text: Text(uploadedAt?.readableFormat ?? ' - '),
+                            text: Text(
+                              uploadedAt == null
+                                  ? ' - '
+                                  : dateDisplay.text(uploadedAt),
+                            ),
                           ),
                           if (lastReadAt != null)
                             IconWithTextWidget(
@@ -153,7 +161,7 @@ class ChapterTileWidget extends StatelessWidget {
                                 Icons.menu_book_outlined,
                                 size: 20,
                               ),
-                              text: Text(lastReadAt?.readableFormat ?? '-'),
+                              text: Text(dateDisplay.text(lastReadAt)),
                             ),
                         ].intersperse(const SizedBox(height: 4)).toList(),
                   ),

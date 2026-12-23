@@ -1,3 +1,4 @@
+import 'package:core_environment/core_environment.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
@@ -14,6 +15,8 @@ class AppearanceScreen extends StatelessWidget {
         return AppearanceScreenCubit(
           updateThemeUseCase: locator(),
           listenThemeUseCase: locator(),
+          updateDateDisplayUseCase: locator(),
+          listenDateDisplayUseCase: locator(),
         );
       },
       child: const AppearanceScreen(),
@@ -87,19 +90,58 @@ class AppearanceScreen extends StatelessWidget {
           ),
         ),
         SliverToBoxAdapter(
-          child: ListTile(
-            title: const Text('Relative timestamps'),
-            trailing: const Text('Short (Today, Yesterday)'),
-            // TODO: implement this
-            onTap: () => context.showOnProgressSnackBar(),
+          child: _builder(
+            buildWhen: (prev, curr) => prev.dateDisplay != curr.dateDisplay,
+            builder: (_, state) {
+              return SwitchListTile(
+                title: const Text('Relative timestamps'),
+                value: state.dateDisplay.isRelative,
+                onChanged: (value) {
+                  _cubit(context)?.changeRelativeTimestamps(value);
+                },
+              );
+            },
           ),
         ),
         SliverToBoxAdapter(
-          child: ListTile(
-            title: const Text('Date format'),
-            trailing: const Text('Default (MM/dd/yy)'),
-            // TODO: implement this
-            onTap: () => context.showOnProgressSnackBar(),
+          child: _builder(
+            buildWhen: (prev, curr) => prev.dateDisplay != curr.dateDisplay,
+            builder: (_, state) {
+              final today = DateTime.now();
+              final isRelative = state.dateDisplay.isRelative;
+              return ListTile(
+                enabled: !isRelative,
+                title: const Text('Date format'),
+                // A ListTile fails when the trailing widget fills it, which
+                // large text on a narrow screen does.
+                trailing: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width / 2,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DropdownButton<DateDisplayFormat>(
+                      value: state.dateDisplay.format,
+                      // As high as the text; the default cuts large text.
+                      itemHeight: null,
+                      items: [
+                        for (final format in DateDisplayFormat.values)
+                          DropdownMenuItem(
+                            value: format,
+                            child: Text(format.format(today)),
+                          ),
+                      ],
+                      onChanged: isRelative
+                          ? null
+                          : (value) {
+                              if (value == null) return;
+                              _cubit(context)?.changeDateFormat(value);
+                            },
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -120,14 +162,6 @@ class AppearanceScreen extends StatelessWidget {
               'Display',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: ListTile(
-            title: const Text('Tablet UI'),
-            trailing: const Text('Automatic'),
-            // TODO: implement this
-            onTap: () => context.showOnProgressSnackBar(),
           ),
         ),
         SliverToBoxAdapter(
