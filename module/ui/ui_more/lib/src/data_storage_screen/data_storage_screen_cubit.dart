@@ -23,33 +23,40 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   }) : super(initialState);
 
   Future<void> addBackupFromDatabase() async {
-    // The database dump runs BEFORE addBackupFromData raises its flag, so
-    // guard here: a second tap while the dump runs would run a second
-    // backup (issue #221).
+    // The flag covers the dump as well as the write: a second tap while the
+    // dump runs would run a second backup (issue #221).
     if (state.isLoadingBackup) return;
     emit(state.copyWith(isLoadingBackup: true));
     try {
-      await addBackupFromData(data: await _backupDatabaseUseCase.execute());
+      await _writeBackup(await _backupDatabaseUseCase.execute());
     } finally {
       emit(state.copyWith(isLoadingBackup: false));
     }
   }
 
-  /// Writes [data] as a new timestamped backup file, prunes old backups past
-  /// the cap of 10, then refreshes the list.
+  /// Imports [data] as a new backup. Returns false, and writes nothing, when
+  /// a backup is already running.
   ///
   /// Throws when writing fails; [isLoadingBackup] is always reset.
-  Future<void> addBackupFromData({required Uint8List data}) async {
-    final filename = '${DateTime.timestamp().microsecondsSinceEpoch}.sqlite';
-    final dir = _getBackupPathUseCase.backupPath;
+  Future<bool> addBackupFromData({required Uint8List data}) async {
+    if (state.isLoadingBackup) return false;
     emit(state.copyWith(isLoadingBackup: true));
     try {
-      await dir.childFile(filename).writeAsBytes(data);
-      await _pruneOldBackups(dir);
+      await _writeBackup(data);
     } finally {
       emit(state.copyWith(isLoadingBackup: false));
     }
-    refreshListBackup();
+    return true;
+  }
+
+  /// Writes [data] as a new timestamped backup file, prunes old backups past
+  /// the cap of 10, then refreshes the list.
+  Future<void> _writeBackup(Uint8List data) async {
+    final filename = '${DateTime.timestamp().microsecondsSinceEpoch}.sqlite';
+    final dir = _getBackupPathUseCase.backupPath;
+    await dir.childFile(filename).writeAsBytes(data);
+    await _pruneOldBackups(dir);
+    await refreshListBackup();
   }
 
   /// Keeps only the newest [_maxBackups] backups (timestamp names sort

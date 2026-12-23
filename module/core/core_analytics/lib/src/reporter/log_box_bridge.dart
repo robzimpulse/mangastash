@@ -103,6 +103,10 @@ class LogBoxBridge {
     _started = true;
 
     _contextKeyCache = await _loadContextKeys();
+    // close() ran while the keys loaded: subscribing now would leak.
+    if (_closed) {
+      return;
+    }
     for (final entry in _contextKeyCache.entries) {
       _reporter.setKey(entry.key, entry.value);
     }

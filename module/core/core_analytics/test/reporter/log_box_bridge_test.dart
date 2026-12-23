@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_analytics/core_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -266,6 +268,25 @@ void main() {
 
       expect(reporter.breadcrumbs, ['Info: before']);
       expect(reporter.nonFatals, isEmpty);
+    });
+
+    test('close during start leaves no listener', () async {
+      final keys = Completer<Map<String, String>>();
+      final bridge = LogBoxBridge(
+        logBox: logBox,
+        reporter: reporter,
+        contextKeys: () => keys.future,
+      );
+
+      final started = bridge.start();
+      await bridge.close();
+      keys.complete({'appVersion': '1.2.3'});
+      await started;
+      logBox.log('after close', name: 'Info');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(reporter.breadcrumbs, isEmpty);
+      expect(reporter.keys, isEmpty);
     });
 
     test('entries logged by the crash reporter itself are not fed back',

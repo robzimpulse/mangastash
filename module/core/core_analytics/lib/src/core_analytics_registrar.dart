@@ -34,6 +34,8 @@ class CoreAnalyticsRegistrar extends Registrar {
   ///   and a throw degrades to [NoOpCrashReporter] (#257). `null` falls back
   ///   to the native configs (`google-services.json` /
   ///   `GoogleService-Info.plist`).
+  /// - [_fallbackReporter] is registered when Crashlytics cannot run. Tests
+  ///   pass a recording reporter.
   /// - [_enableCollectionInDebug] keeps crash collection enabled in debug/test
   ///   builds, where it is disabled by default so local crashes never reach
   ///   the dashboard.
@@ -42,6 +44,7 @@ class CoreAnalyticsRegistrar extends Registrar {
     Future<FirebaseApp> Function()? firebaseInit,
     FirebaseOptions Function()? firebaseOptionsBuilder,
     this._enableCollectionInDebug = false,
+    this._fallbackReporter = const NoOpCrashReporter(),
   }) : _isSupportedPlatform =
            isSupportedPlatform ?? _defaultIsSupportedPlatform,
        _firebaseInit =
@@ -55,6 +58,9 @@ class CoreAnalyticsRegistrar extends Registrar {
 
   /// Seam for the Firebase app initialization, replaceable in tests.
   final Future<FirebaseApp> Function() _firebaseInit;
+
+  /// The reporter used without Crashlytics.
+  final CrashReporter _fallbackReporter;
 
   /// Whether crash collection stays enabled in debug/test builds.
   final bool _enableCollectionInDebug;
@@ -128,7 +134,7 @@ class CoreAnalyticsRegistrar extends Registrar {
   /// failure is logged to [logBox] and swallowed so registration never throws.
   Future<CrashReporter> _buildCrashReporter(LogBox logBox) async {
     if (!_isSupportedPlatform()) {
-      return NoOpCrashReporter();
+      return _fallbackReporter;
     }
     try {
       await _firebaseInit();
@@ -144,7 +150,7 @@ class CoreAnalyticsRegistrar extends Registrar {
         error: error,
         stackTrace: stackTrace,
       );
-      return NoOpCrashReporter();
+      return _fallbackReporter;
     }
   }
 }

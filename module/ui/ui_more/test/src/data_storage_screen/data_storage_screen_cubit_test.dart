@@ -197,4 +197,32 @@ void main() {
       expect(cubit.state.isLoadingListBackup, isFalse);
     });
   });
+
+  group('import guards (#269)', () {
+    test('a second import while one runs returns false', () async {
+      final gate = Completer<File>();
+      final mockDir = _MockDirectory();
+      final mockFile = _MockFile();
+      when(() => getBackupPathUseCase.backupPath).thenReturn(mockDir);
+      when(() => mockDir.childFile(any())).thenReturn(mockFile);
+      when(() => mockDir.list()).thenAnswer((_) => const Stream.empty());
+      when(
+        () => mockFile.writeAsBytes(any()),
+      ).thenAnswer((_) => gate.future);
+
+      final first = cubit.addBackupFromData(data: Uint8List.fromList([1]));
+      final second = cubit.addBackupFromData(data: Uint8List.fromList([2]));
+      gate.complete(mockFile);
+
+      expect(await second, isFalse);
+      expect(await first, isTrue);
+      verify(() => mockFile.writeAsBytes(any())).called(1);
+    });
+
+    test('the list is fresh when the import completes', () async {
+      await cubit.addBackupFromData(data: Uint8List.fromList([1]));
+
+      expect(cubit.state.listBackup, hasLength(1));
+    });
+  });
 }

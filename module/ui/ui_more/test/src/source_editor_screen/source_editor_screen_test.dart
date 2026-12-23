@@ -75,6 +75,12 @@ SourceEntry _entry(SourceStatus status, {String? code, String? shippedCode}) {
   );
 }
 
+/// A value that neither encodes as JSON nor prints.
+class _Unprintable {
+  @override
+  String toString() => throw StateError('no text');
+}
+
 /// A search result with one valid card.
 const Map<String, Object> _oneCard = {
   'items': [
@@ -917,5 +923,48 @@ void main() {
 
     expect(cubit!.state.lastRun?.validation, 'Chapter has no images yet');
     expect(cubit!.state.lastRun?.error, isNull);
+  });
+
+  testWidgets('a failed test run frees the button', (tester) async {
+    stubPage(value: _Unprintable());
+    await pumpScreen(
+      tester,
+      function: 'manga',
+      url: 'https://asurascans.com/comics/a',
+    );
+
+    await expectLater(cubit!.test(), completes);
+
+    expect(cubit!.state.isRunning, isFalse);
+    expect(cubit!.state.message, contains('no text'));
+  });
+
+  testWidgets('a value that is not JSON shows as text', (tester) async {
+    stubPage(value: double.nan);
+    await pumpScreen(
+      tester,
+      function: 'manga',
+      url: 'https://asurascans.com/comics/a',
+    );
+
+    await cubit!.test();
+
+    expect(cubit!.state.lastRun?.json, 'NaN');
+  });
+
+  testWidgets('a clipboard error shows a message', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.getData') {
+            throw PlatformException(code: 'denied');
+          }
+          return null;
+        });
+    await pumpScreen(tester);
+
+    await tapText(tester, 'Paste answer');
+
+    expect(find.text('Cannot read the clipboard'), findsOneWidget);
+    expect(editorField(tester).controller!.text, _code());
   });
 }

@@ -1,5 +1,3 @@
-import 'dart:isolate';
-
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
@@ -11,6 +9,7 @@ import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
 import 'firebase_options.dart';
+import 'isolate_error_listener.dart';
 import 'reset_locator.dart';
 import 'screen/apps_screen.dart';
 import 'screen/splash_screen.dart';
@@ -22,6 +21,8 @@ void main() async {
   ServiceLocatorInitiator.setServiceLocatorFactory(() => GetItServiceLocator());
 
   final locator = ServiceLocator.asNewInstance();
+  // Outside runApp: a restart attaches again and must replace the listener.
+  final isolateErrors = IsolateErrorListener();
   runApp(
     WrapperScreen(
       locatorBuilder: () {
@@ -80,33 +81,16 @@ void main() async {
             };
 
             if (!kIsWeb) {
-              Isolate.current.addErrorListener(
-                RawReceivePort((pair) {
-                  if (pair is! List) return;
-                  final Object? error = pair.firstOrNull.castOrNull();
-                  final String? trace = pair.lastOrNull.castOrNull();
-                  final StackTrace stack =
-                      trace?.let((e) => StackTrace.fromString(e)) ??
-                      StackTrace.empty;
-                  final Object fatalError =
-                      error ?? Exception('Unknown isolate error');
-
-                  logbox.log(
-                    error.toString(),
-                    name: 'Isolate',
-                    error: error,
-                    stackTrace: stack,
-                  );
-                  locator.getOrNull<LogBoxBridge>()?.markFatal(
-                    fatalError,
-                    stack,
-                  );
-                  locator.getOrNull<CrashReporter>()?.reportFatal(
-                    fatalError,
-                    stack,
-                  );
-                }).sendPort,
-              );
+              isolateErrors.attach((error, stack) {
+                logbox.log(
+                  error.toString(),
+                  name: 'Isolate',
+                  error: error,
+                  stackTrace: stack,
+                );
+                locator.getOrNull<LogBoxBridge>()?.markFatal(error, stack);
+                locator.getOrNull<CrashReporter>()?.reportFatal(error, stack);
+              });
             }
           },
         );

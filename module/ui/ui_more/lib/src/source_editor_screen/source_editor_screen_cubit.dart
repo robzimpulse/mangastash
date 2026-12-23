@@ -137,15 +137,22 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   void clearMessage() => emit(state.copyWith(clearMessage: true));
 
   /// Runs the selected function of the unsaved code; see the file header.
+  /// A run that cannot produce a result lands in `message`.
   Future<void> test() async {
     if (state.isRunning) return;
     emit(state.copyWith(isRunning: true, clearHint: true));
-    final run = await _run(
-      code: state.code,
-      function: state.function,
-      input: state.input.trim(),
-    );
-    emit(state.copyWith(isRunning: false, lastRun: run));
+    try {
+      final run = await _run(
+        code: state.code,
+        function: state.function,
+        input: state.input.trim(),
+      );
+      emit(state.copyWith(lastRun: run));
+    } catch (error) {
+      emit(state.copyWith(message: error.toString()));
+    } finally {
+      emit(state.copyWith(isRunning: false));
+    }
   }
 
   /// Copies the fix prompt for the current run (running Test first when the
@@ -153,7 +160,8 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   Future<void> copyFixPrompt() async {
     if (state.isRunning) return;
     if (state.currentRun?.html == null) await test();
-    final run = state.lastRun;
+    // Null when the Test above failed: an older run must not be copied.
+    final run = state.currentRun;
     if (run == null) return;
     try {
       final prompt = await _promptBuilder.build(
@@ -178,7 +186,13 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   /// script still lands in the editor and `SourceScript.parse` surfaces the
   /// precise header error on Test/Save, like the list flow's fallback.
   Future<void> pasteAnswer() async {
-    final raw = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    final String? raw;
+    try {
+      raw = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } catch (_) {
+      emit(state.copyWith(message: 'Cannot read the clipboard'));
+      return;
+    }
     if (raw == null || raw.trim().isEmpty) {
       emit(state.copyWith(message: 'No script found in the clipboard'));
       return;
@@ -341,9 +355,14 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
 
   static String? _json(ScriptRunResult? result) {
     if (result == null) return null;
-    final lines = const JsonEncoder.withIndent(
-      '  ',
-    ).convert(result.value).split('\n');
+    String text;
+    try {
+      text = const JsonEncoder.withIndent('  ').convert(result.value);
+    } on JsonUnsupportedObjectError {
+      // e.g. NaN: show the value as the runtime prints it.
+      text = result.value.toString();
+    }
+    final lines = text.split('\n');
     if (lines.length <= maxJsonLines) return lines.join('\n');
     final more = lines.length - maxJsonLines;
     return [...lines.take(maxJsonLines), '… $more more lines'].join('\n');

@@ -5,6 +5,8 @@
 /// Run: `cd module/ui/ui_more && fvm flutter test test/src/source_list_screen`.
 /// ScaffoldScreen shimmers forever, so interactions are followed by
 /// [pumpFrames] instead of pumpAndSettle (see CLAUDE.md).
+import 'dart:async';
+
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
@@ -310,4 +312,36 @@ void main() {
       verifyNever(() => registry.save(any()));
     },
   );
+
+  testWidgets('two fast switches keep both changes', (tester) async {
+    final gate = Completer<void>();
+    when(
+      () => updateSources.updateSources(sources: any(named: 'sources')),
+    ).thenAnswer((_) => gate.future);
+
+    final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+    final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+    gate.complete();
+    await Future.wait([first, second]);
+
+    final calls = verify(
+      () => updateSources.updateSources(sources: captureAny(named: 'sources')),
+    ).captured.cast<List<SourceExternal>>();
+    expect(calls.last.map((e) => e.name), ['Manga Dex']);
+  });
+
+  testWidgets('a failed save goes back', (tester) async {
+    when(
+      () => updateSources.updateSources(sources: any(named: 'sources')),
+    ).thenAnswer((_) async => throw Exception('disk full'));
+
+    await cubit.toggle(name: 'Asura Scans', enabled: false);
+
+    expect(cubit.state.enabledNames, {
+      'Manga Dex',
+      'Asura Scans',
+      'Weeb Central',
+    });
+    expect(cubit.state.message, contains('disk full'));
+  });
 }
