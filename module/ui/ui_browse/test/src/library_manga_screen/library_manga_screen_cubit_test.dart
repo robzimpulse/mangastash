@@ -2,8 +2,11 @@
 // state's addMangaError (invalid URL, unknown source host, use-case Error)
 // instead of being silently swallowed, and successful adds must not duplicate
 // an already-saved manga.
+// Also covers a failed library write (issue #286).
 //
 // Run with: fvm flutter test test/src/library_manga_screen/library_manga_screen_cubit_test.dart
+import 'dart:async';
+
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
@@ -12,6 +15,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:ui_browse/src/library_manga_screen/library_manga_screen_cubit.dart';
 import 'package:ui_browse/src/library_manga_screen/library_manga_screen_state.dart';
+import 'package:ui_browse/src/util/library_failure.dart';
 import '../../mock/mock.dart';
 
 void main() {
@@ -22,6 +26,7 @@ void main() {
 
   late MockGetMangaFromUrlUseCase getMangaFromUrlUseCase;
   late MockAddToLibraryUseCase addToLibraryUseCase;
+  late MockRemoveFromLibraryUseCase removeFromLibraryUseCase;
   late LibraryMangaScreenCubit cubit;
 
   setUp(() {
@@ -38,6 +43,7 @@ void main() {
     when(
       () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
     ).thenAnswer((_) async => Success<bool>(true));
+    removeFromLibraryUseCase = MockRemoveFromLibraryUseCase();
 
     cubit = LibraryMangaScreenCubit(
       getMangaFromUrlUseCase: getMangaFromUrlUseCase,
@@ -45,7 +51,7 @@ void main() {
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
-      removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+      removeFromLibraryUseCase: removeFromLibraryUseCase,
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       listenSourcesUseCase: mockListenSourcesUseCase(),
     );
@@ -164,6 +170,76 @@ void main() {
         () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
       );
       expect(cubit.state.addMangaError, isNull);
+    });
+  });
+
+  group('LibraryMangaScreenCubit library failures (#286)', () {
+    const manga = Manga(id: 'm-1', source: 'Manga Dex');
+    const url = 'https://asurascans.com/comics/solo-swordmaster-3ec3b16f';
+    final error = Exception('write failed');
+    final failedRemove = LibraryFailure(isRemoving: true, error: error);
+
+    test('remove waits and reports a failure', () async {
+      final written = Completer<Result<bool>>();
+      when(
+        () => removeFromLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) => written.future);
+
+      var isDone = false;
+      final removing = cubit.remove(manga: manga).then((_) => isDone = true);
+      await pumpEventQueue();
+      expect(isDone, isFalse);
+
+      written.complete(Error<bool>(error));
+      await removing;
+
+      expect(cubit.state.libraryFailure, failedRemove);
+    });
+
+    test('the same failure twice is reported twice', () async {
+      when(
+        () => removeFromLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) async => Error<bool>(error));
+      final failures = <LibraryFailure?>[];
+      final subscription = cubit.stream
+          .map((e) => e.libraryFailure)
+          .distinct()
+          .listen(failures.add);
+      addTearDown(subscription.cancel);
+
+      await cubit.remove(manga: manga);
+      await cubit.remove(manga: manga);
+      await pumpEventQueue();
+
+      expect(failures, [null, failedRemove, null, failedRemove]);
+    });
+
+    test('a failed write after a good url is a library failure', () async {
+      when(
+        () => getMangaFromUrlUseCase.execute(
+          source: any(named: 'source'),
+          url: any(named: 'url'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async => Success<Manga>(manga));
+      when(
+        () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) async => Error<bool>(error));
+
+      await cubit.add(url: url);
+
+      expect(
+        cubit.state.libraryFailure,
+        LibraryFailure(isRemoving: false, error: error),
+      );
+      expect(cubit.state.addMangaError, isNull);
+    });
+
+    test('a bad url keeps its own error', () async {
+      await cubit.add(url: 'not a url');
+
+      expect(cubit.state.addMangaError, isNotNull);
+      expect(cubit.state.libraryFailure, isNull);
     });
   });
 

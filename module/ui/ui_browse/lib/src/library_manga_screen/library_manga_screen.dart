@@ -110,19 +110,34 @@ class _LibraryMangaScreenState extends State<LibraryMangaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<LibraryMangaScreenCubit, LibraryMangaScreenState>(
-      // A failed add-by-URL (invalid URL, unknown source, fetch error) is
-      // transient feedback about an action, not a grid state — surface it as
-      // a snackbar instead of leaving the user without any response (#121).
-      listenWhen: (prev, curr) => prev.addMangaError != curr.addMangaError,
-      listener: (context, state) {
-        final error = state.addMangaError;
-        if (error == null) return;
-        // Strip the "Exception: " noise from `toString()` so the snackbar
-        // reads "Failed to add manga: Unsupported manga url: …".
-        final message = error.toString().replaceFirst('Exception: ', '');
-        context.showSnackBar(message: 'Failed to add manga: $message');
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<LibraryMangaScreenCubit, LibraryMangaScreenState>(
+          // A failed add-by-URL (invalid URL, unknown source, fetch error) is
+          // transient feedback about an action, not a grid state — surface it
+          // as a snackbar instead of leaving the user without any response
+          // (#121).
+          listenWhen: (prev, curr) => prev.addMangaError != curr.addMangaError,
+          listener: (context, state) {
+            final error = state.addMangaError;
+            if (error == null) return;
+            // Strip the "Exception: " noise from `toString()` so the snackbar
+            // reads "Failed to add manga: Unsupported manga url: …".
+            final message = error.toString().replaceFirst('Exception: ', '');
+            context.showSnackBar(message: 'Failed to add manga: $message');
+          },
+        ),
+        BlocListener<LibraryMangaScreenCubit, LibraryMangaScreenState>(
+          listenWhen: (prev, curr) {
+            return prev.libraryFailure != curr.libraryFailure;
+          },
+          listener: (context, state) {
+            final failure = state.libraryFailure;
+            if (failure == null) return;
+            context.showSnackBar(message: failure.message);
+          },
+        ),
+      ],
       child: ScaffoldScreen(
         appBar: AppBar(
           title: _title(context: context),

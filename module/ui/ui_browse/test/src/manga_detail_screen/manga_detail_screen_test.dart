@@ -122,6 +122,7 @@ void main() {
     MockGetMangaUseCase? getMangaUseCase,
     MockSearchChapterUseCase? searchChapterUseCase,
     MockSearchMangaUseCase? searchMangaUseCase,
+    MockAddToLibraryUseCase? addToLibraryUseCase,
   }) {
     final listenDownloadedChapterUseCase = MockListenDownloadedChapterUseCase();
     when(
@@ -146,7 +147,7 @@ void main() {
       getMangaUseCase: getMangaUseCase ?? MockGetMangaUseCase(),
       searchMangaUseCase: searchMangaUseCase ?? MockSearchMangaUseCase(),
       searchChapterUseCase: searchChapterUseCase ?? MockSearchChapterUseCase(),
-      addToLibraryUseCase: MockAddToLibraryUseCase(),
+      addToLibraryUseCase: addToLibraryUseCase ?? MockAddToLibraryUseCase(),
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
@@ -230,6 +231,54 @@ void main() {
     verification.called(greaterThan(0));
     return verification.captured.cast<String>();
   }
+
+  testWidgets('a failed add shows a message and keeps the heart (#286)', (
+    tester,
+  ) async {
+    registerFallbackValue(const Manga());
+    final addToLibraryUseCase = MockAddToLibraryUseCase();
+    when(
+      () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(Exception('write failed')));
+    cubit = buildCubit(addToLibraryUseCase: addToLibraryUseCase);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.favorite_outline));
+    await pumpFrames(tester);
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Could not add to library'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_outline), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsNothing);
+  });
+
+  testWidgets('the same failure twice shows two messages (#286)', (
+    tester,
+  ) async {
+    registerFallbackValue(const Manga());
+    // One object, so both failures are equal: only the clear between the two
+    // changes lets the second one reach the listener.
+    final error = Exception('write failed');
+    final addToLibraryUseCase = MockAddToLibraryUseCase();
+    when(
+      () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(error));
+    cubit = buildCubit(addToLibraryUseCase: addToLibraryUseCase);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.favorite_outline));
+    await pumpFrames(tester);
+    expect(find.text('Could not add to library'), findsOneWidget);
+
+    // Past the snackbar's display time, then its exit animation.
+    await tester.pump(const Duration(seconds: 5));
+    await pumpFrames(tester);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.favorite_outline));
+    await pumpFrames(tester);
+    expect(find.text('Could not add to library'), findsOneWidget);
+  });
 
   group('download menu (#119)', () {
     // Spec §4: "Chapter-list fetch fails -> abort + snackbar, enqueue

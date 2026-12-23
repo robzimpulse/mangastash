@@ -5,6 +5,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/foundation.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
+import '../util/library_failure.dart';
 import 'library_manga_screen_state.dart';
 
 class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
@@ -79,8 +80,26 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
     }
   }
 
-  void remove({required Manga manga}) {
-    _removeFromLibraryUseCase.execute(manga: manga);
+  /// Removes [manga] from the library. A failure is emitted as
+  /// [LibraryMangaScreenState.libraryFailure].
+  Future<void> remove({required Manga manga}) async {
+    emit(state.copyWith(libraryFailure: () => null));
+    final result = await _removeFromLibraryUseCase.execute(manga: manga);
+    if (result is Error<bool>) {
+      _reportLibraryFailure(isRemoving: true, error: result.error);
+    }
+  }
+
+  void _reportLibraryFailure({
+    required bool isRemoving,
+    required Exception error,
+  }) {
+    emit(
+      state.copyWith(
+        libraryFailure: () =>
+            LibraryFailure(isRemoving: isRemoving, error: error),
+      ),
+    );
   }
 
   /// Enqueues [manga] and its full chapter list for prefetching — the same
@@ -111,7 +130,8 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
   /// — surfaced as a snackbar by the screen — instead of being silently
   /// swallowed. A successful (or duplicate) add clears any previous error so
   /// a later equal-value failure still emits (bloc suppresses ==-equal
-  /// states and Exception compares by identity).
+  /// states and Exception compares by identity). A failed library write after
+  /// a good fetch emits [LibraryMangaScreenState.libraryFailure].
   Future<void> add({required String url}) async {
     final uri = Uri.tryParse(url);
     final source = uri?.source;
@@ -133,10 +153,13 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
       final alreadySaved = state.mangas
           .map((e) => e.id)
           .contains(result.data.id);
-      if (!alreadySaved) {
-        _addToLibraryUseCase.execute(manga: result.data);
-      }
       _clearAddMangaError();
+      if (alreadySaved) return;
+      emit(state.copyWith(libraryFailure: () => null));
+      final written = await _addToLibraryUseCase.execute(manga: result.data);
+      if (written is Error<bool>) {
+        _reportLibraryFailure(isRemoving: false, error: written.error);
+      }
       return;
     }
 

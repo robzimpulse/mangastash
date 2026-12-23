@@ -4,6 +4,8 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../util/library_failure.dart';
+
 class MangaGridWidgetState extends Equatable {
   final bool isLoading;
   final Exception? error;
@@ -20,6 +22,10 @@ class MangaGridWidgetState extends Equatable {
   /// BrowseMangaScreenState.pendingLibraryMangaIds).
   final Set<String> pendingLibraryMangaIds;
 
+  /// The last library change that failed; the screen shows it once. Null again
+  /// when the next change starts.
+  final LibraryFailure? libraryFailure;
+
   const MangaGridWidgetState({
     this.isLoading = false,
     this.error,
@@ -31,6 +37,7 @@ class MangaGridWidgetState extends Equatable {
     this.libraryMangaIds = const {},
     this.prefetchedMangaIds = const {},
     this.pendingLibraryMangaIds = const {},
+    this.libraryFailure,
   });
 
   @override
@@ -45,6 +52,7 @@ class MangaGridWidgetState extends Equatable {
     libraryMangaIds,
     prefetchedMangaIds,
     pendingLibraryMangaIds,
+    libraryFailure,
   ];
 
   MangaGridWidgetState copyWith({
@@ -58,6 +66,7 @@ class MangaGridWidgetState extends Equatable {
     Set<String>? prefetchedMangaIds,
     Set<String>? libraryMangaIds,
     Set<String>? pendingLibraryMangaIds,
+    ValueGetter<LibraryFailure?>? libraryFailure,
   }) {
     return MangaGridWidgetState(
       isLoading: isLoading ?? this.isLoading,
@@ -71,6 +80,8 @@ class MangaGridWidgetState extends Equatable {
       prefetchedMangaIds: prefetchedMangaIds ?? this.prefetchedMangaIds,
       pendingLibraryMangaIds:
           pendingLibraryMangaIds ?? this.pendingLibraryMangaIds,
+      libraryFailure:
+          libraryFailure != null ? libraryFailure() : this.libraryFailure,
     );
   }
 }

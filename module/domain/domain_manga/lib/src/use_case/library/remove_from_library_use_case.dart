@@ -3,6 +3,7 @@ import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga/entity_manga.dart';
 
+import '../../exception/source_disabled_exception.dart';
 import '../source/listen_sources_use_case.dart';
 
 /// Removes a manga row from the library. Removing is refused (no DB write)
@@ -36,15 +37,15 @@ class RemoveFromLibraryUseCase {
           const <String>[],
     };
     if (!enabled.contains(source)) {
-      return Error(Exception('Source $source is disabled'));
+      return Error(SourceDisabledException(sourceName: source));
     }
 
     try {
       await _libraryDao.remove(mangaId);
       return Success(true);
     } catch (e, st) {
-      // The callers drop the Error. An entry with `error` also goes to the
-      // crash reporter (LogBoxBridge).
+      // The screens show the Error to the user. An entry with `error` also
+      // goes to the crash reporter (LogBoxBridge).
       _logBox.log(
         'Failed to remove manga from library',
         extra: {'source': source, 'mangaId': mangaId},

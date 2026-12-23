@@ -18,6 +18,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:ui_browse/src/search_manga_screen/search_manga_screen_cubit.dart';
+import 'package:ui_browse/src/util/library_failure.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_cubit.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_state.dart';
 
@@ -33,6 +34,84 @@ void main() {
     registerFallbackValue(
       const SourceSearchMangaParameter(source: '', parameter: SearchMangaParameter()),
     );
+  });
+
+  group('library failures (#286)', () {
+    const manga = Manga(id: 'm-1', source: 'Manga Dex');
+    final error = Exception('write failed');
+    final failedAdd = LibraryFailure(isRemoving: false, error: error);
+    late MockAddToLibraryUseCase addToLibraryUseCase;
+    late MockRemoveFromLibraryUseCase removeFromLibraryUseCase;
+    late MangaGridWidgetCubit cubit;
+
+    setUp(() {
+      addToLibraryUseCase = MockAddToLibraryUseCase();
+      removeFromLibraryUseCase = MockRemoveFromLibraryUseCase();
+      when(
+        () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) async => Error<bool>(error));
+      when(
+        () => removeFromLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) async => Error<bool>(error));
+      cubit = MangaGridWidgetCubit(
+        parentCubit: mockSearchMangaScreenCubit(),
+        listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+        listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+        listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+        searchMangaUseCase: MockSearchMangaUseCase(),
+        recrawlUseCase: MockRecrawlUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        removeFromLibraryUseCase: removeFromLibraryUseCase,
+        addToLibraryUseCase: addToLibraryUseCase,
+      );
+      addTearDown(cubit.close);
+    });
+
+    test('a failed add is in the state', () async {
+      await cubit.addToLibrary(manga: manga);
+
+      expect(cubit.state.libraryFailure, failedAdd);
+      expect(cubit.state.libraryMangaIds, isEmpty);
+      expect(cubit.state.pendingLibraryMangaIds, isEmpty);
+    });
+
+    test('a failed remove is in the state', () async {
+      cubit.emit(cubit.state.copyWith(libraryMangaIds: {'m-1'}));
+
+      await cubit.addToLibrary(manga: manga);
+
+      expect(
+        cubit.state.libraryFailure,
+        LibraryFailure(isRemoving: true, error: error),
+      );
+    });
+
+    test('the same failure twice is reported twice', () async {
+      final failures = <LibraryFailure?>[];
+      final subscription = cubit.stream
+          .map((e) => e.libraryFailure)
+          .distinct()
+          .listen(failures.add);
+      addTearDown(subscription.cancel);
+
+      await cubit.addToLibrary(manga: manga);
+      await cubit.addToLibrary(manga: manga);
+      await pumpEventQueue();
+
+      expect(failures, [null, failedAdd, null, failedAdd]);
+    });
+
+    test('a successful change clears the failure', () async {
+      await cubit.addToLibrary(manga: manga);
+      when(
+        () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+      ).thenAnswer((_) async => Success<bool>(true));
+
+      await cubit.addToLibrary(manga: manga);
+
+      expect(cubit.state.libraryFailure, isNull);
+    });
   });
 
   test('recrawl opens the url for the built-in MangaDex source', () async {

@@ -8,13 +8,12 @@ import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
-
 import 'package:ui_browse/src/library_manga_screen/library_manga_screen.dart';
 import 'package:ui_browse/src/library_manga_screen/library_manga_screen_cubit.dart';
+import 'package:ui_common/ui_common.dart';
 
 import '../../mock/mock.dart';
 
@@ -30,6 +29,7 @@ Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
 
 void main() {
   late MockGetMangaFromUrlUseCase getMangaFromUrlUseCase;
+  late MockRemoveFromLibraryUseCase removeFromLibraryUseCase;
   late LibraryMangaScreenCubit cubit;
 
   setUpAll(() {
@@ -46,13 +46,14 @@ void main() {
       ),
     ]);
     getMangaFromUrlUseCase = MockGetMangaFromUrlUseCase();
+    removeFromLibraryUseCase = MockRemoveFromLibraryUseCase();
     cubit = LibraryMangaScreenCubit(
       getMangaFromUrlUseCase: getMangaFromUrlUseCase,
       addToLibraryUseCase: MockAddToLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
-      removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+      removeFromLibraryUseCase: removeFromLibraryUseCase,
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       listenSourcesUseCase: mockListenSourcesUseCase(),
     );
@@ -62,9 +63,20 @@ void main() {
   Future<void> pumpScreen(WidgetTester tester) {
     return tester.pumpWidget(
       MaterialApp(
+        // The grid sizes itself off ResponsiveBreakpoints.
+        builder:
+            (context, child) => ResponsiveBreakpoints.builder(
+              breakpoints: const [
+                Breakpoint(start: 0, end: double.infinity, name: MOBILE),
+              ],
+              child: child ?? const SizedBox.shrink(),
+            ),
         home: BlocProvider.value(
           value: cubit,
-          child: LibraryMangaScreen(imagesCacheManager: _NullCacheManager()),
+          child: LibraryMangaScreen(
+            imagesCacheManager: _NullCacheManager(),
+            onTapMangaMenu: (_) async => MangaMenu.library,
+          ),
         ),
       ),
     );
@@ -102,6 +114,26 @@ void main() {
       find.textContaining('Failed to add manga: network failed'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a failed remove shows a message (#286)', (tester) async {
+    registerFallbackValue(const Manga());
+    when(
+      () => removeFromLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(Exception('write failed')));
+    await pumpScreen(tester);
+    cubit.emit(
+      cubit.state.copyWith(
+        mangas: const [Manga(id: 'm-1', title: 'Solo Leveling')],
+      ),
+    );
+    await pumpFrames(tester);
+
+    await tester.longPress(find.text('Solo Leveling'));
+    await pumpFrames(tester);
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Could not remove from library'), findsOneWidget);
   });
 
   // Issue #124: closing search only flipped isSearchActive — the field kept
