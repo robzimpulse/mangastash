@@ -445,9 +445,11 @@ class DataStorageScreen extends StatelessWidget {
   /// Imports [filePickerUseCase]-picked bytes as a backup; failure shows a
   /// snackbar instead of leaving a stuck loading state.
   void _onTapAddBackupFromExternal(BuildContext context) async {
-    final data = await filePickerUseCase.execute(allowedExtensions: ['sqlite']);
-    if (!context.mounted || data == null) return;
     try {
+      final data = await filePickerUseCase.execute(
+        allowedExtensions: ['sqlite'],
+      );
+      if (!context.mounted || data == null) return;
       await _cubit(context)?.addBackupFromData(data: data);
     } catch (error) {
       log('adding backup from external file failed', error: error);

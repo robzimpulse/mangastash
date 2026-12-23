@@ -23,6 +23,8 @@ class _MockExecutor extends Mock implements Executor {}
 
 class _MockDirectory extends Mock implements fs.Directory {}
 
+class _MockFile extends Mock implements fs.File {}
+
 void main() {
   late Directory tempDir;
   late _MockAppDatabase database;
@@ -102,6 +104,50 @@ void main() {
     );
     expect(Executor.getBackup() == null, isTrue);
     expect(tempDir.listSync(), isEmpty);
+  });
+
+  group('a scratch file that cannot be deleted', () {
+    late _MockFile stuck;
+
+    setUp(() {
+      stuck = _MockFile();
+      when(stuck.exists).thenAnswer((_) async => true);
+      when(stuck.delete).thenThrow(const FileSystemException('delete failed'));
+      final directory = _MockDirectory();
+      when(() => directory.childFile(any())).thenAnswer((invocation) {
+        final name = invocation.positionalArguments.single as String;
+        if (name.endsWith('-journal')) return stuck;
+        return LocalFileSystem().directory(tempDir.path).childFile(name);
+      });
+      when(
+        () => executor.databaseDirectory(),
+      ).thenAnswer((_) async => directory);
+    });
+
+    test('does not hide a rejected backup', () async {
+      final corrupt = Uint8List.fromList(List.generate(64, (i) => i % 256));
+
+      await expectLater(
+        restoreDatabase(data: corrupt, database: database, executor: executor),
+        throwsA(isA<InvalidBackupException>()),
+      );
+      verify(stuck.delete).called(2);
+      expect(tempDir.listSync(), isEmpty);
+    });
+
+    test('does not fail an accepted backup', () async {
+      final bytes = await validDatabaseBytes();
+
+      await restoreDatabase(
+        data: bytes,
+        database: database,
+        executor: executor,
+      );
+
+      verify(stuck.delete).called(2);
+      expect(Executor.getBackup(), equals(bytes));
+      expect(tempDir.listSync(), isEmpty);
+    });
   });
 
   test('reports a damaged database as an invalid backup', () async {

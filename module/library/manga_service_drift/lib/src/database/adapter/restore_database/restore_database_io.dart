@@ -1,3 +1,4 @@
+import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -49,7 +50,11 @@ Future<void> restoreDatabase({
     for (final file in [source, verify]) {
       for (final suffix in const ['', '-journal', '-wal', '-shm']) {
         final scratch = directory.childFile('${file.basename}$suffix');
-        if (await scratch.exists()) await scratch.delete();
+        try {
+          if (await scratch.exists()) await scratch.delete();
+        } on FileSystemException {
+          // A leftover must not replace the result of the restore.
+        }
       }
     }
   }

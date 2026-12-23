@@ -252,6 +252,24 @@ void main() {
     expect(find.text('Success adding backup'), findsNothing);
   });
 
+  testWidgets('file picker failure shows failure snackbar (#263)', (
+    tester,
+  ) async {
+    when(
+      () => filePickerUseCase.execute(
+        allowedExtensions: any(named: 'allowedExtensions'),
+      ),
+    ).thenAnswer((_) async => throw Exception('picker failed'));
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await pumpFrames(tester);
+    await tester.tap(find.text('From File'));
+    await pumpFrames(tester);
+
+    expect(find.text('Failed adding backup'), findsOneWidget);
+  });
+
   testWidgets('delete failure shows failure snackbar (#221)', (tester) async {
     final file = backupDir.childFile('1000.sqlite');
     file.writeAsStringSync('backup');
