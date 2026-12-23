@@ -8,6 +8,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:feature_common/feature_common.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_more/ui_more.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'route_path.dart';
 
@@ -46,7 +47,13 @@ class MoreRouteBuilder extends BaseRouteBuilder {
         parentNavigatorKey: rootNavigatorKey,
         path: MoreRoutePath.aboutUs,
         name: MoreRoutePath.aboutUs,
-        builder: (context, state) => AboutScreen.create(locator: locator),
+        builder: (context, state) => AboutScreen.create(
+          locator: locator,
+          icon: const AssetImage('assets/branding/icon.png'),
+          onOpenLink: (uri) {
+            return launchUrl(uri, mode: LaunchMode.externalApplication);
+          },
+        ),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
