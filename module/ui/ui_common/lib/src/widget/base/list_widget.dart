@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
+import '../base/absorber_offset_mixin.dart';
 import '../base/next_page_notification_widget.dart';
 import '../base/shimmer_loading_widget.dart';
 
@@ -85,28 +86,10 @@ class ListWidget<T> extends StatefulWidget {
   State<ListWidget<T>> createState() => _ListWidgetState<T>();
 }
 
-class _ListWidgetState<T> extends State<ListWidget<T>> {
-  final ValueNotifier<double> offset = ValueNotifier(0);
-
+class _ListWidgetState<T> extends State<ListWidget<T>>
+    with AbsorberOffsetMixin {
   @override
-  void initState() {
-    super.initState();
-    offset.value = widget.absorber?.layoutExtent ?? 0;
-  }
-
-  @override
-  void didUpdateWidget(covariant ListWidget<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.absorber != widget.absorber) {
-      offset.value = widget.absorber?.layoutExtent ?? 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    offset.dispose();
-    super.dispose();
-  }
+  SliverOverlapAbsorberHandle? get absorber => widget.absorber;
 
   @override
   Widget build(BuildContext context) {

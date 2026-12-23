@@ -161,6 +161,60 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     });
 
+    test('a self-closing svg does not swallow the page (#267)', () {
+      expect(
+        trimPageHtml('<p>a</p><svg/><p>b</p>'),
+        '<p>a</p><p>b</p>',
+      );
+      expect(
+        trimPageHtml('<p>a</p><svg data-x="1 > 0" /><p>b</p>'),
+        '<p>a</p><p>b</p>',
+      );
+    });
+
+    test('a nested svg is dropped with its parent (#267)', () {
+      expect(
+        trimPageHtml('<svg><svg></svg><path/></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+      expect(
+        trimPageHtml('<svg><svg/><path/></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+    });
+
+    test('an svg tag inside a comment is not counted (#267)', () {
+      expect(
+        trimPageHtml('<svg><!-- <svg> --></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+      expect(
+        trimPageHtml('<svg><!-- </svg> --><path/></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+      expect(trimPageHtml('<p>a</p><svg><!-- </svg><p>b</p>'), '<p>a</p>');
+    });
+
+    test('a script that ends in /> still needs its closing tag', () {
+      expect(trimPageHtml('<script/>x</script><p>b</p>'), '<p>b</p>');
+    });
+
+    test('an unclosed svg ends the text', () {
+      expect(trimPageHtml('<p>a</p><svg><path/><p>b</p>'), '<p>a</p>');
+      expect(trimPageHtml('<p>a</p><svg><svg></svg><p>b</p>'), '<p>a</p>');
+    });
+
+    test('many nested svgs stay linear', () {
+      final watch = Stopwatch()..start();
+
+      expect(trimPageHtml('<svg>' * 100000), '');
+      expect(trimPageHtml('${'<svg>' * 100000}${'</svg>' * 100000}b'), 'b');
+      expect(trimPageHtml('<svg/>' * 100000), '');
+      expect(trimPageHtml('<svg a="' * 100000), '');
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('unterminated blocks and comments drop the rest without hanging', () {
       final watch = Stopwatch()..start();
 

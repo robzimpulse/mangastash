@@ -14,7 +14,7 @@ ChapterData _$ChapterDataFromJson(Map<String, dynamic> json) => ChapterData(
       : ChapterDataAttributes.fromJson(
           json['attributes'] as Map<String, dynamic>,
         ),
-  Relationship.from(json['relationships'] as List),
+  Relationship.from(json['relationships'] as List?),
 );
 
 Map<String, dynamic> _$ChapterDataToJson(ChapterData instance) =>

@@ -35,7 +35,7 @@ describe('identity', () => {
       meta.iconUrl,
       'https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg',
     );
-    assert.equal(meta.version, 4);
+    assert.equal(meta.version, 5);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com', 'cdn.manhuaplus.com']);
     assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
@@ -226,6 +226,22 @@ describe('chapters', () => {
   });
 });
 
+test('an empty data-src falls back to src', async () => {
+  const img = '<img data-src="" src="/c.jpg">';
+  const cards = `<div class="slider__item"><div class="item__wrap">
+      <div class="slider__thumb">${img}</div><a href="/manga/a/">A</a></div></div>
+    <div class="page-item-detail"><div class="item-thumb">
+      <a href="/manga/b/" title="B">${img}</a></div></div>`;
+  const { items } = await runPage(SCRIPT, 'search', cards);
+  assert.deepEqual(
+    items.map((i) => i.coverUrl),
+    ['https://manhuaplus.com/c.jpg', 'https://manhuaplus.com/c.jpg'],
+  );
+
+  const manga = await runPage(SCRIPT, 'manga', `<div class="tab-summary">${img}</div>`);
+  assert.equal(manga.coverUrl, 'https://manhuaplus.com/c.jpg');
+});
+
 describe('reader', () => {
   test('parses real srcs', async () => {
     assert.deepEqual(await page('images', 'reader'), [
@@ -235,7 +251,7 @@ describe('reader', () => {
     ]);
   });
 
-  test('copies lazyload data-src into src before reading', async () => {
+  test('reads lazyload data-src before src', async () => {
     const html = `<div class="reading-content">
       <img class="wp-manga-chapter-img" src="data:image/gif;base64,R0lGOD" data-src="
         https://cdn.mhpcdn.com/a/1.jpg ">
@@ -249,6 +265,23 @@ describe('reader', () => {
       'https://manhuaplus.com/wp-content/uploads/a/2.jpg',
       'https://cdn.mhpcdn.com/a/3.jpg',
     ]);
+  });
+
+  test('blank reader images are dropped', async () => {
+    const html = `<div class="reading-content">
+      <img data-src="https://cdn.mhpcdn.com/1.jpg">
+      <img data-src=" " src="">
+      <img data-src="https://cdn.mhpcdn.com/2.jpg"></div>`;
+    assert.deepEqual(await runPage(SCRIPT, 'images', html), [
+      'https://cdn.mhpcdn.com/1.jpg',
+      'https://cdn.mhpcdn.com/2.jpg',
+    ]);
+  });
+
+  test('a blank data-src keeps the src of a reader image', async () => {
+    const html = `<div class="reading-content">
+      <img data-src="" src="https://cdn.mhpcdn.com/1.jpg"></div>`;
+    assert.deepEqual(await runPage(SCRIPT, 'images', html), ['https://cdn.mhpcdn.com/1.jpg']);
   });
 
   test('returns [] when reader container exists with no images (just-posted empty chapter)', async () => {

@@ -206,6 +206,7 @@ class DomainMangaRegistrar extends Registrar {
         registry: locator(),
         mangaDao: locator(),
         logBox: locator(),
+        getMangaUseCase: locator(),
       ),
     );
     locator.registerFactory(

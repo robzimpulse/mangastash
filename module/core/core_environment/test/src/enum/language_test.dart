@@ -13,6 +13,21 @@ void main() {
       expect(Language.fromCode(null), equals(Language.english));
     });
 
+    test('fromCode maps the MangaDex region and script codes (#267)', () {
+      for (final (code, language) in [
+        ('pt-br', Language.portuguese),
+        ('es-la', Language.spanish),
+        ('zh', Language.zhHans),
+        ('zh-ro', Language.zhHans),
+        ('zh-hk', Language.zhHant),
+        ('ja-ro', Language.japanese),
+        ('zh_Hans', Language.zhHans),
+        ('xx-yy', Language.english),
+      ]) {
+        expect(Language.fromCode(code), language, reason: code);
+      }
+    });
+
     test('fromName returns correct language', () {
       expect(Language.fromName('English'), equals(Language.english));
       expect(Language.fromName('Indonesian'), equals(Language.indonesia));
@@ -39,6 +54,12 @@ void main() {
     test('flag returns CountryFlag widget', () {
       final flag = Language.english.flag();
       expect(flag, isNotNull);
+    });
+
+    test('flag knows both Chinese scripts (#267)', () {
+      expect(Language.zhHans.flag().flagCode, 'cn');
+      expect(Language.zhHant.flag().flagCode, 'hk');
+      expect(Language.portuguese.flag().flagCode, 'pt');
     });
 
     test('sorted returns list ordered by name', () {

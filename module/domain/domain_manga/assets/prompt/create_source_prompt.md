@@ -65,7 +65,7 @@ Return at least a `title` and an absolute `webUrl` for every manga and chapter; 
 
 - `ctx.waitFor(selector, timeoutMs)`: async; polls `doc.querySelector(selector)` and resolves with the first match, rejects after `timeoutMs` (default 10000). Use it when content is rendered late.
 - `ctx.sleep(ms)`: async delay.
-- `ctx.absUrl(href)`: resolves a (possibly relative) URL against `baseUrl`; returns `null` for `null` or `undefined`. Use it for every `webUrl`, `coverUrl` and image URL.
+- `ctx.absUrl(href)`: resolves a (possibly relative) URL against `baseUrl`; returns `null` for `null`, `undefined` or blank text. Use it for every `webUrl`, `coverUrl` and image URL.
 - `ctx.searchTerm`: the user's search text (may be `undefined`).
 
 # Probe the live site
@@ -75,7 +75,7 @@ Before you write a selector, look at the real site. The app parses the DOM after
 ## Tools
 
 - Web fetch or browser tool: fetch each page below and inspect the rendered markup.
-- Shell: prefer headless Chrome, `chrome --headless --dump-dom --virtual-time-budget=10000 --user-agent="{{user_agent}}" <url>`. Use `curl -A "{{user_agent}}" -sI <url>` only for status codes, headers and raw HTML.
+- Shell: prefer headless Chrome, `chrome --headless --dump-dom --virtual-time-budget=10000 --user-agent="{{user_agent}}" <url>`. Use `curl -A "{{user_agent}}" -s <url>` only for raw HTML, and `curl -A "{{user_agent}}" -sI <url>` only for status codes and headers.
 - Neither: stop and ask the user to paste the page source (rendered DOM from DevTools → Elements → Copy outerHTML) of each page listed below.
 
 Always send this User-Agent, the one the app sends: `{{user_agent}}`. Sites (and Cloudflare) decide by User-Agent, so a probe with a different one can disagree with the app.

@@ -14,6 +14,7 @@ import 'package:responsive_framework/responsive_framework.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
+import 'absorber_offset_mixin.dart';
 import 'next_page_notification_widget.dart';
 import 'shimmer_loading_widget.dart';
 
@@ -59,22 +60,10 @@ class GridWidget<T> extends StatefulWidget {
   State<GridWidget<T>> createState() => _GridWidgetState<T>();
 }
 
-class _GridWidgetState<T> extends State<GridWidget<T>> {
-  final ValueNotifier<double> offset = ValueNotifier(0);
-
+class _GridWidgetState<T> extends State<GridWidget<T>>
+    with AbsorberOffsetMixin {
   @override
-  void initState() {
-    super.initState();
-    offset.value = widget.absorber?.layoutExtent ?? 0;
-  }
-
-  @override
-  void didUpdateWidget(covariant GridWidget<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.absorber != widget.absorber) {
-      offset.value = widget.absorber?.layoutExtent ?? 0;
-    }
-  }
+  SliverOverlapAbsorberHandle? get absorber => widget.absorber;
 
   int _crossAxisCount(BuildContext context) {
     final breakpoint = ResponsiveBreakpoints.of(context);
@@ -82,12 +71,6 @@ class _GridWidgetState<T> extends State<GridWidget<T>> {
     if (breakpoint.isTablet) return 5;
     if (breakpoint.isDesktop) return 8;
     return 12;
-  }
-
-  @override
-  void dispose() {
-    offset.dispose();
-    super.dispose();
   }
 
   @override

@@ -464,6 +464,52 @@ void main() {
     },
   );
 
+  test('clear keeps the cache of another manga (#267)', () async {
+    String keyOf(String mangaId) {
+      return SourceSearchChapterParameter(
+        source: 'Manga Katana',
+        parameter: const SearchChapterParameter(page: 1, limit: 20),
+        mangaId: mangaId,
+      ).toJsonString();
+    }
+
+    when(
+      () => cacheManager.keys,
+    ).thenAnswer((_) async => {keyOf('m1'), keyOf('m2')});
+    when(() => cacheManager.removeFile(any())).thenAnswer((_) async {});
+
+    await useCase.clear(
+      parameter: SourceSearchChapterParameter(
+        source: 'Manga Katana',
+        parameter: const SearchChapterParameter(page: 1, limit: 20),
+        mangaId: 'm1',
+      ),
+    );
+
+    verify(() => cacheManager.removeFile(keyOf('m1'))).called(1);
+    verifyNever(() => cacheManager.removeFile(keyOf('m2')));
+  });
+
+  test('a failed database read returns Error (#267)', () async {
+    when(
+      () => mangaDao.search(ids: any(named: 'ids')),
+    ).thenAnswer((_) async => throw Exception('database is locked'));
+
+    final result = await useCase.execute(
+      parameter: SourceSearchChapterParameter(
+        source: 'Manga Katana',
+        parameter: const SearchChapterParameter(page: 1, limit: 20),
+        mangaId: _mangaId,
+      ),
+    );
+
+    expect(result, isA<Error<Pagination<Chapter>>>());
+    expect(
+      (result as Error<Pagination<Chapter>>).error.toString(),
+      contains('database is locked'),
+    );
+  });
+
   // Issue #206: a moved source never scrapes — the stored chapters are the
   // single page the caller gets (empty when none are stored), with no DB
   // sync and no cache write.

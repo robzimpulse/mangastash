@@ -57,8 +57,15 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
         (e) => emit(state.copyWith(prefetchedMangaIds: e)),
       ),
     );
+    // The parent also emits when the source list changes; only a new parameter
+    // needs a new search (issue #268).
+    var lastParameter = parentCubit.state.parameter;
     addSubscription(
-      parentCubit.stream.distinct().listen((e) => init(parameter: e.parameter)),
+      parentCubit.stream.listen((e) {
+        if (e.parameter == lastParameter) return;
+        lastParameter = e.parameter;
+        init(parameter: e.parameter);
+      }),
     );
   }
 
@@ -246,13 +253,11 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
   /// action no-ops.
   ///
   /// Skips a manga already sitting in the job queue, and stages the enqueued
-  /// id into state synchronously (issue #127 / review on #175). Both are
-  /// load-bearing: job_tables declares no unique key, so a duplicate insert is
-  /// accepted and JobManager runs every row — a second prefetchChapters
-  /// re-fetches the whole chapter list and each prefetchChapter re-downloads
-  /// every image to disk. And mangaIdsStream only refreshes prefetchedMangaIds
-  /// through an async hop, so without the synchronous emit a second tap before
-  /// it fires reads a stale set and duplicates the work.
+  /// id into state synchronously (issue #127 / review on #175):
+  /// mangaIdsStream refreshes prefetchedMangaIds through an async hop, so
+  /// without the emit a second tap before it fires reads a stale set.
+  /// JobDao.add also skips a duplicate, but only while the first job is still
+  /// queued; after that a second enqueue runs the whole work again.
   void download({required Manga manga}) {
     final id = manga.id;
     final source = manga.source?.let(Sources.fromName);

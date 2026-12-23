@@ -77,6 +77,7 @@ class BrowseMangaScreen extends StatefulWidget {
           listenSearchParameterUseCase: locator(),
           getTagsUseCase: locator(),
           recrawlUseCase: locator(),
+          logBox: locator(),
         )..init();
       },
       child: BrowseMangaScreen(

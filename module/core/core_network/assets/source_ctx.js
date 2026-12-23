@@ -10,7 +10,7 @@
  *                                 rejects Error('waitFor timed out: <selector>')
  *                                 after `ms` (default 10000).
  *   - absUrl(href)             -> `href` resolved against `baseUrl`; null for
- *                                 null/undefined input.
+ *                                 null, undefined or blank input.
  *   - searchTerm               -> the user's search text (may be undefined).
  *
  * Errors these helpers raise carry `fromHarness = true`: the harness then posts
@@ -40,7 +40,7 @@ function createSourceCtx({ doc, baseUrl, searchTerm }) {
   };
 
   const absUrl = (href) => {
-    if (href === null || href === undefined) return null;
+    if (href === null || href === undefined || String(href).trim() === '') return null;
     try {
       return new URL(href, baseUrl).href;
     } catch (err) {

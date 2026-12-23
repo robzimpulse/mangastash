@@ -190,6 +190,7 @@ class Chapter extends Equatable {
       title: data.attributes?.title,
       chapter: data.attributes?.chapter,
       volume: data.attributes?.volume,
+      translatedLanguage: data.attributes?.translatedLanguage,
       scanlationGroup:
           scanlation is Relationship<ScanlationGroupDataAttributes>
               ? scanlation.attributes?.name

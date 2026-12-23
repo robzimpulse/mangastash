@@ -30,15 +30,17 @@ class Relationship<T extends Attribute> extends Identifier {
   ) =>
       _$RelationshipToJson(this, toJsonT);
 
-  static List<Relationship> from(List<dynamic> json) {
+  /// Parses the `relationships` list of a MangaDex entity. A missing list
+  /// gives an empty list, and entries of an unknown type are skipped.
+  static List<Relationship> from(List<dynamic>? json) {
     List<Relationship> relationships = [];
-    for (final value in json) {
+    for (final value in json ?? const []) {
       final data = value as Map<String, dynamic>?;
       if (data == null) continue;
       final type = data['type'] as String?;
       if (type == null) continue;
 
-      switch (Include.fromRawValue(type)) {
+      switch (Include.tryFromRawValue(type)) {
         case Include.coverArt:
           relationships.add(
             Relationship<CoverArtDataAttributes>.fromJson(
@@ -103,6 +105,8 @@ class Relationship<T extends Attribute> extends Identifier {
         case Include.user:
           // Not emitted by the MangaDex feeds this app consumes (account
           // endpoints only) — intentionally skipped (issue #131).
+          break;
+        case null:
           break;
       }
     }

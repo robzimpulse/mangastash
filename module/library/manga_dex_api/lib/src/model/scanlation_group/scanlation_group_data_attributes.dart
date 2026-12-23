@@ -18,7 +18,7 @@ class ScanlationGroupDataAttributes extends Attribute {
   final String? description;
   final String? twitter;
   final String? mangaUpdates;
-  final List<String>? focusedLanguages;
+  final List<String?>? focusedLanguages;
   final bool? official;
   final bool? verified;
   final bool? inactive;

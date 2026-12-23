@@ -14,6 +14,9 @@ class FlexibleAppBarBuilder extends StatelessWidget {
     final settings = _flexibleSpaceBarSettings(context);
     if (settings == null) return 0;
     final double delta = settings.maxExtent - settings.minExtent;
+    // A short (landscape) viewport can expand to no more than the collapsed
+    // height: nothing collapses, and the division below has no result (#268).
+    if (delta <= 0) return 0;
     final value = 1.0 - (settings.currentExtent - settings.minExtent) / delta;
     return clampDouble(value, 0.0, 1.0);
   }

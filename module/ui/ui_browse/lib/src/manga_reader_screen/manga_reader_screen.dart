@@ -66,6 +66,7 @@ class MangaReaderScreen extends StatelessWidget {
           prefetchChapterUseCase: locator(),
           getNeighbourChapterUseCase: locator(),
           listenPrefetchChapterConfig: locator(),
+          logBox: locator(),
         )..init();
       },
       child: MangaReaderScreen(
@@ -131,45 +132,48 @@ class MangaReaderScreen extends StatelessWidget {
     required Exception error,
   }) {
     return Center(
-      child: Column(
-        children: [
-          Text(error.toString(), textAlign: TextAlign.center),
-          // Issue #206: the source moved away from this chapter's host, so
-          // there is nothing to open or reload — no debug browser for it.
-          if (error is! SourceMovedException) ...[
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: () {
-                final recrawlUrl = recrawlUrlOf(error);
-                if (recrawlUrl != null) {
-                  _onTapRecrawl(context: context, url: recrawlUrl);
-                } else {
-                  _cubit(context)?.init();
-                }
-              },
-              child: const Text('Open Debug Browser'),
-            ),
-          ],
-          // A page that never loaded (issue #115) or a chapter whose reader
-          // container has no images yet (issue #247) is transient: offer
-          // Retry, not Fix source.
-          if (isTransientLoadError(error) ||
-              error is EmptyChapterException) ...[
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => _cubit(context)?.init(useCache: false),
-              child: const Text('Retry'),
-            ),
-          ],
-          if (fixSourceTargetOf(error) case final target?)
-            if (onTapFixSource != null) ...[
-              const SizedBox(height: 8),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(error.toString(), textAlign: TextAlign.center),
+            // Issue #206: the source moved away from this chapter's host, so
+            // there is nothing to open or reload — no debug browser for it.
+            if (error is! SourceMovedException) ...[
+              const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: () => onTapFixSource?.call(target),
-                child: const Text('Fix source'),
+                onPressed: () {
+                  final recrawlUrl = recrawlUrlOf(error);
+                  if (recrawlUrl != null) {
+                    _onTapRecrawl(context: context, url: recrawlUrl);
+                  } else {
+                    _cubit(context)?.init();
+                  }
+                },
+                child: const Text('Open Debug Browser'),
               ),
             ],
-        ],
+            // A page that never loaded (issue #115) or a chapter whose reader
+            // container has no images yet (issue #247) is transient: offer
+            // Retry, not Fix source.
+            if (isTransientLoadError(error) ||
+                error is EmptyChapterException) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => _cubit(context)?.init(useCache: false),
+                child: const Text('Retry'),
+              ),
+            ],
+            if (fixSourceTargetOf(error) case final target?)
+              if (onTapFixSource != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => onTapFixSource?.call(target),
+                  child: const Text('Fix source'),
+                ),
+              ],
+          ],
+        ),
       ),
     );
   }

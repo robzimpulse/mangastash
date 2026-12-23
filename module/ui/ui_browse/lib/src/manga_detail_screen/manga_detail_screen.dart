@@ -442,14 +442,28 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
       builder: (context, state) {
         final uri = state.manga?.webUrl?.let((url) => Uri.tryParse(url));
         if (uri == null) return const SizedBox.shrink();
-        return IconButton(
-          icon: Icon(
-            Icons.share,
-            color: Theme.of(context).appBarTheme.iconTheme?.color,
+        return Builder(
+          builder: (context) => IconButton(
+            icon: Icon(
+              Icons.share,
+              color: Theme.of(context).appBarTheme.iconTheme?.color,
+            ),
+            onPressed: () => _onTapShare(context: context, uri: uri),
           ),
-          onPressed: () => SharePlus.instance.share(ShareParams(uri: uri)),
         );
       },
+    );
+  }
+
+  /// [context] is the button's own: an iPad opens the share popover at its
+  /// position, and share_plus crashes there without one (issue #268).
+  void _onTapShare({required BuildContext context, required Uri uri}) {
+    final sharePositionOrigin = context
+        .findRenderObject()
+        .castOrNull<RenderBox>()
+        .let((box) => box.localToGlobal(Offset.zero) & box.size);
+    SharePlus.instance.share(
+      ShareParams(uri: uri, sharePositionOrigin: sharePositionOrigin),
     );
   }
 

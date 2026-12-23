@@ -12,10 +12,12 @@ enum Include {
 
   const Include(this.rawValue);
 
-  factory Include.fromRawValue(String rawValue) {
-    return Include.values.firstWhere(
-      (e) => e.rawValue == rawValue,
-      orElse: () => Include.coverArt,
-    );
+  /// The value whose [Include.rawValue] is [rawValue], or null for a
+  /// relationship type this app does not know.
+  static Include? tryFromRawValue(String rawValue) {
+    for (final value in Include.values) {
+      if (value.rawValue == rawValue) return value;
+    }
+    return null;
   }
 }

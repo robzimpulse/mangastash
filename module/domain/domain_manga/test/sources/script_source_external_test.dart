@@ -8,6 +8,7 @@
 // evicted first).
 // Run: fvm flutter test test/sources/script_source_external_test.dart
 import 'package:core_network/core_network.dart';
+import 'package:domain_manga/src/extension/scrapped_validation_extension.dart';
 import 'package:domain_manga/src/sources/script_source_external.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -292,6 +293,21 @@ void main() {
           startsWith('Invalid result'),
         ),
       ),
+    );
+  });
+
+  test('images skips null entries (#267)', () async {
+    // An old edited script maps a blank src through ctx.absUrl last, which now
+    // gives null.
+    stubPage('images', ['i1', null, 'i2']);
+    expect(await source.images(url: 'https://p'), ['i1', 'i2']);
+
+    // Only nulls: the empty list ends in the empty-chapter error.
+    stubPage('images', [null, null]);
+    final images = await source.images(url: 'https://p');
+    expect(
+      () => requireChapterImages(images, source: 'My Site', url: 'https://p'),
+      throwsA(isA<EmptyChapterException>()),
     );
   });
 

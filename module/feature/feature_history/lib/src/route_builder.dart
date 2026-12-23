@@ -21,27 +21,16 @@ class HistoryRouteBuilder extends BaseRouteBuilder {
           child: MangaHistoryScreen.create(
             locator: locator,
             onTapChapter: (manga, chapter) {
-              final source = manga.source;
-              final mangaId = manga.id;
-              final chapterId = chapter.id;
-              return context.pushNamed(
-                BrowseRoutePath.chapterDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                  if (chapterId != null) BrowsePathParam.chapterId: chapterId,
-                },
+              return context.pushChapterDetail(
+                source: manga.source,
+                mangaId: manga.id,
+                chapterId: chapter.id,
               );
             },
             onTapManga: (manga) {
-              final source = manga?.source;
-              final mangaId = manga?.id;
-              context.pushNamed(
-                BrowseRoutePath.mangaDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                },
+              context.pushMangaDetail(
+                source: manga?.source,
+                mangaId: manga?.id,
               );
             },
           ),
