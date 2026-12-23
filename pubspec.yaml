@@ -68,6 +68,7 @@ dev_dependencies:
   patrol_finders: ^2.8.2
   flutter_lints: ^5.0.0
   shared_preferences_platform_interface: ^2.4.1
+  url_launcher_platform_interface: ^2.3.2
   drift: ^2.19.1+1
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.8
@@ -75,5 +76,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/branding/icon.png
     - assets/branding/splash_mark.png
 
