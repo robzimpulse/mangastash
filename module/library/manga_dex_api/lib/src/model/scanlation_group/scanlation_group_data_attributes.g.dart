@@ -23,7 +23,7 @@ ScanlationGroupDataAttributes _$ScanlationGroupDataAttributesFromJson(
   json['twitter'] as String?,
   json['mangaUpdates'] as String?,
   (json['focusedLanguages'] as List<dynamic>?)
-      ?.map((e) => e as String)
+      ?.map((e) => e as String?)
       .toList(),
   json['official'] as bool?,
   json['verified'] as bool?,

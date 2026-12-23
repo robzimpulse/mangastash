@@ -14,7 +14,7 @@ AuthorData _$AuthorDataFromJson(Map<String, dynamic> json) => AuthorData(
       : AuthorDataAttributes.fromJson(
           json['attributes'] as Map<String, dynamic>,
         ),
-  Relationship.from(json['relationships'] as List),
+  Relationship.from(json['relationships'] as List?),
 );
 
 Map<String, dynamic> _$AuthorDataToJson(AuthorData instance) =>
