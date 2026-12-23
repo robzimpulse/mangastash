@@ -81,9 +81,12 @@ class AboutScreen extends StatelessWidget {
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
           final info = snapshot.data;
-          final version = info == null
-              ? ''
-              : '${info.version} (${info.buildNumber})';
+          // Empty on web.
+          final build = info?.buildNumber ?? '';
+          final version = [
+            info?.version ?? '',
+            if (build.isNotEmpty) '($build)',
+          ].join(' ');
           return AdaptivePhysicListView(
             children: [
               const SizedBox(height: 24),

@@ -78,6 +78,20 @@ void main() {
     expect(find.text('GitHub'), findsOneWidget);
   });
 
+  testWidgets('shows no empty brackets without a build number', (tester) async {
+    // The web build has no build number.
+    PackageInfo.setMockInitialValues(
+      appName: 'mangastash',
+      packageName: 'com.robzimpulse.mangastash',
+      version: '1.2.3',
+      buildNumber: '',
+      buildSignature: '',
+    );
+    await pumpScreen(tester);
+
+    expect(find.text('1.2.3'), findsOneWidget);
+  });
+
   const links = {
     'Source code': 'https://github.com/robzimpulse/mangastash',
     'Releases': 'https://github.com/robzimpulse/mangastash/releases',
