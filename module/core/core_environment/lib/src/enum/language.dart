@@ -195,11 +195,22 @@ enum Language {
 
   const Language({required this.code, required this.name});
 
+  /// The language of [code]: an own code of this enum or a MangaDex code. A
+  /// region or script that is not known falls back to its base language
+  /// (`pt-br` → Portuguese), and an unknown code to English.
   factory Language.fromCode(String? code) {
-    return Language.values.firstWhere(
-      (e) => e.code == code,
-      orElse: () => Language.english,
-    );
+    return _exact(code) ??
+        _exact(code?.split('-').first) ??
+        Language.english;
+  }
+
+  static Language? _exact(String? code) {
+    return Language.values.firstWhereOrNull((e) => e.code == code) ??
+        switch (code) {
+          'zh' => Language.zhHans,
+          'zh-hk' => Language.zhHant,
+          _ => null,
+        };
   }
 
   factory Language.fromName(String? name) {
@@ -221,11 +232,29 @@ enum Language {
     return null;
   }
 
+  /// The flag of this language. country_flags knows no `zh_Hans` or `zh_Hant`,
+  /// so the two Chinese scripts take a country flag; Hong Kong because `zh-hk`
+  /// is the only MangaDex code for [zhHant].
   CountryFlag flag({
     double? height,
     double? width,
     Key? key,
   }) {
+    final country = switch (this) {
+      Language.zhHans => 'CN',
+      Language.zhHant => 'HK',
+      _ => null,
+    };
+
+    if (country != null) {
+      return CountryFlag.fromCountryCode(
+        country,
+        height: height,
+        width: width,
+        key: key,
+      );
+    }
+
     return CountryFlag.fromLanguageCode(
       code,
       height: height,

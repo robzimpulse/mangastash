@@ -8,8 +8,8 @@
 // runner's cached result).
 //
 // Usage: `await useCase.execute(parameter: p)` → Result<Pagination<Chapter>>;
-// `await useCase.clear(parameter: p)` drops the cached pages and the script
-// results of the chapter-list URL before a refresh.
+// `await useCase.clear(parameter: p)` drops the cached pages of that manga and
+// the script results of its chapter-list URL before a refresh.
 //
 // Moved-source gate (issue #206): when the source no longer serves the
 // stored manga's webUrl host (`movedHostOf` != null), execute() never
@@ -160,6 +160,7 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
       );
       if (key == null) continue;
       if (key.source != parameter.source) continue;
+      if (key.mangaId != parameter.mangaId) continue;
       final paramIgnorePagination = parameter.parameter.copyWith(
         limit: key.parameter.limit,
         offset: key.parameter.offset,
@@ -211,66 +212,65 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
     final source = _registry.fromName(parameter.source);
     final key = '${parameter.toJsonString()}${source?.cacheVersion ?? ''}';
 
-    // Issue #206: a source that no longer serves the stored manga's host is
-    // never scraped — the stored chapters are the one page the caller gets
-    // (an empty page when none are stored), with no sync and no cache write.
-    // This runs before the cache read: the banner in the UI explains the
-    // empty list, so no stale cache entry may answer instead.
-    if (source != null) {
-      final storedRaw = await _mangaDao.search(ids: [parameter.mangaId]);
-      final storedManga = Manga.fromDatabase(storedRaw.firstOrNull);
-      final movedHost = source.movedHostOf(storedManga?.webUrl);
+    try {
+      // Issue #206: a source that no longer serves the stored manga's host is
+      // never scraped — the stored chapters are the one page the caller gets
+      // (an empty page when none are stored), with no sync and no cache write.
+      // This runs before the cache read: the banner in the UI explains the
+      // empty list, so no stale cache entry may answer instead.
+      if (source != null) {
+        final storedRaw = await _mangaDao.search(ids: [parameter.mangaId]);
+        final storedManga = Manga.fromDatabase(storedRaw.firstOrNull);
+        final movedHost = source.movedHostOf(storedManga?.webUrl);
 
-      if (movedHost != null) {
-        final rows = await _chapterDao.search(mangaIds: [parameter.mangaId]);
-        final data = sortChapters(
-          chapters: [
-            for (final row in rows)
-              if (row.chapter case final chapter?)
-                Chapter.fromDrift(chapter, images: row.images),
-          ],
-          parameter: parameter.parameter,
-        );
+        if (movedHost != null) {
+          final rows = await _chapterDao.search(mangaIds: [parameter.mangaId]);
+          final data = sortChapters(
+            chapters: [
+              for (final row in rows)
+                if (row.chapter case final chapter?)
+                  Chapter.fromDrift(chapter, images: row.images),
+            ],
+            parameter: parameter.parameter,
+          );
 
-        return Success(
-          Pagination(
-            data: data,
-            page: parameter.parameter.page,
-            limit: parameter.parameter.limit,
-            total: data.length,
-            hasNextPage: false,
-            sourceUrl: storedManga?.webUrl,
-          ),
-        );
+          return Success(
+            Pagination(
+              data: data,
+              page: parameter.parameter.page,
+              limit: parameter.parameter.limit,
+              total: data.length,
+              hasNextPage: false,
+              sourceUrl: storedManga?.webUrl,
+            ),
+          );
+        }
       }
-    }
 
-    // A corrupt or partially-written cache file must be treated as a miss
-    // (issue #122 sibling, review on #160): this read happens before the
-    // fetch try below and used to escape execute() entirely, stalling the
-    // calling cubit's paging flag forever.
-    Pagination<Chapter>? cached;
-    try {
-      final cache = await _searchChapterCacheManager.getFileFromCache(key);
-      final file = await cache?.file.readAsString(encoding: utf8);
-      cached = file.let((e) {
-        return Pagination.fromJsonString(
-          e,
-          (e) => Chapter.fromJson(e.castOrNull()),
+      // A corrupt or partially-written cache file must be treated as a miss
+      // (issue #122 sibling, review on #160): without its own try the read
+      // would end in an Error instead of a fetch.
+      Pagination<Chapter>? cached;
+      try {
+        final cache = await _searchChapterCacheManager.getFileFromCache(key);
+        final file = await cache?.file.readAsString(encoding: utf8);
+        cached = file.let((e) {
+          return Pagination.fromJsonString(
+            e,
+            (e) => Chapter.fromJson(e.castOrNull()),
+          );
+        });
+      } catch (e, st) {
+        _logBox.log(
+          'Corrupt chapter cache treated as a miss',
+          extra: {'key': key, 'error': e.toString(), 'stack': st.toString()},
+          name: runtimeType.toString(),
         );
-      });
-    } catch (e, st) {
-      _logBox.log(
-        'Corrupt chapter cache treated as a miss',
-        extra: {'key': key, 'error': e.toString(), 'stack': st.toString()},
-        name: runtimeType.toString(),
-      );
-      cached = null;
-    }
+        cached = null;
+      }
 
-    if (cached != null && useCache) return Success(cached);
+      if (cached != null && useCache) return Success(cached);
 
-    try {
       if (source == null) {
         throw DataNotFoundException();
       }

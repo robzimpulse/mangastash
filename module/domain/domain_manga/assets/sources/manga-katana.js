@@ -4,7 +4,7 @@
 //   "name": "Manga Katana",
 //   "baseUrl": "https://mangakatana.com",
 //   "iconUrl": "https://mangakatana.com/favicon.ico",
-//   "version": 1,
+//   "version": 2,
 //   "contract": 1,
 //   "hosts": ["mangakatana.com", "mkcdn.mangakatana.com"],
 //   "timeouts": { "images": 30000 }
@@ -30,6 +30,13 @@
  * Detail-page tags (genre link text) are unchanged.
  */
 const source = {
+  // Helper, not called by the app: the first non-blank address of a lazy-loaded
+  // <img> (or of no image at all). An empty data-src must not hide a good src.
+  firstFilled(img) {
+    const values = [img?.getAttribute('data-src'), img?.getAttribute('src')];
+    return values.find((value) => (value ?? '').trim() !== '') ?? null;
+  },
+
   // params = SearchMangaParameter.toJson(); absent fields arrive as null.
   // Browse (empty title) must hit a real listing: the root search route renders
   // "Not found any results" and the site's small-viewport JS empties the Hot
@@ -63,7 +70,7 @@ const source = {
       const img = item.querySelector('img');
       items.push({
         title: link.textContent.trim(),
-        coverUrl: ctx.absUrl(img?.getAttribute('data-src') ?? img?.getAttribute('src') ?? null),
+        coverUrl: ctx.absUrl(source.firstFilled(img)),
         webUrl: ctx.absUrl(link.getAttribute('href')),
         status: item.querySelector('div.status.ongoing')?.textContent.trim() ?? null,
       });
@@ -97,7 +104,7 @@ const source = {
       ]
         .map((a) => a.textContent.trim())
         .filter((text) => text !== ''),
-      coverUrl: ctx.absUrl(cover?.getAttribute('data-src') ?? cover?.getAttribute('src') ?? null),
+      coverUrl: ctx.absUrl(source.firstFilled(cover)),
     };
   },
 
@@ -124,7 +131,7 @@ const source = {
 
   // The reader <img>s only carry data-src="#" placeholders; the real URLs live
   // in the page's inline `var thzq = [...]` array. Copy each into the matching
-  // placeholder, then drop any that remain "#".
+  // placeholder, then drop any that remain "#" or blank.
   async images(doc, ctx) {
     const query = '#imgs .wrap_img img';
     // Header timeouts.images is 30000.
@@ -139,8 +146,9 @@ const source = {
     }
     return [...doc.querySelectorAll(query)]
       .map((img) => img.getAttribute('data-src'))
-      .filter((src) => src !== null && src !== '#')
-      .map((src) => ctx.absUrl(src));
+      .filter((src) => src !== '#')
+      .map((src) => ctx.absUrl(src))
+      .filter((src) => src !== null);
   },
 
   // Genres are listed on the page searchUrl already opens (nav dropdown on the

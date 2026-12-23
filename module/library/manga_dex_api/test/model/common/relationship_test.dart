@@ -33,4 +33,30 @@ void main() {
       'Artist One',
     );
   });
+
+  test('an unknown relationship is skipped', () {
+    final relationships = Relationship.from([
+      {'type': 'new_type', 'id': 'x', 'attributes': <String, dynamic>{}},
+      {
+        'type': 'cover_art',
+        'id': 'c',
+        'attributes': {'fileName': 'a.jpg'},
+      },
+    ]);
+
+    expect(relationships.map((e) => e.id), ['c']);
+  });
+
+  test('missing relationships give an empty list', () {
+    expect(Relationship.from(null), isEmpty);
+    expect(MangaData.fromJson({'id': 'm'}).relationships, isEmpty);
+  });
+
+  test('focusedLanguages can hold null', () {
+    final attributes = ScanlationGroupDataAttributes.fromJson({
+      'focusedLanguages': ['en', null],
+    });
+
+    expect(attributes.focusedLanguages, ['en', null]);
+  });
 }

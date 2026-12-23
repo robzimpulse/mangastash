@@ -33,8 +33,9 @@ describe('identity', () => {
     assert.equal(meta.baseUrl, 'https://weebcentral.com');
     assert.equal(meta.iconUrl, 'https://weebcentral.com/favicon.ico');
     // 2: chaptersUrl drops the slug segment (A2 of the Android verification of
-    // #115); the version drives the registry's 'update available'.
-    assert.equal(meta.version, 2);
+    // #115); 3: blank reader images are dropped (#267). The version drives the
+    // registry's 'update available'.
+    assert.equal(meta.version, 3);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['weebcentral.com', 'temp.compsci88.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
@@ -345,6 +346,17 @@ describe('reader', () => {
       'https://temp.compsci88.com/manga/One-Piece/1190-001.png',
       'https://temp.compsci88.com/manga/One-Piece/1190-002.png',
       'https://temp.compsci88.com/manga/One-Piece/1190-003.png',
+    ]);
+  });
+
+  test('blank reader images are dropped', async () => {
+    const html = `<section id="chapter-images">
+      <img src="https://temp.compsci88.com/1.png">
+      <img src="">
+      <img src="https://temp.compsci88.com/2.png"></section>`;
+    assert.deepEqual(await runPage(SCRIPT, 'images', html), [
+      'https://temp.compsci88.com/1.png',
+      'https://temp.compsci88.com/2.png',
     ]);
   });
 

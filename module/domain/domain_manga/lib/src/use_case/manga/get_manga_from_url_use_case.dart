@@ -1,7 +1,9 @@
-// GetMangaFromUrlUseCase: series details for a pasted series URL of a
-// scripted source, served from MangaDao when complete, else fetched via
+// GetMangaFromUrlUseCase: series details for a pasted series URL. For a
+// scripted source they are served from MangaDao when complete, else fetched via
 // `SourceExternal.manga(url:)` (issue #115) and validated by
-// requireDetailFields (a failure evicts the runner's cached result).
+// requireDetailFields (a failure evicts the runner's cached result). A
+// MangaDex link has no page to scrape: its manga id goes to GetMangaUseCase
+// (issue #267).
 //
 // Usage: `await useCase.execute(source: s, url: link)`.
 //
@@ -21,18 +23,26 @@ import '../../extension/scrapped_validation_extension.dart';
 import '../../extension/source_moved_extension.dart';
 import '../../manager/source_registry.dart';
 import '../../mixin/sync_mangas_mixin.dart';
+import 'get_manga_use_case.dart';
 
 class GetMangaFromUrlUseCase with SyncMangasMixin {
+  static final RegExp _uuid = RegExp(
+    r'^[0-9a-f-]{36}$',
+    caseSensitive: false,
+  );
+
   final RunSourceScriptUseCase _runner;
   final MangaDao _mangaDao;
   final LogBox _logBox;
   final SourceRegistry _registry;
+  final GetMangaUseCase _getMangaUseCase;
 
   GetMangaFromUrlUseCase({
     required this._runner,
     required this._registry,
     required this._mangaDao,
     required this._logBox,
+    required this._getMangaUseCase,
   });
 
   Future<Manga> _scrapping({
@@ -58,6 +68,19 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
     return manga.copyWith(source: source.name, webUrl: url);
   }
 
+  /// The manga id of a MangaDex link: the UUID after `title` in the path. The
+  /// name and the query that can follow it are ignored.
+  String _mangadexId(String url) {
+    final segments = Uri.tryParse(url)?.pathSegments ?? const <String>[];
+    final id = segments.skipWhile((e) => e != 'title').elementAtOrNull(1);
+
+    if (id == null || !_uuid.hasMatch(id)) {
+      throw Exception('$url is not a MangaDex manga link');
+    }
+
+    return id;
+  }
+
   Future<Result<Manga>> execute({
     required SourceExternal source,
     required String url,
@@ -65,6 +88,15 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
   }) async {
     try {
       final resolved = _registry.fromName(source.name) ?? source;
+
+      if (resolved.builtIn) {
+        return await _getMangaUseCase.execute(
+          source: resolved,
+          mangaId: _mangadexId(url),
+          useCache: useCache,
+        );
+      }
+
       final raw = await _mangaDao.search(webUrls: [url]);
       final manga = Manga.fromDatabase(raw.firstOrNull);
 

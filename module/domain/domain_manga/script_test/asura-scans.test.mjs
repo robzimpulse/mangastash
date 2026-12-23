@@ -31,7 +31,7 @@ describe('identity', () => {
     assert.equal(meta.name, 'Asura Scans');
     assert.equal(meta.baseUrl, 'https://asurascans.com');
     assert.equal(meta.iconUrl, 'https://asurascans.com/images/logo.webp');
-    assert.equal(meta.version, 1);
+    assert.equal(meta.version, 2);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['asurascans.com', 'cdn.asurascans.com']);
     assert.deepEqual(meta.timeouts, { manga: 20000, tags: 20000, images: 30000 });
@@ -49,6 +49,17 @@ describe('reader', () => {
       'https://cdn.asurascans.com/asura-images/chapters/ending-maker/1/001.webp?v=1770499638',
       'https://cdn.asurascans.com/asura-images/chapters/ending-maker/1/002.webp?v=1770499638',
       'https://cdn.asurascans.com/asura-images/chapters/ending-maker/1/003.webp?v=1770499638',
+    ]);
+  });
+
+  test('blank reader images are dropped', async () => {
+    const html = `<div class="select-none">
+      <img data-page-index="0" src="https://cdn.asurascans.com/1.webp">
+      <img data-page-index="1" src=" ">
+      <img data-page-index="2" src="https://cdn.asurascans.com/2.webp"></div>`;
+    assert.deepEqual(await runPage(SCRIPT, 'images', html), [
+      'https://cdn.asurascans.com/1.webp',
+      'https://cdn.asurascans.com/2.webp',
     ]);
   });
 
