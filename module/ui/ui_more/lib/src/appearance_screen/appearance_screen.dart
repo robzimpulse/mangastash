@@ -122,6 +122,8 @@ class AppearanceScreen extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: DropdownButton<DateDisplayFormat>(
                       value: state.dateDisplay.format,
+                      // As high as the text; the default cuts large text.
+                      itemHeight: null,
                       items: [
                         for (final format in DateDisplayFormat.values)
                           DropdownMenuItem(

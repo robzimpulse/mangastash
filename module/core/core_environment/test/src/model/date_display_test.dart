@@ -1,9 +1,11 @@
 // DateDisplay: the text of a date, relative or in the chosen format (#120).
 //
 // Run with: fvm flutter test test/src/model/date_display_test.dart
-// Also with TZ=Asia/Jakarta: in UTC the local time test proves nothing.
 import 'package:core_environment/core_environment.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockDateTime extends Mock implements DateTime {}
 
 void main() {
   final date = DateTime(2026, 12, 3, 9);
@@ -15,15 +17,13 @@ void main() {
     );
   });
 
-  test('a UTC date shows the day of the local time zone', () {
-    final utc = DateTime.utc(2026, 12, 3, 23, 30);
+  test('a date shows the day of the local time zone', () {
+    // CI runs in UTC, where a real date has the same day before and after
+    // `toLocal`.
+    final date = _MockDateTime();
+    when(date.toLocal).thenReturn(DateTime(2026, 12, 4));
 
-    for (final format in DateDisplayFormat.values) {
-      expect(format.format(utc), format.format(utc.toLocal()));
-    }
-    if (utc.toLocal().day == 4) {
-      expect(DateDisplayFormat.yearMonthDay.format(utc), '2026-12-04');
-    }
+    expect(DateDisplayFormat.yearMonthDay.format(date), '2026-12-04');
   });
 
   test('the default is relative', () {

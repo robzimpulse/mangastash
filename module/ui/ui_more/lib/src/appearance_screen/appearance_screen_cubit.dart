@@ -15,7 +15,12 @@ class AppearanceScreenCubit extends Cubit<AppearanceScreenState>
     required ListenThemeUseCase listenThemeUseCase,
     required this._updateDateDisplayUseCase,
     required ListenDateDisplayUseCase listenDateDisplayUseCase,
-  })  : super(initialState) {
+  })  : super(
+          // Stored setting in the first frame; the stream gives it later.
+          initialState.copyWith(
+            dateDisplay: listenDateDisplayUseCase.dateDisplayStream.value,
+          ),
+        ) {
     addSubscription(
       listenThemeUseCase.themeDataStream.distinct().listen(_updateThemeData),
     );

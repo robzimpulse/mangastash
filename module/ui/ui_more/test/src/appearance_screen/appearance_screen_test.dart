@@ -3,6 +3,7 @@
 // Run with:
 // fvm flutter test test/src/appearance_screen/appearance_screen_test.dart
 import 'package:core_environment/core_environment.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
@@ -44,13 +45,17 @@ void main() {
   setUp(() => dateDisplay = _FakeDateDisplay());
 
   /// `pumpAndSettle` never returns: ScaffoldScreen has an endless shimmer.
-  Future<void> pumpFrames(WidgetTester tester) async {
-    for (var i = 0; i < 5; i++) {
+  Future<void> pumpFrames(WidgetTester tester, {int count = 5}) async {
+    for (var i = 0; i < count; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
 
-  Future<void> pumpScreen(WidgetTester tester, {double textScale = 1}) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    double textScale = 1,
+    int frames = 5,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -75,7 +80,7 @@ void main() {
         ),
       ),
     );
-    await pumpFrames(tester);
+    await pumpFrames(tester, count: frames);
   }
 
   final relativeSwitch = find.widgetWithText(
@@ -147,6 +152,16 @@ void main() {
     );
   });
 
+  testWidgets('the first frame shows the stored setting', (tester) async {
+    dateDisplay.dateDisplayStream.add(const DateDisplay(isRelative: false));
+
+    await pumpScreen(tester, frames: 0);
+
+    expect(tester.widget<SwitchListTile>(relativeSwitch).value, isFalse);
+    expect(isListEnabled(tester), isTrue);
+    await pumpFrames(tester);
+  });
+
   testWidgets('there is no Tablet UI entry', (tester) async {
     await pumpScreen(tester);
 
@@ -154,28 +169,49 @@ void main() {
     expect(find.text('Current Resolution'), findsOneWidget);
   });
 
-  testWidgets('large text fits on a narrow phone', (tester) async {
-    // High, because the wide test font makes the rows above very tall.
-    tester.view.physicalSize = const Size(360, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    dateDisplay.dateDisplayStream.add(const DateDisplay(isRelative: false));
+  // At these widths the older rows still fit in the wide test font.
+  // 3.12 is the largest text size of iOS.
+  for (final (textScale, width) in [(2.0, 360.0), (3.12, 560.0)]) {
+    testWidgets('the format row fits text of scale $textScale', (tester) async {
+      // High, because the wide test font makes the rows above very tall.
+      tester.view.physicalSize = Size(width, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      dateDisplay.dateDisplayStream.add(const DateDisplay(isRelative: false));
 
-    await pumpScreen(tester, textScale: 2);
+      await pumpScreen(tester, textScale: textScale);
 
-    expect(tester.takeException(), isNull);
+      expect(tester.takeException(), isNull);
+      // The text is not cut: the row of the list is as high as its text.
+      final selected = find
+          .descendant(
+            of: formatList,
+            matching: find.text(
+              DateDisplayFormat.dayMonthName.format(DateTime.now()),
+            ),
+          )
+          .first;
+      expect(
+        tester.renderObject<RenderBox>(selected).size.height,
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: selected, matching: find.byType(RichText)),
+            )
+            .getMaxIntrinsicHeight(double.infinity),
+      );
 
-    await tester.tap(formatList);
-    await pumpFrames(tester);
-    await tester.tap(
-      find.text(DateDisplayFormat.dayMonthYear.format(DateTime.now())).last,
-    );
-    await pumpFrames(tester);
+      await tester.tap(formatList);
+      await pumpFrames(tester);
+      await tester.tap(
+        find.text(DateDisplayFormat.dayMonthYear.format(DateTime.now())).last,
+      );
+      await pumpFrames(tester);
 
-    expect(tester.takeException(), isNull);
-    expect(
-      dateDisplay.dateDisplayStream.value.format,
-      DateDisplayFormat.dayMonthYear,
-    );
-  });
+      expect(tester.takeException(), isNull);
+      expect(
+        dateDisplay.dateDisplayStream.value.format,
+        DateDisplayFormat.dayMonthYear,
+      );
+    });
+  }
 }
