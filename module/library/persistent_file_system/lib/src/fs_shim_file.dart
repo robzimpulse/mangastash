@@ -15,7 +15,8 @@ import 'fs_shim_mapping.dart';
 /// Async-only: every `*Sync` member, random-access [open], timestamp
 /// setters, and [resolveSymbolicLinks] throw [UnsupportedError].
 /// fs_shim exposes no `length`/`lastModified`, so both derive from
-/// [stat]; `accessed` mirrors `modified` (see [FsShimFileStat]).
+/// [stat] and throw for a missing file, as dart:io does; `accessed` mirrors
+/// `modified` (see [FsShimFileStat]).
 class FsShimFile implements File {
   FsShimFile(this._delegate, this._owner);
 
@@ -101,22 +102,29 @@ class FsShimFile implements File {
   @override
   io.FileStat statSync() => unsupported('File.statSync');
 
+  /// Like [stat], but throws when the file does not exist.
+  Future<io.FileStat> _statExisting() async {
+    final result = await stat();
+    if (result.type == io.FileSystemEntityType.notFound) {
+      throw io.FileSystemException('File does not exist', path);
+    }
+    return result;
+  }
+
   @override
-  Future<int> length() => guardFs(() async => (await _delegate.stat()).size);
+  Future<int> length() async => (await _statExisting()).size;
 
   @override
   int lengthSync() => unsupported('File.lengthSync');
 
   @override
-  Future<DateTime> lastModified() =>
-      guardFs(() async => (await _delegate.stat()).modified);
+  Future<DateTime> lastModified() async => (await _statExisting()).modified;
 
   @override
   DateTime lastModifiedSync() => unsupported('File.lastModifiedSync');
 
   @override
-  Future<DateTime> lastAccessed() =>
-      guardFs(() async => (await _delegate.stat()).modified);
+  Future<DateTime> lastAccessed() async => (await _statExisting()).accessed;
 
   @override
   DateTime lastAccessedSync() => unsupported('File.lastAccessedSync');

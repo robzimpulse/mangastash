@@ -85,6 +85,16 @@ void main() {
       expect(await file.lastModified(), isNotNull);
     });
 
+    test('stat getters of a missing file throw dart:io errors', () async {
+      final file = fs.file('/missing.bin');
+      final throwsNotFound = throwsA(
+        isA<FileSystemException>().having((e) => e.path, 'path', file.path),
+      );
+      await expectLater(file.length(), throwsNotFound);
+      await expectLater(file.lastModified(), throwsNotFound);
+      await expectLater(file.lastAccessed(), throwsNotFound);
+    });
+
     test('copy duplicates content at the new path', () async {
       await fs.file('/orig.txt').writeAsString('copy me');
       final copied = await fs.file('/orig.txt').copy('/copy.txt');
