@@ -382,8 +382,7 @@ void main() {
       }
     });
 
-    testWidgets('delete action works', (tester) async {
-      // Seed duplicates
+    Future<void> seedDirtyData() async {
       await insertManga(id: 'm1', title: 'D', source: 'S');
       await insertManga(id: 'm2', title: 'D', source: 'S');
       final mid = await insertManga(id: 'm3', title: 'X', source: 'S');
@@ -398,15 +397,116 @@ void main() {
       await db.customStatement('PRAGMA foreign_keys = OFF');
       await insertChapter(id: 'oc', mangaId: 'ghost', chapter: '2');
       await insertImage(id: 'oi', chapterId: 'ghost', webUrl: 'u');
+      await db.customStatement('PRAGMA foreign_keys = ON');
+    }
+
+    Future<List<int>> rowCounts() async {
+      return [
+        (await db.select(db.mangaTables).get()).length,
+        (await db.select(db.chapterTables).get()).length,
+        (await db.select(db.tagTables).get()).length,
+        (await db.select(db.imageTables).get()).length,
+      ];
+    }
+
+    Future<void> tapDelete(WidgetTester tester) async {
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.delete));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('delete action works', (tester) async {
+      await seedDirtyData();
+      await tapDelete(tester);
+
+      expect(find.text('Clean up database'), findsOneWidget);
+      expect(
+        find.text(
+          'Delete 1 duplicate chapters, 1 duplicate tags, 1 chapters without '
+          'a manga and 1 images without a chapter? The best copy of each '
+          'duplicate stays. Duplicate manga are not deleted.',
+        ),
+        findsOneWidget,
+      );
+      expect(await rowCounts(), [3, 3, 2, 1]);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await rowCounts(), [3, 1, 1, 0]);
+    });
+
+    testWidgets('Cancel changes nothing', (tester) async {
+      await seedDirtyData();
+      await tapDelete(tester);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await rowCounts(), [3, 3, 2, 1]);
+    });
+
+    testWidgets('nothing to delete shows a message', (tester) async {
+      await tapDelete(tester);
+
+      expect(find.text('Nothing to delete'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('a failed cleanup shows a message and deletes nothing', (
+      tester,
+    ) async {
+      await seedDirtyData();
+      await db.customStatement(
+        'CREATE TRIGGER fail_delete BEFORE DELETE ON chapter_tables '
+        "BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+      );
+      await tapDelete(tester);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Failed to clean up: '), findsOneWidget);
+      expect(find.textContaining('disk is full'), findsOneWidget);
+      expect(await rowCounts(), [3, 3, 2, 1]);
+    });
+
+    testWidgets('a failed cleanup summary shows a message', (tester) async {
+      await db.customStatement('DROP TABLE image_tables');
+      await tapDelete(tester);
+
+      expect(find.textContaining('Failed to clean up: '), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('the chapter tile shows volume, language and group', (
+      tester,
+    ) async {
+      await insertManga(id: 'm1', title: 'M', source: 'S');
+      for (final id in ['c1', 'c2']) {
+        await db
+            .into(db.chapterTables)
+            .insert(
+              ChapterTablesCompanion.insert(
+                id: Value(id),
+                mangaId: const Value('m1'),
+                chapter: const Value('1'),
+                volume: const Value('2'),
+                translatedLanguage: const Value('en'),
+              ),
+            );
+      }
 
       await tester.pumpWidget(buildScreen());
       await tester.pumpAndSettle();
+      await scrollToTab(tester, 'Duplicated Chapter');
 
-      await tester.tap(find.byIcon(Icons.delete));
-      await tester.pumpAndSettle();
-
-      // Verify database is cleaned
-      expect(find.text('No Data'), findsOneWidget);
+      expect(find.text('Volume: 2'), findsOneWidget);
+      expect(find.text('Language: en'), findsOneWidget);
+      expect(find.text('Group: -'), findsOneWidget);
     });
   });
 }

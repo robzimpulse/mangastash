@@ -19,8 +19,17 @@ class DuplicatedMangaKey extends Equatable {
 class DuplicatedChapterKey extends Equatable {
   final MangaDrift? manga;
   final String? chapter;
+  final String? volume;
+  final String? translatedLanguage;
+  final String? scanlationGroup;
 
-  const DuplicatedChapterKey({this.manga, this.chapter});
+  const DuplicatedChapterKey({
+    this.manga,
+    this.chapter,
+    this.volume,
+    this.translatedLanguage,
+    this.scanlationGroup,
+  });
 
   factory DuplicatedChapterKey.from(DuplicatedChapterQueryResult e) {
     return DuplicatedChapterKey(
@@ -37,11 +46,20 @@ class DuplicatedChapterKey extends Equatable {
         source: e.mangaSource,
       ),
       chapter: e.chapterNumber,
+      volume: e.chapterVolume,
+      translatedLanguage: e.chapterTranslatedLanguage,
+      scanlationGroup: e.chapterScanlationGroup,
     );
   }
 
   @override
-  List<Object?> get props => [manga, chapter];
+  List<Object?> get props => [
+    manga,
+    chapter,
+    volume,
+    translatedLanguage,
+    scanlationGroup,
+  ];
 }
 
 class DuplicatedTagKey extends Equatable {
@@ -56,6 +74,34 @@ class DuplicatedTagKey extends Equatable {
 
   @override
   List<Object?> get props => [name, source];
+}
+
+/// What the diagnostic cleanup deletes. The duplicate numbers count only the
+/// copies to delete, not the copy that stays. Pages deleted together with
+/// their chapter are not counted.
+class DiagnosticCleanupSummary extends Equatable {
+  final int duplicateChapters;
+  final int duplicateTags;
+  final int orphanChapters;
+  final int orphanImages;
+
+  const DiagnosticCleanupSummary({
+    required this.duplicateChapters,
+    required this.duplicateTags,
+    required this.orphanChapters,
+    required this.orphanImages,
+  });
+
+  /// True when there is nothing to delete.
+  bool get isEmpty => props.every((e) => e == 0);
+
+  @override
+  List<Object?> get props => [
+    duplicateChapters,
+    duplicateTags,
+    orphanChapters,
+    orphanImages,
+  ];
 }
 
 class IncompleteManga extends Equatable {
