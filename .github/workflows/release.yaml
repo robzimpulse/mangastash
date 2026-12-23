@@ -4,9 +4,9 @@
 # release ritual with one dispatchable pipeline. Given a bump level (patch /
 # minor / major) it bumps the root pubspec.yaml version via
 # scripts/bump_version.sh, commits the change, and pushes an annotated tag
-# vX.Y.Z to the default branch. The tag push then triggers the existing build
-# pipelines (Android, Web, Linux, macOS, Windows), which create the GitHub
-# release and attach artifacts themselves.
+# vX.Y.Z to the default branch in one atomic push, then creates the GitHub
+# release. The tag push triggers the existing build pipelines (Android, Web,
+# Linux, macOS, Windows), which attach their artifacts to that release.
 #
 # Usage: Actions tab -> Release Pipeline -> Run workflow -> pick bump level ->
 # run from the default branch (master). Runs from other branches are rejected.
@@ -88,5 +88,11 @@ jobs:
           git add pubspec.yaml
           git commit -m "chore(release): bump version to $TAG"
           git tag -a "$TAG" -m "Release $TAG"
-          git push origin "$GITHUB_REF_NAME" "$TAG"
+          # Atomic: a rejected tag must not leave the version bump on the branch.
+          git push --atomic origin "$GITHUB_REF_NAME" "$TAG"
           echo "Pushed $TAG — build pipelines triggered by the tag push."
+      - name: 'Create GitHub release'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          TAG: v${{ steps.bump.outputs.next_version }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes ''
