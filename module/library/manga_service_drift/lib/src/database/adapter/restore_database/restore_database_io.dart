@@ -1,3 +1,4 @@
+import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -12,9 +13,10 @@ import '../../executor.dart';
 /// The live database is never closed or modified here: the caller keeps
 /// using the current data until `WrapperScreen.restart` rebuilds the
 /// locator, at which point the stashed bytes replace the database file.
-/// Throws [SqliteException] when [data] is not a working SQLite database and
-/// [InvalidBackupException] when it is not a MangaStash backup, in both cases
-/// before anything destructive has happened.
+/// Throws [InvalidBackupException] when [data] is not a working SQLite
+/// database or not a MangaStash backup. Other errors, for example a
+/// [SqliteException] for a full disk, say nothing about [data] and are
+/// rethrown. In all cases nothing destructive has happened.
 ///
 /// Example: https://github.com/simolus3/drift/blob/96b3947fc16de99ffe25bcabc124e3b3a7c69571/examples/app/lib/screens/backup/supported.dart#L47-L68
 Future<void> restoreDatabase({
@@ -38,8 +40,22 @@ Future<void> restoreDatabase({
       backup.dispose();
     }
     Executor.setBackup(data);
+  } on SqliteException catch (e) {
+    if (e.resultCode == SqlError.SQLITE_NOTADB ||
+        e.resultCode == SqlError.SQLITE_CORRUPT) {
+      throw InvalidBackupException(e.message);
+    }
+    rethrow;
   } finally {
-    if (await source.exists()) await source.delete();
-    if (await verify.exists()) await verify.delete();
+    for (final file in [source, verify]) {
+      for (final suffix in const ['', '-journal', '-wal', '-shm']) {
+        final scratch = directory.childFile('${file.basename}$suffix');
+        try {
+          if (await scratch.exists()) await scratch.delete();
+        } on FileSystemException {
+          // A leftover must not replace the result of the restore.
+        }
+      }
+    }
   }
 }

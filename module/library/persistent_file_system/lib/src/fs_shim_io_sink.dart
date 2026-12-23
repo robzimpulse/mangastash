@@ -10,7 +10,8 @@ import 'fs_shim_mapping.dart';
 ///
 /// The delegate is typed as a plain `StreamSink<List<int>>` because
 /// fs_shim 2.4.0's [fs.File.openWrite] returns that; strings are encoded
-/// with the immutable [encoding] captured at open time.
+/// with the immutable [encoding] captured at open time. Errors of the
+/// asynchronous members are mapped to dart:io exceptions.
 class FsShimIOSink implements IOSink {
   FsShimIOSink(this._delegate, this._encoding) {
     // fs_shim's write sinks persist on `add`/`close`; the idb backend
@@ -35,7 +36,7 @@ class FsShimIOSink implements IOSink {
   set encoding(Encoding value) => unsupported('IOSink.encoding setter');
 
   @override
-  Future get done => _delegate.done;
+  Future get done => guardFs(() => _delegate.done);
 
   @override
   void add(List<int> data) => _delegate.add(data);
@@ -45,16 +46,14 @@ class FsShimIOSink implements IOSink {
       _delegate.addError(error, stackTrace);
 
   @override
-  Future addStream(Stream<List<int>> stream) => _delegate.addStream(stream);
+  Future addStream(Stream<List<int>> stream) =>
+      guardFs(() => _delegate.addStream(stream));
 
   @override
-  Future flush() async {
-    final flush = _flush;
-    if (flush != null) await flush();
-  }
+  Future flush() => guardFs(() async => _flush?.call());
 
   @override
-  Future close() => _delegate.close();
+  Future close() => guardFs(_delegate.close);
 
   @override
   void write(Object? object) => _write('$object');
