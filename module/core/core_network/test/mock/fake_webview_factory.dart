@@ -14,7 +14,15 @@ import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:mocktail/mocktail.dart';
 
-class MockHeadlessWebview extends Mock implements HeadlessInAppWebView {}
+/// Identity-hashed like the real webview: every mocktail [Mock] has hash code
+/// 0, and the manager tracks its webviews by hash code.
+class MockHeadlessWebview extends Mock implements HeadlessInAppWebView {
+  @override
+  int get hashCode => identityHashCode(this);
+
+  @override
+  bool operator ==(Object other) => identical(this, other);
+}
 
 class MockWebviewController extends Mock implements InAppWebViewController {}
 
@@ -51,7 +59,8 @@ typedef FakeReply = ({String handler, Map<String, Object?> payload});
 /// (same index as [created]); [goneOnRun] makes `run()` report the renderer
 /// as gone instead of finishing the load, for the first [goneOnRunCount]
 /// constructions. [loadErrors] reports resource errors right after
-/// `onLoadStart`, one per entry, with that entry as `isForMainFrame`.
+/// `onLoadStart`, one per entry, with that entry as `isForMainFrame` and
+/// [loadErrorType] as type. [titles] is what `getTitle()` reports.
 class FakeWebviewFactory {
   int calls = 0;
   final List<MockHeadlessWebview> created = [];
@@ -77,6 +86,13 @@ class FakeWebviewFactory {
   /// each entry is that error's `isForMainFrame` (null = unknown, as on
   /// platforms that do not tell).
   List<bool?> loadErrors = [];
+
+  /// Type of every error in [loadErrors].
+  WebResourceErrorType loadErrorType = WebResourceErrorType.UNKNOWN;
+
+  /// Page title per construction (same index as [created]); `'Page'` for
+  /// constructions past its end.
+  List<String> titles = [];
 
   /// What the DOM-ready probe ([scriptPageReadyProbe]) evaluates to.
   bool domReady = false;
@@ -230,7 +246,7 @@ class FakeWebviewFactory {
             isForMainFrame: isForMainFrame,
           ),
           WebResourceError(
-            type: WebResourceErrorType.UNKNOWN,
+            type: loadErrorType,
             description: 'net::ERR_BLOCKED_BY_ORB',
           ),
         );
@@ -243,7 +259,9 @@ class FakeWebviewFactory {
       return disposeHangs ? Completer<void>().future : Future<void>.value();
     });
     when(() => controller.getUrl()).thenAnswer((_) async => currentUrl);
-    when(() => controller.getTitle()).thenAnswer((_) async => 'Page');
+    when(
+      () => controller.getTitle(),
+    ).thenAnswer((_) async => titles.elementAtOrNull(index) ?? 'Page');
     when(() => controller.getHtml()).thenAnswer((_) async => '<html></html>');
     created.add(webview);
     return webview;

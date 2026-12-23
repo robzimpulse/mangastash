@@ -23,22 +23,20 @@ class ImageBase64GetResponse implements FileServiceResponse {
 
   ImageBase64GetResponse({required String imageBase64}) {
     final values = imageBase64.split(RegExp(r'[:;,]+'));
-    final ext = values[1].split('/').lastOrNull;
-    final data = values.lastOrNull;
 
-    if (data == null) {
-      throw ArgumentError('Null Base64 Data');
+    // `data`, mime type, [parameters], data.
+    if (values.length < 3) {
+      throw ArgumentError('Invalid Base64 Data Url');
     }
 
-    if (ext == null) {
-      throw ArgumentError('Null Base64 Extension');
+    final ext = values[1].split('/').last;
+    final data = values.last;
+
+    if (data.isEmpty) {
+      throw ArgumentError('Empty Base64 Data');
     }
 
     final imageByte = base64.decode(data);
-
-    if (imageBase64.isEmpty) {
-      throw ArgumentError('Empty Base64 Data');
-    }
 
     final imgExt = ['jpeg', 'jpg', 'gif', 'webp', 'png', 'ico', 'bmp', 'wbmp'];
 

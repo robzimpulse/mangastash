@@ -17,6 +17,7 @@ import 'package:universal_io/io.dart';
 
 import 'dio_get_response.dart';
 import 'image_base64_get_response.dart';
+import 'mime_type_of.dart';
 
 class CustomFileService extends FileService {
   final ValueGetter<Dio> _dio;
@@ -77,18 +78,12 @@ class CustomFileService extends FileService {
         }
       }
 
-      if (contentTypeHeader != null) {
-        try {
-          final contentType = ContentType.parse(contentTypeHeader);
-          if (contentType.mimeType.toLowerCase() == 'text/html') {
-            await response.data?.stream.listen((_) {}).cancel();
-            throw HttpException(
-              'HTML response rejected for image: $contentTypeHeader',
-            );
-          }
-        } on FormatException {
-          // Unparseable content type is not text/html.
-        }
+      // An unparseable content type is not text/html.
+      if (mimeTypeOf(contentTypeHeader) == 'text/html') {
+        await response.data?.stream.listen((_) {}).cancel();
+        throw HttpException(
+          'HTML response rejected for image: $contentTypeHeader',
+        );
       }
     }
 

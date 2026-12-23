@@ -26,11 +26,13 @@ class CoreAnalyticsRegistrar extends Registrar {
   ///   Android and iOS only — web and desktop (macOS, Windows, Linux) degrade
   ///   to [NoOpCrashReporter].
   /// - [firebaseInit] initializes the default [FirebaseApp]. Defaults to
-  ///   [Firebase.initializeApp] with [firebaseOptions]; the app passes its
-  ///   generated options (`DefaultFirebaseOptions.currentPlatform`) here so
-  ///   the module itself stays app-agnostic.
-  /// - [firebaseOptions] the options used by the default [firebaseInit].
-  ///   `null` falls back to the native configs (`google-services.json` /
+  ///   [Firebase.initializeApp] with the options of [firebaseOptionsBuilder].
+  /// - [firebaseOptionsBuilder] builds the options used by the default
+  ///   [firebaseInit]; the app passes its generated options
+  ///   (`() => DefaultFirebaseOptions.currentPlatform`) here so the module
+  ///   itself stays app-agnostic. It is called only on a supported platform,
+  ///   and a throw degrades to [NoOpCrashReporter] (#257). `null` falls back
+  ///   to the native configs (`google-services.json` /
   ///   `GoogleService-Info.plist`).
   /// - [_enableCollectionInDebug] keeps crash collection enabled in debug/test
   ///   builds, where it is disabled by default so local crashes never reach
@@ -38,13 +40,15 @@ class CoreAnalyticsRegistrar extends Registrar {
   CoreAnalyticsRegistrar({
     bool Function()? isSupportedPlatform,
     Future<FirebaseApp> Function()? firebaseInit,
-    FirebaseOptions? firebaseOptions,
+    FirebaseOptions Function()? firebaseOptionsBuilder,
     this._enableCollectionInDebug = false,
   }) : _isSupportedPlatform =
            isSupportedPlatform ?? _defaultIsSupportedPlatform,
        _firebaseInit =
            firebaseInit ??
-           (() => Firebase.initializeApp(options: firebaseOptions));
+           (() => Firebase.initializeApp(
+             options: firebaseOptionsBuilder?.call(),
+           ));
 
   /// Seam for the platform support check, replaceable in tests.
   final bool Function() _isSupportedPlatform;

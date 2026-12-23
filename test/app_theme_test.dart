@@ -35,6 +35,33 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
     });
+
+    test('outlined buttons, secondary and tonal pills are readable', () {
+      final theme = appLightTheme();
+      final scheme = theme.colorScheme;
+      final outlined =
+          theme.outlinedButtonTheme.style?.foregroundColor?.resolve({}) ??
+          scheme.primary;
+      expect(contrast(outlined, scheme.surface), greaterThanOrEqualTo(4.5));
+      expect(contrast(outlined, theme.cardColor), greaterThanOrEqualTo(4.5));
+      expect(
+        contrast(scheme.secondary, scheme.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onSecondary, scheme.secondary),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onSecondaryContainer, scheme.secondaryContainer),
+        greaterThanOrEqualTo(4.5),
+      );
+      // The pill itself must stand out; its text alone passed on a black pill.
+      expect(
+        contrast(scheme.secondaryContainer, scheme.surface),
+        greaterThanOrEqualTo(1.4),
+      );
+    });
   });
 
   group('dark theme', () {
@@ -81,6 +108,33 @@ void main() {
       expect(
         contrast(scheme.onSurface, scheme.surface),
         greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    test('outlined buttons, secondary and tonal pills are readable', () {
+      final theme = appDarkTheme();
+      final scheme = theme.colorScheme;
+      final outlined =
+          theme.outlinedButtonTheme.style?.foregroundColor?.resolve({}) ??
+          scheme.primary;
+      expect(contrast(outlined, scheme.surface), greaterThanOrEqualTo(4.5));
+      expect(contrast(outlined, theme.cardColor), greaterThanOrEqualTo(4.5));
+      expect(
+        contrast(scheme.secondary, scheme.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onSecondary, scheme.secondary),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(scheme.onSecondaryContainer, scheme.secondaryContainer),
+        greaterThanOrEqualTo(4.5),
+      );
+      // The pill itself must stand out; its text alone passed on a black pill.
+      expect(
+        contrast(scheme.secondaryContainer, scheme.surface),
+        greaterThanOrEqualTo(1.4),
       );
     });
   });
