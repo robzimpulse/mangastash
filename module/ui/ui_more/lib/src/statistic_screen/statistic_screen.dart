@@ -10,6 +10,7 @@ import 'statistic_screen_cubit.dart';
 import 'statistic_screen_state.dart';
 import 'widget/reads_per_day_chart.dart';
 
+/// The page More → Statistic; build it with [create].
 class StatisticScreen extends StatelessWidget {
   const StatisticScreen({
     super.key,
@@ -51,20 +52,18 @@ class StatisticScreen extends StatelessWidget {
     String? subtitle,
   }) {
     return ListTile(
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      // A ListTile fails when the trailing widget fills it, which large text
-      // on a narrow screen can do.
-      trailing: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width / 2,
-        ),
-        child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+      // Not `trailing`: a ListTile limits its height, which cuts large text.
+      // The value moves below the title when both do not fit on one line.
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        children: [
+          Text(title),
+          Text(value, style: Theme.of(context).textTheme.titleMedium),
+        ],
       ),
+      subtitle: subtitle == null ? null : Text(subtitle),
     );
   }
 

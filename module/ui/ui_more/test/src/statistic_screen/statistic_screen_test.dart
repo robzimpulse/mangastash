@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:core_environment/core_environment.dart';
 import 'package:domain_manga/domain_manga.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:ui_common/ui_common.dart';
@@ -226,6 +227,21 @@ void main() {
       expect(heights.last, 1);
     });
 
+    testWidgets('one chapter stays visible next to a very busy day', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        statistic: _statistic(readsPerDay: [200, 1, ...List.filled(28, 0)]),
+      );
+
+      final bars = find.byKey(const ValueKey('reads_per_day_bar'));
+      final heights = [
+        for (final bar in bars.evaluate()) bar.size!.height,
+      ];
+      expect(heights[1], greaterThan(heights[2]));
+    });
+
     testWidgets('the first day follows the date format', (tester) async {
       await pumpScreen(tester, statistic: _statistic());
       expect(find.text('24 Nov 2026'), findsOneWidget);
@@ -257,22 +273,35 @@ void main() {
     });
   });
 
-  testWidgets('largest text on a narrow screen fits', (tester) async {
-    await pumpScreen(
-      tester,
-      statistic: _statistic(chaptersRead: 12345),
-      textScale: 3.12,
-      size: const Size(320, 640),
-    );
-
-    for (var i = 0; i < 30; i++) {
-      await tester.drag(
-        find.byType(CustomScrollView),
-        const Offset(0, -500),
+  for (final width in [320.0, 393.0]) {
+    testWidgets('largest text shows every value, $width wide', (tester) async {
+      await pumpScreen(
+        tester,
+        statistic: _statistic(chaptersRead: 12345, streak: 123),
+        textScale: 3.12,
+        size: Size(width, 6000),
       );
-      await tester.pump();
+
       expect(tester.takeException(), isNull);
-    }
-    expect(find.text('Action'), findsOneWidget);
-  });
+      // A text that gets less height than it needs is cut without an error.
+      for (final value in ['12345', '123 days', '310', '14', '13']) {
+        final text = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(value), matching: find.byType(RichText)),
+        );
+        expect(
+          text.size.height,
+          greaterThanOrEqualTo(text.getMaxIntrinsicHeight(text.size.width)),
+          reason: value,
+        );
+      }
+      // The value does not take width from the title: words stay whole.
+      final title = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('Current streak'),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(title.constraints.maxWidth, greaterThan(width * 0.85));
+    });
+  }
 }

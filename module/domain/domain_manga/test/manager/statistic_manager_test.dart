@@ -3,6 +3,7 @@
 //
 // Run with: fvm flutter test test/manager/statistic_manager_test.dart
 // Run it also with TZ=Europe/Berlin: one test crosses a change to summer time.
+import 'package:core_analytics/core_analytics.dart' as analytics;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:domain_manga/src/manager/history_manager.dart';
@@ -12,9 +13,12 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
 import 'package:manga_service_drift/testing.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../mock/mock_sources.dart';
+
+class _MockLogBox extends Mock implements analytics.LogBox {}
 
 void main() {
   final testSources = shippedSources();
@@ -28,8 +32,15 @@ void main() {
   late StatisticManager manager;
   late DateTime now;
   late int nextTagId;
+  late _MockLogBox logBox;
+  late analytics.MemoryStorage logs;
 
   setUp(() {
+    logBox = _MockLogBox();
+    logs = analytics.MemoryStorage();
+    when(
+      () => logBox.storage,
+    ).thenReturn(analytics.Storage(liveDataStorage: logs));
     db = AppDatabase(executor: MemoryExecutor());
     libraryDao = LibraryDao(db);
     mangaDao = MangaDao(db);
@@ -44,6 +55,7 @@ void main() {
       listenSourcesUseCase: sources,
     );
     manager = StatisticManager(
+      log: logBox,
       libraryDao: libraryDao,
       listenMangaFromLibraryUseCase: libraryManager,
       listenReadHistoryUseCase: HistoryManager(
@@ -97,11 +109,12 @@ void main() {
 
   Future<void> addChapter(
     String mangaId,
-    String number, {
+    String? number, {
     DateTime? readAt,
     String language = 'en',
+    String? id,
   }) {
-    final id = '${mangaId}_${number}_$language';
+    id ??= '${mangaId}_${number}_$language';
     return chapterDao.adds(
       values: {
         ChapterTablesCompanion(
@@ -188,6 +201,19 @@ void main() {
       await addChapter('b', '1', readAt: now);
 
       expect((await read()).chaptersRead, 2);
+    });
+
+    test('chapters without a number count on their own', () async {
+      await addTitle('a');
+      await addChapter('a', null, readAt: now, id: 'x');
+      await addChapter('a', null, readAt: now, id: 'y');
+      await addChapter('a', null, id: 'z');
+
+      final result = await read();
+
+      expect(result.chaptersRead, 2);
+      expect(result.libraryChaptersRead, 2);
+      expect(result.chaptersLeft, 1);
     });
 
     test('a title outside the library counts for reading only', () async {
@@ -283,6 +309,17 @@ void main() {
       ]);
     });
 
+    test('sources with another letter case are other sources', () async {
+      enabledSources.add([...testSources, _NamedSource('manga dex')]);
+      await addTitle('a', source: 'Manga Dex');
+      await addTitle('b', source: 'manga dex');
+
+      expect((await read()).sources, const [
+        StatisticCount('Manga Dex', 1),
+        StatisticCount('manga dex', 1),
+      ]);
+    });
+
     test('merges the spellings of a status', () async {
       const statuses = [
         'Complete',
@@ -374,6 +411,45 @@ void main() {
     expect(result.chaptersLeft, 0);
     await subscription.cancel();
   });
+
+  test('adding and removing a title updates an open stream', () async {
+    await addTitle('a', isInLibrary: false);
+    await addChapter('a', '1');
+    late Statistic result;
+    final subscription = manager.statisticStream.listen((e) => result = e);
+    await pumpEventQueue();
+    expect(result.titles, 0);
+    expect(result.chaptersLeft, 0);
+
+    await libraryDao.add('a');
+    await pumpEventQueue();
+    expect(result.titles, 1);
+    expect(result.chaptersLeft, 1);
+
+    await libraryDao.remove('a');
+    await pumpEventQueue();
+    expect(result.titles, 0);
+    expect(result.chaptersLeft, 0);
+    await subscription.cancel();
+  });
+
+  test('a database error reaches the page and the log', () async {
+    await db.customStatement('DROP TABLE chapter_tables');
+
+    await expectLater(manager.statisticStream, emitsError(anything));
+
+    expect(
+      logs.data.whereType<analytics.LogEntryModel>().map((e) => e.message),
+      contains('Failed to compute the statistics'),
+    );
+  });
+}
+
+class _NamedSource extends Fake implements SourceExternal {
+  _NamedSource(this.name);
+
+  @override
+  final String name;
 }
 
 class _FakeListenSources implements ListenSourcesUseCase {

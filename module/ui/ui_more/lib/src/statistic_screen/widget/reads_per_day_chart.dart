@@ -1,9 +1,12 @@
 // ReadsPerDayChart: one bar per day for the last 30 days (#298).
 //
 // Usage: `ReadsPerDayChart(statistic: statistic)` in any width.
+import 'dart:math';
+
 import 'package:domain_manga/domain_manga.dart';
 import 'package:ui_common/ui_common.dart';
 
+/// Bars of `Statistic.readsPerDay`, with the first day and the most reads.
 class ReadsPerDayChart extends StatelessWidget {
   const ReadsPerDayChart({super.key, required this.statistic});
 
@@ -13,6 +16,9 @@ class ReadsPerDayChart extends StatelessWidget {
 
   /// Height of a day without reads.
   static const double _emptyHeight = 1;
+
+  /// A day with reads always looks higher than an empty one.
+  static const double _minHeight = 3;
 
   Widget _bar(BuildContext context, int reads) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -26,7 +32,7 @@ class ReadsPerDayChart extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 24),
             height: reads == 0
                 ? _emptyHeight
-                : _height * reads / statistic.busiestDay,
+                : max(_minHeight, _height * reads / statistic.busiestDay),
             decoration: BoxDecoration(
               color: reads == 0
                   ? colorScheme.outlineVariant

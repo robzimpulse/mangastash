@@ -289,6 +289,7 @@ class DomainMangaRegistrar extends Registrar {
 
     locator.registerLazySingleton(
       () => StatisticManager(
+        log: locator(),
         libraryDao: locator(),
         listenMangaFromLibraryUseCase: locator(),
         listenReadHistoryUseCase: locator(),

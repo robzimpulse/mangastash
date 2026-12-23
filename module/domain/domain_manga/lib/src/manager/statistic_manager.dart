@@ -6,6 +6,7 @@
 // Usage: registered by DomainMangaRegistrar as ListenStatisticUseCase. It
 // keeps no state, so there is nothing to dispose. Tests pass a `clock`.
 import 'package:collection/collection.dart';
+import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga/entity_manga.dart';
@@ -16,7 +17,9 @@ import '../use_case/history/listen_read_history_use_case.dart';
 import '../use_case/library/listen_manga_from_library_use_case.dart';
 import '../use_case/statistic/listen_statistic_use_case.dart';
 
+/// Live reading and library numbers; see the top of this file for the usage.
 class StatisticManager implements ListenStatisticUseCase {
+  final LogBox _log;
   final LibraryDao _libraryDao;
   final ListenMangaFromLibraryUseCase _listenMangaFromLibraryUseCase;
   final ListenReadHistoryUseCase _listenReadHistoryUseCase;
@@ -35,6 +38,7 @@ class StatisticManager implements ListenStatisticUseCase {
   };
 
   StatisticManager({
+    required this._log,
     required this._libraryDao,
     required this._listenMangaFromLibraryUseCase,
     required this._listenReadHistoryUseCase,
@@ -48,6 +52,13 @@ class StatisticManager implements ListenStatisticUseCase {
       _libraryDao.chapterCounts,
       _listenReadHistoryUseCase.readHistoryStream,
       _compute,
+    ).doOnError(
+      (error, stackTrace) => _log.log(
+        'Failed to compute the statistics',
+        error: error,
+        stackTrace: stackTrace,
+        name: runtimeType.toString(),
+      ),
     );
   }
 
@@ -78,7 +89,7 @@ class StatisticManager implements ListenStatisticUseCase {
       titles: library.length,
       libraryChaptersRead: read,
       chaptersLeft: counts.map((e) => e.total).sum - read,
-      sources: _count(library.map((e) => [e.source])),
+      sources: _count(library.map((e) => [e.source]), ignoreCase: false),
       statuses: _count(library.map((e) => [_status(e.status)])),
       tags: _count(
         library.map((e) => [...?e.tags?.map((tag) => tag.name)]),
@@ -125,16 +136,20 @@ class StatisticManager implements ListenStatisticUseCase {
 
   /// Counts the titles per name, highest count first, then by name.
   ///
-  /// [names] has one list per title; a title counts once per name. Letter case
-  /// and outer spaces do not matter, the first spelling in string order shows.
-  List<StatisticCount> _count(Iterable<List<String?>> names) {
+  /// [names] has one list per title; a title counts once per name. Outer spaces
+  /// do not matter. With [ignoreCase] letter case does not matter either, and
+  /// the first spelling in string order shows.
+  List<StatisticCount> _count(
+    Iterable<List<String?>> names, {
+    bool ignoreCase = true,
+  }) {
     final spellings = <String, String>{};
     final counts = <String, int>{};
     for (final title in names) {
       final keys = <String>{};
       for (final name in title.nonNulls.map((e) => e.trim())) {
         if (name.isEmpty) continue;
-        final key = name.toLowerCase();
+        final key = ignoreCase ? name.toLowerCase() : name;
         spellings.update(
           key,
           (e) => name.compareTo(e) < 0 ? name : e,
