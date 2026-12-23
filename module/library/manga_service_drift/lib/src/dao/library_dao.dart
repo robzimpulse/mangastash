@@ -2,7 +2,9 @@ import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../database/database.dart';
+import '../model/chapter_count_model.dart';
 import '../model/manga_model.dart';
+import '../tables/chapter_tables.dart';
 import '../tables/library_tables.dart';
 import '../tables/manga_tables.dart';
 import '../tables/relationship_tables.dart';
@@ -11,7 +13,13 @@ import '../tables/tag_tables.dart';
 part 'library_dao.g.dart';
 
 @DriftAccessor(
-  tables: [MangaTables, TagTables, RelationshipTables, LibraryTables],
+  tables: [
+    MangaTables,
+    TagTables,
+    RelationshipTables,
+    LibraryTables,
+    ChapterTables,
+  ],
 )
 class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
   LibraryDao(super.db);
@@ -44,6 +52,39 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
   }
 
   Stream<List<MangaModel>> get stream => _aggregate.watch().map(_parse);
+
+  /// Read and total chapters of each library title, updated on every change.
+  ///
+  /// Languages and groups of one chapter number count once; a chapter without
+  /// a number counts on its own.
+  Stream<List<ChapterCountModel>> get chapterCounts {
+    final key = coalesce([chapterTables.chapter, chapterTables.id]);
+    final total = key.count(distinct: true);
+    final read = key.count(
+      distinct: true,
+      filter: chapterTables.lastReadAt.isNotNull(),
+    );
+    final selector =
+        selectOnly(libraryTables).join([
+            leftOuterJoin(
+              chapterTables,
+              chapterTables.mangaId.equalsExp(libraryTables.mangaId),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([libraryTables.mangaId, read, total])
+          ..groupBy([libraryTables.mangaId]);
+
+    return selector
+        .map(
+          (row) => ChapterCountModel(
+            mangaId: row.read(libraryTables.mangaId)!,
+            read: row.read(read) ?? 0,
+            total: row.read(total) ?? 0,
+          ),
+        )
+        .watch();
+  }
 
   /// Adds a manga to the library. Does nothing when it is already there.
   Future<void> add(String mangaId) {
