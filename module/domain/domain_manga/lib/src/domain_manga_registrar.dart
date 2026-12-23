@@ -258,7 +258,8 @@ class DomainMangaRegistrar extends Registrar {
     locator.registerFactory(
       () => BackupDatabaseUseCase(database: locator()),
     );
-    locator.registerFactory(
+    // One instance: it refuses a second restore while one runs (#296).
+    locator.registerLazySingleton(
       () => RestoreDatabaseUseCase(database: locator()),
     );
     locator.registerFactory(

@@ -426,21 +426,29 @@ class DataStorageScreen extends StatelessWidget {
 
   /// Restores [file] after confirmation: failure shows a snackbar and the
   /// session keeps running; success shows a snackbar and restarts the app
-  /// so the restored database is picked up.
+  /// so the restored database is picked up. Both also happen when the user
+  /// left the screen in the meantime.
   void _onTapRestoreBackup(BuildContext context, File file) async {
     final confirm = await onRestoreBackupConfirmation?.call();
     if (!context.mounted || confirm != true) return;
+    // The screen can go away during the restore: the browser's Back button and
+    // a typed address do not ask PopScope. The root navigator stays.
+    final app = Navigator.of(context, rootNavigator: true).context;
     try {
       await _cubit(context)?.restoreBackup(file);
     } catch (error) {
       log('restore backup failed', error: error);
-      if (!context.mounted) return;
-      context.showSnackBar(message: 'Failed restore backup');
+      if (!app.mounted) return;
+      app.showSnackBar(
+        message: error is RestoreRunningException
+            ? 'A restore is already running'
+            : 'Failed restore backup',
+      );
       return;
     }
-    if (!context.mounted) return;
-    context.showSnackBar(message: 'Success restore backup');
-    WrapperScreen.restart(context);
+    if (!app.mounted) return;
+    app.showSnackBar(message: 'Success restore backup');
+    WrapperScreen.restart(app);
   }
 
   /// Imports [filePickerUseCase]-picked bytes as a backup; failure shows a
