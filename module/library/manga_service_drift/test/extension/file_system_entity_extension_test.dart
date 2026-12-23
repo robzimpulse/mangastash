@@ -17,6 +17,21 @@ void main() {
       expect(file.ext, 'txt');
       expect(file.filename, 'my_file.txt');
     });
+
+    test('windows paths use the last component only', () {
+      final windows = MemoryFileSystem(style: FileSystemStyle.windows);
+      final file = windows.file(r'C:\Users\john.doe\file\page.jpg');
+      expect(file.name, 'page');
+      expect(file.ext, 'jpg');
+      expect(file.filename, 'page.jpg');
+    });
+
+    test('a file without extension keeps its name', () {
+      final file = fs.file('/path/to/page');
+      expect(file.name, 'page');
+      expect(file.ext, '');
+      expect(file.filename, 'page');
+    });
   });
 
   group('IntExtension', () {
@@ -29,9 +44,10 @@ void main() {
 
     test('formattedSize', () {
       expect(500.formattedSize, '500 b');
-      expect((1024 * 500).formattedSize, '500.0 Kb');
-      expect((1024 * 1024 * 500).formattedSize, '500.0 Mb');
-      expect((1024 * 1024 * 1024 * 500).formattedSize, '500.0 Gb');
+      expect((1024 * 500).formattedSize, '500.00 Kb');
+      expect((1024 * 1024 * 500).formattedSize, '500.00 Mb');
+      expect((1024 * 1024 * 1024 * 500).formattedSize, '500.00 Gb');
+      expect(1215055.formattedSize, '1.16 Mb');
     });
   });
 

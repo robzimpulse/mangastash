@@ -115,6 +115,32 @@ class MoreRouteBuilder extends BaseRouteBuilder {
                 },
               );
             },
+            onClearImageCacheConfirmation: () {
+              return context.pushNamed<bool>(
+                CommonRoutePath.confirmation,
+                queryParameters: {
+                  CommonQueryParam.title: 'Clear Image Cache',
+                  CommonQueryParam.content:
+                      'Clear the image cache? Downloaded pages that are still '
+                      'in the cache are removed too.',
+                  CommonQueryParam.negativeButtonText: 'No',
+                  CommonQueryParam.positiveButtonText: 'Yes',
+                },
+              );
+            },
+            onClearImageStorageConfirmation: () {
+              return context.pushNamed<bool>(
+                CommonRoutePath.confirmation,
+                queryParameters: {
+                  CommonQueryParam.title: 'Delete Image Storage',
+                  CommonQueryParam.content:
+                      'Delete all stored images? Downloaded chapters must be '
+                      'downloaded again.',
+                  CommonQueryParam.negativeButtonText: 'No',
+                  CommonQueryParam.positiveButtonText: 'Yes',
+                },
+              );
+            },
           );
         },
       ),
