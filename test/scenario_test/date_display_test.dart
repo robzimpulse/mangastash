@@ -28,4 +28,32 @@ void main() {
       expect(shown(), const DateDisplay(isRelative: false));
     },
   );
+
+  testScreen(
+    'the menus lead to the date setting and have no Help entry',
+    onRunTest: (locator, $) async {
+      Future<void> pumpFrames() async {
+        for (var i = 0; i < 5; i++) {
+          await $.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      await $.tester.tap(find.text('More'));
+      await pumpFrames();
+      expect(find.text('About'), findsOneWidget);
+      expect(find.text('Help'), findsNothing);
+
+      await $.tester.tap(find.text('Settings'));
+      await pumpFrames();
+      await $.tester.tap(find.text('Appearance'));
+      await pumpFrames();
+      await $.tester.tap(find.text('Relative timestamps'));
+      await pumpFrames();
+
+      expect(
+        locator<ListenDateDisplayUseCase>().dateDisplayStream.value,
+        const DateDisplay(isRelative: false),
+      );
+    },
+  );
 }
