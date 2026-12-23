@@ -95,4 +95,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
           TAG: v${{ steps.bump.outputs.next_version }}
-        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes ''
+        # Not fatal: the tag is already pushed. "Re-run failed jobs" on a red
+        # job would bump the version again and push a second tag.
+        run: |
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes '' ||
+            echo "::warning::Could not create the release $TAG; the build pipelines create it."

@@ -272,7 +272,10 @@ jobs:
             echo "tolerance=$TOLERANCE"
           } >> "$GITHUB_OUTPUT"
 
+      # The token of a fork pull request is read-only, so it cannot comment.
+      # The ratchet below still runs.
       - name: 'Find Previous Results'
+        if: github.event.pull_request.head.repo.full_name == github.repository
         uses: peter-evans/find-comment@3eae4d37986fb5a8592848f6a574fdf654e61f9e # v3.1.0
         id: fc
         with:
@@ -281,6 +284,7 @@ jobs:
           body-includes: 'CI/CD Pipeline Results'
 
       - name: 'Create or Update Comment'
+        if: github.event.pull_request.head.repo.full_name == github.repository
         uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4.0.0
         with:
           comment-id: ${{ steps.fc.outputs.comment-id }}
@@ -296,7 +300,7 @@ jobs:
             ### Status Summary
             * **Static Analysis**: ${{ needs.pr-check.result == 'success' && '✅ Clean' || '❌ Issues Found' }}
             * **Unit Tests**: ${{ needs.unit-test.result == 'success' && '✅ Passed' || '❌ Failed' }}
-            * **Coverage Ratchet** (max drop 0.10 pp): ${{ steps.compare.outputs.ratchet == 'pass' && '✅ Passed' || steps.compare.outputs.ratchet == 'fail' && '❌ Dropped beyond tolerance' || '⏭️ Skipped (unit tests failed)' }}
+            * **Coverage Ratchet** (max drop 0.10 pp): ${{ steps.compare.outputs.ratchet == 'pass' && '✅ Passed' || steps.compare.outputs.ratchet == 'fail' && '❌ Dropped beyond tolerance' || '⏭️ Skipped (unit tests did not pass)' }}
 
             [View Detailed Logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
