@@ -8,9 +8,10 @@ import '../web_database/web_database.dart';
 
 /// Opens the active web database of [name] on first use, in shared IndexedDB.
 ///
-/// Databases that a restore replaced are deleted after the open, never before
-/// it. [restoredDb] is not used on the web: `restore_database_web.dart` has
-/// already written the restored data into its own database.
+/// Databases that a restore replaced are deleted by a start at least 10 minutes
+/// after it, see [deleteObsoleteWebDatabases]. [restoredDb] is not used on the
+/// web: `restore_database_web.dart` has already written the restored data into
+/// its own database.
 QueryExecutor queryExecutor({
   required String name,
   required DriftNativeOptions ioOptions,

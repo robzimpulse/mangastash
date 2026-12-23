@@ -32,20 +32,32 @@ class WebDatabaseNames {
   }
 
   /// The [existing] databases that are older than the active one and can be
-  /// deleted.
+  /// deleted at the time [now].
   ///
   /// Newer copies are not listed, because another tab may be writing them.
-  /// Without a valid [stored] name the list is empty.
+  /// The list is empty without a valid [stored] name, and also while the
+  /// active copy is younger than [_keepReplaced] or the device clock is behind
+  /// its stamp; a later start then cleans up.
   List<String> obsolete({
     required String? stored,
     required Iterable<String> existing,
+    required DateTime now,
   }) {
     final current = _stamp(active(stored)) ?? _defaultStamp;
+    final age = now.millisecondsSinceEpoch - current;
+    if (age < _keepReplaced.inMilliseconds) return const [];
     return [
       for (final name in existing)
         if ((_stamp(name) ?? current) < current) name,
     ];
   }
+
+  /// How long the replaced databases stay after a restore.
+  ///
+  /// The browser writes `localStorage` to disk some time after `setItem`
+  /// returns (Chromium: 5 seconds or more). When it crashes before that, the
+  /// next start finds the previous name, so that database must still exist.
+  static const _keepReplaced = Duration(minutes: 10);
 
   /// The default database is older than every restored copy.
   static const _defaultStamp = -1;

@@ -57,16 +57,15 @@ Future<Uint8List> readWebDatabase(String name) async {
 /// caller must restart the app to open the new database.
 ///
 /// Throws a [StateError] when the copy is not complete, for example because
-/// the disk is full. After any error the old database stays active.
+/// the disk is full, or when another tab restored a backup in the meantime.
+/// After any error the active database does not change.
 Future<void> restoreWebDatabase({
   required String base,
   required Uint8List data,
 }) async {
   final names = WebDatabaseNames(base);
-  final name = names.next(
-    stored: window.localStorage.getItem(names.storageKey),
-    now: DateTime.now(),
-  );
+  final stored = window.localStorage.getItem(names.storageKey);
+  final name = names.next(stored: stored, now: DateTime.now());
   try {
     await _writeWebDatabase(name, data);
     // The file system writes in the background and its flush() succeeds even
@@ -74,9 +73,14 @@ Future<void> restoreWebDatabase({
     if (!listEquals(await readWebDatabase(name), data)) {
       throw StateError(_incomplete);
     }
+    // The other tab's cleanup may already delete this older copy.
+    if (window.localStorage.getItem(names.storageKey) != stored) {
+      throw StateError('Another tab restored a backup');
+    }
     window.localStorage.setItem(names.storageKey, name);
   } catch (_) {
-    _requestDelete(name);
+    // Two tabs that restore in the same millisecond use the same name.
+    if (activeWebDatabase(base) != name) _requestDelete(name);
     rethrow;
   }
 }
@@ -110,12 +114,14 @@ Future<void> _writeWebDatabase(String name, Uint8List data) async {
   }
 }
 
-/// Asks the browser to delete every database of [base] that is older than the
-/// active one. A database that is still open in another tab or in drift's
-/// shared worker goes away when its last connection closes.
+/// Asks the browser to delete the databases of [base] that
+/// [WebDatabaseNames.obsolete] lists: older than the active one, and not
+/// before 10 minutes after the restore. A database that is still open in
+/// another tab or in drift's shared worker goes away when its last connection
+/// closes.
 ///
-/// Call it only after the active database is open. It never throws, and does
-/// nothing in a browser that cannot list its databases.
+/// It never throws, and does nothing in a browser that cannot list its
+/// databases.
 Future<void> deleteObsoleteWebDatabases(String base) async {
   try {
     final factory = window.indexedDB;
@@ -126,6 +132,7 @@ Future<void> deleteObsoleteWebDatabases(String base) async {
         .obsolete(
           stored: window.localStorage.getItem(names.storageKey),
           existing: existing.map((database) => database.name),
+          now: DateTime.now(),
         )
         .forEach(_requestDelete);
   } catch (_) {

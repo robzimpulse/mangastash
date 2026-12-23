@@ -44,6 +44,11 @@ void main() {
     expect(names.next(stored: restored(500), now: now), restored(501));
   });
 
+  /// The time [minutes] after a restore with the stamp 500.
+  DateTime after({required int minutes}) {
+    return DateTime.fromMillisecondsSinceEpoch(500 + minutes * 60 * 1000);
+  }
+
   test('obsolete lists only older names', () {
     expect(
       names.obsolete(
@@ -56,15 +61,53 @@ void main() {
           'mangastash-local-other',
           'lfs.db',
         ],
+        now: after(minutes: 60),
       ),
       [base, restored(9)],
     );
   });
 
+  test('nothing is obsolete just after a restore', () {
+    expect(
+      names.obsolete(
+        stored: restored(500),
+        existing: [base, restored(9)],
+        now: after(minutes: 10).subtract(const Duration(milliseconds: 1)),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('older names are obsolete 10 minutes after a restore', () {
+    expect(
+      names.obsolete(
+        stored: restored(500),
+        existing: [base, restored(9)],
+        now: after(minutes: 10),
+      ),
+      [base, restored(9)],
+    );
+  });
+
+  test('nothing is obsolete when the clock went back', () {
+    expect(
+      names.obsolete(
+        stored: restored(500),
+        existing: [base, restored(9)],
+        now: after(minutes: -60),
+      ),
+      isEmpty,
+    );
+  });
+
   test('nothing is obsolete without a stored name', () {
-    for (final stored in [null, ...damaged]) {
+    for (final stored in [null, base, ...damaged]) {
       expect(
-        names.obsolete(stored: stored, existing: [base, restored(9)]),
+        names.obsolete(
+          stored: stored,
+          existing: [base, restored(9)],
+          now: after(minutes: 60),
+        ),
         isEmpty,
         reason: '"$stored"',
       );

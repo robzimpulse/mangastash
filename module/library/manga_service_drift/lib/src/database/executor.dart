@@ -18,7 +18,7 @@ class Executor {
   static Uint8List? _backup;
 
   /// Keeps [backup] for the next [build], which replaces the database file with
-  /// it. Used on Android and iOS only: a web restore writes its own database in
+  /// it. Used on IO platforms only: a web restore writes its own database in
   /// `restore_database_web.dart`.
   static void setBackup(Uint8List backup) {
     _backup = backup;
