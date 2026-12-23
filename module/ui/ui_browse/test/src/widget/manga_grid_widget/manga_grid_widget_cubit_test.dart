@@ -450,10 +450,8 @@ void main() {
       expect(chapterVerification.captured, ['m-1']);
     });
 
-    // job_tables carries no unique key, so a duplicate insert is accepted and
-    // JobManager runs every row: a second prefetchChapters re-fetches the whole
-    // chapter list and each prefetchChapter re-downloads every image to disk.
-    // mangaIdsStream is stubbed to an empty stream — it never emits, so the
+    // JobDao.add skips a duplicate only while the first job is still queued, so
+    // the cubit itself must drop the second tap. mangaIdsStream is stubbed to an empty stream — it never emits, so the
     // queued set can only come from download's own synchronous emit. Without
     // that staging the second tap reads a stale set and duplicates the work.
     test('a double tap enqueues once', () {

@@ -133,26 +133,24 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
       }
 
       if (result is Error<List<Tag>>) {
-        _logTagsFailure(source: source.name, error: result.error);
+        // Expected without a network: `error:` would send a crash report on
+        // every init (LogBoxBridge).
+        _logBox.log(
+          'Failed to load tags',
+          extra: {'source': source.name, 'error': result.error.toString()},
+          name: runtimeType.toString(),
+        );
       }
     } catch (e, st) {
       if (seq != _requestSeq) return;
-      _logTagsFailure(source: source.name, error: e, stackTrace: st);
+      _logBox.log(
+        'Failed to load tags',
+        extra: {'source': source.name},
+        name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
+      );
     }
-  }
-
-  void _logTagsFailure({
-    required String source,
-    required Object error,
-    StackTrace? stackTrace,
-  }) {
-    _logBox.log(
-      'Failed to load tags',
-      extra: {'source': source},
-      name: runtimeType.toString(),
-      error: error,
-      stackTrace: stackTrace,
-    );
   }
 
   Future<void> _clearMangaCache() async {
@@ -301,13 +299,11 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
   /// action no-ops.
   ///
   /// Skips a manga already sitting in the job queue, and stages the enqueued
-  /// id into state synchronously (issue #127 / review on #175). Both are
-  /// load-bearing: job_tables declares no unique key, so a duplicate insert is
-  /// accepted and JobManager runs every row — a second prefetchChapters
-  /// re-fetches the whole chapter list and each prefetchChapter re-downloads
-  /// every image to disk. And mangaIdsStream only refreshes prefetchedMangaIds
-  /// through an async hop, so without the synchronous emit a second tap before
-  /// it fires reads a stale set and duplicates the work.
+  /// id into state synchronously (issue #127 / review on #175):
+  /// mangaIdsStream refreshes prefetchedMangaIds through an async hop, so
+  /// without the emit a second tap before it fires reads a stale set.
+  /// JobDao.add also skips a duplicate, but only while the first job is still
+  /// queued; after that a second enqueue runs the whole work again.
   void download({required Manga manga}) {
     final id = manga.id;
     final source = manga.source?.let(Sources.fromName);

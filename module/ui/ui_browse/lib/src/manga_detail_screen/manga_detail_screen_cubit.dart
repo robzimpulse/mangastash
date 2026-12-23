@@ -185,6 +185,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
 
     try {
       if (refresh) await _clearChapterCache();
+      if (seq != _chapterSeq) return;
 
       await _fetchChapter(useCache: !refresh, seq: seq);
     } catch (e) {
@@ -220,6 +221,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
 
     try {
       if (refresh) await _clearSimilarMangaCache();
+      if (seq != _similarSeq) return;
 
       await _fetchSimilarManga(useCache: !refresh, seq: seq);
     } catch (e) {

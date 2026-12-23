@@ -55,6 +55,20 @@ void main() {
     );
   }
 
+  /// Hosts [child] without a NestedScrollView, for the tests that drive the
+  /// handle themselves.
+  Widget app(Widget child) {
+    return MaterialApp(
+      builder: (context, child) => ResponsiveBreakpoints.builder(
+        breakpoints: const [
+          Breakpoint(start: 0, end: double.infinity, name: MOBILE),
+        ],
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: Scaffold(body: child),
+    );
+  }
+
   /// Pumps [body] under a pinned header whose height is [height]. Only the
   /// header rebuilds when it changes.
   Future<void> pumpNested(
@@ -116,37 +130,51 @@ void main() {
     testWidgets('$name follows a replaced handle, not the old one (#268)', (
       tester,
     ) async {
-      final first = _CountingHandle();
-      final second = _CountingHandle();
+      final first = _FakeHandle(100);
+      final second = _FakeHandle(160);
       addTearDown(first.dispose);
       addTearDown(second.dispose);
 
-      Widget app(Widget child) => MaterialApp(
-        builder: (context, child) => ResponsiveBreakpoints.builder(
-          breakpoints: const [
-            Breakpoint(start: 0, end: double.infinity, name: MOBILE),
-          ],
-          child: child ?? const SizedBox.shrink(),
-        ),
-        home: Scaffold(body: child),
-      );
-
       await tester.pumpWidget(app(body(first)));
       expect(first.listeners, 1);
+      final before = tester.getTopLeft(find.text('first')).dy;
 
       await tester.pumpWidget(app(body(second)));
       expect(first.listeners, 0);
       expect(second.listeners, 1);
+      expect(tester.getTopLeft(find.text('first')).dy, before + 60);
 
       await tester.pumpWidget(app(const SizedBox.shrink()));
       expect(second.listeners, 0);
     });
+
+    testWidgets('$name ignores a notification of its last frame (#268)', (
+      tester,
+    ) async {
+      final handle = _FakeHandle(100);
+      addTearDown(handle.dispose);
+      await tester.pumpWidget(app(body(handle)));
+
+      handle.layoutExtent = 160;
+      handle.notifyListeners();
+      await tester.pumpWidget(app(const SizedBox.shrink()));
+
+      expect(tester.takeException(), isNull);
+    });
   }
 }
 
-/// Overlap handle that counts its listeners.
-class _CountingHandle extends SliverOverlapAbsorberHandle {
+/// Overlap handle with a settable extent that counts its listeners.
+class _FakeHandle extends SliverOverlapAbsorberHandle {
+  _FakeHandle(this.layoutExtent);
+
+  @override
+  double? layoutExtent;
+
   int listeners = 0;
+
+  @override
+  void notifyListeners() => super.notifyListeners();
 
   @override
   void addListener(VoidCallback listener) {

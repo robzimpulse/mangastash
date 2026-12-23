@@ -1414,6 +1414,62 @@ void main() {
       },
     );
 
+    test('a replaced refresh does not send its search: chapters (#268)', () async {
+      stubReload();
+      final clears = [Completer<void>(), Completer<void>()];
+      var calls = 0;
+      when(
+        () => searchChapterUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) => clears[calls++].future);
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final first = cubit.initChapter(refresh: true);
+      final second = cubit.initChapter(refresh: true);
+      clears[0].complete();
+      await first;
+      expect(cubit.state.isLoadingChapters, isTrue);
+      clears[1].complete();
+      await second;
+
+      expect(cubit.state.chapters, const [Chapter(id: 'c-1')]);
+      expect(cubit.state.isLoadingChapters, isFalse);
+      verify(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).called(1);
+    });
+
+    test('a replaced refresh does not send its search: similar manga (#268)', () async {
+      stubReload();
+      final clears = [Completer<void>(), Completer<void>()];
+      var calls = 0;
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) => clears[calls++].future);
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final first = cubit.initSimilarManga(refresh: true);
+      final second = cubit.initSimilarManga(refresh: true);
+      clears[0].complete();
+      await first;
+      expect(cubit.state.isLoadingSimilarManga, isTrue);
+      clears[1].complete();
+      await second;
+
+      expect(cubit.state.similarManga, const [Manga(id: 's-1')]);
+      expect(cubit.state.isLoadingSimilarManga, isFalse);
+      verify(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).called(1);
+    });
+
     test('a refresh empties the similar list (#268)', () async {
       final pages = [
         const [Manga(id: 's-1'), Manga(id: 's-2')],

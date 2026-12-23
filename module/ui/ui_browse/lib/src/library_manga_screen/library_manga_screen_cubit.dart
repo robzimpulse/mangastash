@@ -91,13 +91,11 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
   ///
   /// Skips a manga already sitting in the job queue, and stages the enqueued
   /// id into state synchronously — the same two guards prefetch() above uses
-  /// (issue #127 / review on #175). They are load-bearing, not cosmetic:
-  /// job_tables declares no unique key, so a duplicate insert is accepted and
-  /// JobManager runs every row — a second prefetchChapters re-fetches the
-  /// whole chapter list and each prefetchChapter re-downloads every image to
-  /// disk. And mangaIdsStream only refreshes prefetchedMangaIds through an
-  /// async hop, so without the synchronous emit a second tap before it fires
-  /// reads a stale set and duplicates the work.
+  /// (issue #127 / review on #175): mangaIdsStream refreshes
+  /// prefetchedMangaIds through an async hop, so without the emit a second tap
+  /// before it fires reads a stale set. JobDao.add also skips a duplicate, but
+  /// only while the first job is still queued; after that a second enqueue
+  /// runs the whole work again.
   void download({required Manga manga}) {
     final id = manga.id;
     final source = manga.source?.let(Sources.fromName);
