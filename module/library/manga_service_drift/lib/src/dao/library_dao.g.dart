@@ -9,6 +9,7 @@ mixin _$LibraryDaoMixin on DatabaseAccessor<AppDatabase> {
   $RelationshipTablesTable get relationshipTables =>
       attachedDatabase.relationshipTables;
   $LibraryTablesTable get libraryTables => attachedDatabase.libraryTables;
+  $ChapterTablesTable get chapterTables => attachedDatabase.chapterTables;
   LibraryDaoManager get managers => LibraryDaoManager(this);
 }
 
@@ -26,4 +27,6 @@ class LibraryDaoManager {
       );
   $$LibraryTablesTableTableManager get libraryTables =>
       $$LibraryTablesTableTableManager(_db.attachedDatabase, _db.libraryTables);
+  $$ChapterTablesTableTableManager get chapterTables =>
+      $$ChapterTablesTableTableManager(_db.attachedDatabase, _db.chapterTables);
 }

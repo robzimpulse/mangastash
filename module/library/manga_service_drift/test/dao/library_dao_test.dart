@@ -93,4 +93,89 @@ void main() {
       });
     });
   });
+
+  // Chapters per library title, for the Statistic page (#298).
+  group('chapterCounts', () {
+    late ChapterDao chapterDao;
+
+    setUp(() async {
+      chapterDao = ChapterDao(db);
+      await mangaDao.adds(values: {mangas[0]: [], mangas[1]: []});
+      await libraryDao.add('manga_0');
+    });
+
+    Future<void> addChapter(
+      String id, {
+      String mangaId = 'manga_0',
+      String? number,
+      String language = 'en',
+      bool isRead = false,
+    }) {
+      return chapterDao.adds(
+        values: {
+          ChapterTablesCompanion(
+            id: Value(id),
+            mangaId: Value(mangaId),
+            chapter: Value(number),
+            translatedLanguage: Value(language),
+            webUrl: Value('url_$id'),
+            lastReadAt: Value(isRead ? DateTime(2026, 12, 23) : null),
+          ): [],
+        },
+      );
+    }
+
+    test('counts a chapter number once over all languages', () async {
+      await addChapter('1_en', number: '1', isRead: true);
+      await addChapter('1_fr', number: '1', language: 'fr');
+      await addChapter('2_en', number: '2');
+
+      expect(await libraryDao.chapterCounts.first, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 1, total: 2),
+      ]);
+    });
+
+    test('counts each chapter without a number on its own', () async {
+      await addChapter('a', isRead: true);
+      await addChapter('b');
+
+      expect(await libraryDao.chapterCounts.first, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 1, total: 2),
+      ]);
+    });
+
+    test('keeps a title without chapters', () async {
+      expect(await libraryDao.chapterCounts.first, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 0, total: 0),
+      ]);
+    });
+
+    test('leaves out a title that is not in the library', () async {
+      await addChapter('other', mangaId: 'manga_1', number: '1', isRead: true);
+
+      expect(await libraryDao.chapterCounts.first, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 0, total: 0),
+      ]);
+    });
+
+    test('updates when a chapter is read', () async {
+      await addChapter('1', number: '1', isRead: true);
+      await addChapter('2', number: '2');
+
+      final counts = <List<ChapterCountModel>>[];
+      final subscription = libraryDao.chapterCounts.listen(counts.add);
+      await pumpEventQueue();
+      await chapterDao.updateLastRead(
+        chapterId: '2',
+        at: DateTime(2026, 12, 24),
+      );
+      await pumpEventQueue();
+
+      expect(counts.first.single.read, 1);
+      expect(counts.last, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 2, total: 2),
+      ]);
+      await subscription.cancel();
+    });
+  });
 }
