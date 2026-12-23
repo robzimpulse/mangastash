@@ -14,6 +14,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
+import '../util/library_failure.dart';
 import 'browse_manga_screen_state.dart';
 
 class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
@@ -258,6 +259,7 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
   /// [BrowseMangaScreenState.libraryMangaIds], so two overlapping toggles
   /// would both read "not in library" and double-execute (issue #127).
   /// The pending id is tracked in state so buttons can also disable.
+  /// A failed change is reported in [BrowseMangaScreenState.libraryFailure].
   Future<void> addToLibrary({required Manga manga}) async {
     final mangaId = manga.id;
     if (mangaId == null) return;
@@ -266,19 +268,24 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
     emit(
       state.copyWith(
         pendingLibraryMangaIds: {...state.pendingLibraryMangaIds, mangaId},
+        libraryFailure: () => null,
       ),
     );
+    LibraryFailure? failure;
     try {
-      if (state.libraryMangaIds.contains(mangaId)) {
-        await _removeFromLibraryUseCase.execute(manga: manga);
-      } else {
-        await _addToLibraryUseCase.execute(manga: manga);
+      final isRemoving = state.libraryMangaIds.contains(mangaId);
+      final result = isRemoving
+          ? await _removeFromLibraryUseCase.execute(manga: manga)
+          : await _addToLibraryUseCase.execute(manga: manga);
+      if (result is Error<bool>) {
+        failure = LibraryFailure(isRemoving: isRemoving, error: result.error);
       }
     } finally {
       emit(
         state.copyWith(
           pendingLibraryMangaIds:
               {...state.pendingLibraryMangaIds}..remove(mangaId),
+          libraryFailure: () => failure,
         ),
       );
     }

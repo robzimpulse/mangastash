@@ -215,24 +215,37 @@ class _BrowseMangaScreenState extends State<BrowseMangaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ScaffoldScreen(
-      appBar: AppBar(
-        title: _title(context),
-        actions: [_menuSearch(context: context), _menuSource(context: context)],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 44),
-            child: Container(
-              color: Theme.of(context).appBarTheme.backgroundColor,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              child: _menus(context),
+    return BlocListener<BrowseMangaScreenCubit, BrowseMangaScreenState>(
+      listenWhen: (prev, curr) {
+        return prev.libraryFailure != curr.libraryFailure;
+      },
+      listener: (context, state) {
+        final failure = state.libraryFailure;
+        if (failure == null) return;
+        context.showSnackBar(message: failure.message);
+      },
+      child: ScaffoldScreen(
+        appBar: AppBar(
+          title: _title(context),
+          actions: [
+            _menuSearch(context: context),
+            _menuSource(context: context),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(44),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 44),
+              child: Container(
+                color: Theme.of(context).appBarTheme.backgroundColor,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.centerLeft,
+                child: _menus(context),
+              ),
             ),
           ),
         ),
+        body: _content(context),
       ),
-      body: _content(context),
     );
   }
 

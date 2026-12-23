@@ -109,49 +109,59 @@ class _MangaGridWidgetState extends State<MangaGridWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return _builder(
-      buildWhen: (prev, curr) {
-        return [
-          prev.isLoading != curr.isLoading,
-          prev.error != curr.error,
-          prev.mangas != curr.mangas,
-          prev.libraryMangaIds != curr.libraryMangaIds,
-          prev.parameter != curr.parameter,
-          prev.prefetchedMangaIds != curr.prefetchedMangaIds,
-          prev.hasNextPage != curr.hasNextPage,
-        ].contains(true);
+    return BlocListener<MangaGridWidgetCubit, MangaGridWidgetState>(
+      listenWhen: (prev, curr) {
+        return prev.libraryFailure != curr.libraryFailure;
       },
-      builder: (context, state) {
-        return GridWidget<Manga>(
-          pageStorageKey: PageStorageKey('manga-grid-widget-${state.source}'),
-          itemBuilder: (context, data) {
-            return MangaItemWidget(
-              manga: data,
-              cacheManager: widget.imagesCacheManager,
-              isOnLibrary: state.libraryMangaIds.contains(data.id),
-              isPrefetching: state.prefetchedMangaIds.contains(data.id),
-              onTap: () => widget.onTapManga?.call(data, state.parameter),
-              onLongPress: () {
-                _onTapMenu(
-                  context: context,
-                  manga: data,
-                  isOnLibrary: state.libraryMangaIds.contains(data.id),
-                );
-              },
-            );
-          },
-          onLoadNextPage: () => _cubit(context)?.next(),
-          onRefresh: () async => await _cubit(context)?.init(refresh: true),
-          onTapRecrawl: (url) {
-            _cubit(context)?.recrawl(context: context, url: url);
-          },
-          onTapFixSource: widget.onTapFixSource,
-          error: state.error,
-          isLoading: state.isLoading,
-          hasNext: state.hasNextPage,
-          data: state.mangas,
-        );
+      listener: (context, state) {
+        final failure = state.libraryFailure;
+        if (failure == null) return;
+        context.showSnackBar(message: failure.message);
       },
+      child: _builder(
+        buildWhen: (prev, curr) {
+          return [
+            prev.isLoading != curr.isLoading,
+            prev.error != curr.error,
+            prev.mangas != curr.mangas,
+            prev.libraryMangaIds != curr.libraryMangaIds,
+            prev.parameter != curr.parameter,
+            prev.prefetchedMangaIds != curr.prefetchedMangaIds,
+            prev.hasNextPage != curr.hasNextPage,
+          ].contains(true);
+        },
+        builder: (context, state) {
+          return GridWidget<Manga>(
+            pageStorageKey: PageStorageKey('manga-grid-widget-${state.source}'),
+            itemBuilder: (context, data) {
+              return MangaItemWidget(
+                manga: data,
+                cacheManager: widget.imagesCacheManager,
+                isOnLibrary: state.libraryMangaIds.contains(data.id),
+                isPrefetching: state.prefetchedMangaIds.contains(data.id),
+                onTap: () => widget.onTapManga?.call(data, state.parameter),
+                onLongPress: () {
+                  _onTapMenu(
+                    context: context,
+                    manga: data,
+                    isOnLibrary: state.libraryMangaIds.contains(data.id),
+                  );
+                },
+              );
+            },
+            onLoadNextPage: () => _cubit(context)?.next(),
+            onRefresh: () async => await _cubit(context)?.init(refresh: true),
+            onTapRecrawl: (url) {
+              _cubit(context)?.recrawl(context: context, url: url);
+            },
+            onTapFixSource: widget.onTapFixSource,
+            error: state.error,
+            isLoading: state.isLoading,
+            hasNext: state.hasNextPage,
+            data: state.mangas,
+          );
+        },
+      ),
     );
   }
 }

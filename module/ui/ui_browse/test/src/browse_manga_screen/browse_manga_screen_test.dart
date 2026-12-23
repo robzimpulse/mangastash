@@ -38,6 +38,7 @@ Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
 
 void main() {
   late MockSearchMangaUseCase searchMangaUseCase;
+  late MockAddToLibraryUseCase addToLibraryUseCase;
   late MockGetTagsUseCase getTagsUseCase;
   late BrowseMangaScreenCubit cubit;
 
@@ -53,6 +54,7 @@ void main() {
 
   setUp(() {
     searchMangaUseCase = MockSearchMangaUseCase();
+    addToLibraryUseCase = MockAddToLibraryUseCase();
     getTagsUseCase = MockGetTagsUseCase();
     when(
       () => getTagsUseCase.execute(
@@ -75,7 +77,7 @@ void main() {
     cubit = BrowseMangaScreenCubit(
       initialState: BrowseMangaScreenState(source: MangaDexSourceExternal()),
       searchMangaUseCase: searchMangaUseCase,
-      addToLibraryUseCase: MockAddToLibraryUseCase(),
+      addToLibraryUseCase: addToLibraryUseCase,
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
@@ -95,11 +97,20 @@ void main() {
   }) {
     return tester.pumpWidget(
       MaterialApp(
+        // The grid sizes itself off ResponsiveBreakpoints.
+        builder:
+            (context, child) => ResponsiveBreakpoints.builder(
+              breakpoints: const [
+                Breakpoint(start: 0, end: double.infinity, name: MOBILE),
+              ],
+              child: child ?? const SizedBox.shrink(),
+            ),
         home: BlocProvider.value(
           value: cubit,
           child: BrowseMangaScreen(
             imagesCacheManager: _NullCacheManager(),
             onTapFixSource: onTapFixSource,
+            onTapMangaMenu: (_) async => MangaMenu.library,
           ),
         ),
       ),
@@ -180,6 +191,26 @@ void main() {
 
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('solo leveling'), findsNothing);
+  });
+
+  testWidgets('a failed add shows a message (#286)', (tester) async {
+    registerFallbackValue(const Manga());
+    when(
+      () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(Exception('write failed')));
+    await pumpScreen(tester);
+    cubit.emit(
+      cubit.state.copyWith(
+        mangas: const [Manga(id: 'm-1', title: 'Solo Leveling')],
+      ),
+    );
+    await pumpFrames(tester);
+
+    await tester.longPress(find.text('Solo Leveling'));
+    await pumpFrames(tester);
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Could not add to library'), findsOneWidget);
   });
 
   group('Fix source (#115)', () {

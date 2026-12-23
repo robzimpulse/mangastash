@@ -10,15 +10,17 @@ import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:safe_bloc/safe_bloc.dart';
+import 'package:service_locator/service_locator.dart';
 import 'package:ui_browse/src/search_manga_screen/search_manga_screen.dart';
 import 'package:ui_browse/src/search_manga_screen/search_manga_screen_cubit.dart';
+import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_cubit.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_state.dart';
+import 'package:ui_common/ui_common.dart';
 
 import '../../mock/mock.dart';
 
@@ -85,6 +87,87 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a failed add in a grid shows a message (#286)', (tester) async {
+    registerFallbackValue(const Manga());
+    sourcesSubject.add([FakeScrapedSourceExternal(name: 'A')]);
+    final searchMangaUseCase = MockSearchMangaUseCase();
+    when(
+      () => searchMangaUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer(
+      (_) async => Success(
+        Pagination<Manga>(
+          data: const [Manga(id: 'm-1', title: 'Solo Leveling')],
+        ),
+      ),
+    );
+    final addToLibraryUseCase = MockAddToLibraryUseCase();
+    when(
+      () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(Exception('write failed')));
+    final locator = GetItServiceLocator()
+      ..registerSingleton<SearchMangaUseCase>(searchMangaUseCase)
+      ..registerSingleton<ListenMangaFromLibraryUseCase>(
+        mockListenMangaFromLibraryUseCase(),
+      )
+      ..registerSingleton<ListenPrefetchUseCase>(mockListenPrefetchUseCase())
+      ..registerSingleton<ListenSearchParameterUseCase>(
+        mockListenSearchParameterUseCase(),
+      )
+      ..registerSingleton<RecrawlUseCase>(MockRecrawlUseCase())
+      ..registerSingleton<PrefetchMangaUseCase>(MockPrefetchMangaUseCase())
+      ..registerSingleton<PrefetchChapterUseCase>(MockPrefetchChapterUseCase())
+      ..registerSingleton<RemoveFromLibraryUseCase>(
+        MockRemoveFromLibraryUseCase(),
+      )
+      ..registerSingleton<AddToLibraryUseCase>(addToLibraryUseCase)
+      ..registerSingleton<ImagesCacheManager>(_NullCacheManager());
+
+    final cubit = SearchMangaScreenCubit(
+      listenSourceUseCase: listenSourcesUseCase,
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+    );
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        // The grid sizes itself off ResponsiveBreakpoints.
+        builder:
+            (context, child) => ResponsiveBreakpoints.builder(
+              breakpoints: const [
+                Breakpoint(start: 0, end: double.infinity, name: MOBILE),
+              ],
+              child: child ?? const SizedBox.shrink(),
+            ),
+        home: BlocProvider.value(
+          value: cubit,
+          child: SearchMangaScreen(
+            imagesCacheManager: _NullCacheManager(),
+            widgetBuilder: (source, parent) => MangaGridWidget.create(
+              locator: locator,
+              parent: parent,
+              source: source,
+              onTapMangaMenu: (_) async => MangaMenu.library,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    await tester.longPress(find.text('Solo Leveling'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Could not add to library'), findsOneWidget);
   });
 
   testWidgets('replacing one source rebuilds the tabs (#268)', (tester) async {

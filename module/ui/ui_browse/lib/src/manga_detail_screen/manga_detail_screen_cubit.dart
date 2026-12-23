@@ -14,6 +14,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
+import '../util/library_failure.dart';
 import 'manga_detail_screen_state.dart';
 
 class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
@@ -438,6 +439,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// Toggles [manga] in/out of the library. No-ops while the same manga's
   /// toggle is already in flight (issue #127) — see
   /// BrowseMangaScreenCubit.addToLibrary for the race this prevents.
+  /// A failed change is reported in [MangaDetailScreenState.libraryFailure].
   Future<void> addToLibrary({required Manga manga}) async {
     final mangaId = manga.id;
     if (mangaId == null) return;
@@ -446,19 +448,24 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     emit(
       state.copyWith(
         pendingLibraryMangaIds: {...state.pendingLibraryMangaIds, mangaId},
+        libraryFailure: () => null,
       ),
     );
+    LibraryFailure? failure;
     try {
-      if (state.libraryMangaIds.contains(mangaId)) {
-        await _removeFromLibraryUseCase.execute(manga: manga);
-      } else {
-        await _addToLibraryUseCase.execute(manga: manga);
+      final isRemoving = state.libraryMangaIds.contains(mangaId);
+      final result = isRemoving
+          ? await _removeFromLibraryUseCase.execute(manga: manga)
+          : await _addToLibraryUseCase.execute(manga: manga);
+      if (result is Error<bool>) {
+        failure = LibraryFailure(isRemoving: isRemoving, error: result.error);
       }
     } finally {
       emit(
         state.copyWith(
           pendingLibraryMangaIds:
               {...state.pendingLibraryMangaIds}..remove(mangaId),
+          libraryFailure: () => failure,
         ),
       );
     }
