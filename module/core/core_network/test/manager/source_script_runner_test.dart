@@ -542,12 +542,14 @@ void main() {
       factory.domReady = false;
     });
 
-    Future<ScriptRunResult> run() => manager.runOnPage(
+    Future<ScriptRunResult> run({
+      Duration timeout = const Duration(milliseconds: 200),
+    }) => manager.runOnPage(
       url: 'https://x/p',
       code: 'const source = {};',
       function: 'search',
       baseUrl: 'https://x',
-      timeout: const Duration(milliseconds: 200),
+      timeout: timeout,
     );
 
     test('a subresource error does not start the script before the DOM is '
@@ -575,12 +577,14 @@ void main() {
     Future<void> expectLoadFailure() async {
       final stopwatch = Stopwatch()..start();
 
-      final error = await run().then<Object?>(
+      final error = await run(
+        timeout: const Duration(seconds: 5),
+      ).then<Object?>(
         (_) => null,
         onError: (Object e) => e,
       );
 
-      expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 200)));
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
       expect(
         error,
         isA<SourceScriptException>()

@@ -281,8 +281,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       expect(manager.trackedWebviewCount, 1);
 
-      // dispose()'s loop bypasses _disposeWebview, so the map used to keep
-      // every disposed instance.
+      // dispose() untracks each webview through _disposeBounded.
       await manager.dispose();
       expect(manager.trackedWebviewCount, 0);
 
@@ -386,6 +385,13 @@ void main() {
 
       expect(script, contains('if (!response.ok) throw'));
       expect(script, contains('if (blob.size === 0) throw'));
+    });
+
+    test('sends the reject reason as text', () {
+      final script = imageScript(url: 'https://example.com/image.png');
+
+      // A JS Error has no JSON fields: the bridge would deliver it as `{}`.
+      expect(script, contains("callHandler('reject', String(e))"));
     });
 
     test('json-encodes headers as a fetch options object', () {

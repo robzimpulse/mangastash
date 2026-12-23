@@ -195,7 +195,7 @@ String imageScript({required String url, Map<String, String>? headers}) {
 
         toDataURL(${jsLiteral(url)}).then(
           e => window.flutter_inappwebview.callHandler('resolved', e),
-          e => window.flutter_inappwebview.callHandler('reject', e),
+          e => window.flutter_inappwebview.callHandler('reject', String(e)),
         );
         ''';
 }
@@ -366,8 +366,9 @@ class HeadlessWebviewManager
     implements HeadlessWebviewUseCase, RunSourceScriptUseCase {
   static const Duration defaultTimeout = Duration(seconds: 15);
 
-  /// Upper bound on a script-run webview dispose (and on the warm blank
-  /// page's URL check); a hung native call is logged and abandoned.
+  /// Upper bound on each step of every webview teardown (release, wait for
+  /// a renderer termination, native dispose) and of [_terminateRenderer]; a
+  /// hung native call is logged and abandoned.
   static const Duration disposeTimeout = Duration(seconds: 2);
 
   /// How long a successful script result stays in the JSON result cache.
@@ -400,7 +401,8 @@ class HeadlessWebviewManager
 
   /// Set while any [_terminateRenderer] waits for the renderer's death to
   /// be reported; shared by overlapping terminations (one renderer, one
-  /// report) and completed and cleared by [_onRendererLost].
+  /// report). Completed and cleared by [_onRendererLost], or by the last
+  /// waiter that leaves [_terminateRenderer] when no report came.
   Completer<void>? _rendererGone;
 
   /// How many [_terminateRenderer] calls are using [_rendererGone]; the last
