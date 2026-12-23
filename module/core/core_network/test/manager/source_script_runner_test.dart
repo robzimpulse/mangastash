@@ -542,12 +542,14 @@ void main() {
       factory.domReady = false;
     });
 
-    Future<ScriptRunResult> run() => manager.runOnPage(
+    Future<ScriptRunResult> run({
+      Duration timeout = const Duration(milliseconds: 200),
+    }) => manager.runOnPage(
       url: 'https://x/p',
       code: 'const source = {};',
       function: 'search',
       baseUrl: 'https://x',
-      timeout: const Duration(milliseconds: 200),
+      timeout: timeout,
     );
 
     test('a subresource error does not start the script before the DOM is '
@@ -572,22 +574,79 @@ void main() {
       expect(factory.callIds, isEmpty);
     });
 
-    test('a main-frame load error still settles the load', () async {
+    Future<void> expectLoadFailure() async {
+      final stopwatch = Stopwatch()..start();
+
+      final error = await run(
+        timeout: const Duration(seconds: 5),
+      ).then<Object?>(
+        (_) => null,
+        onError: (Object e) => e,
+      );
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(
+        error,
+        isA<SourceScriptException>()
+            .having((e) => e.loadFailed, 'loadFailed', isTrue)
+            .having((e) => e.timedOut, 'timedOut', isFalse)
+            .having((e) => e.url, 'url', 'https://x/p')
+            .having(
+              (e) => e.message,
+              'message',
+              'search could not load the page: net::ERR_BLOCKED_BY_ORB',
+            ),
+      );
+      expect(factory.callIds, isEmpty);
+      verifyNever(
+        () => cache.putFile(
+          any(),
+          any(),
+          fileExtension: any(named: 'fileExtension'),
+          maxAge: any(named: 'maxAge'),
+        ),
+      );
+    }
+
+    test('a main-frame load error fails the load', () async {
       factory.loadErrors = [true];
 
-      final result = await run();
-
-      expect(result.value, [1]);
-      expect(factory.callIds, hasLength(1));
+      await expectLoadFailure();
     });
 
-    test('a load error with unknown frame still settles the load', () async {
+    test('a load error with unknown frame fails the load', () async {
       factory.loadErrors = [null];
 
-      final result = await run();
+      await expectLoadFailure();
+    });
 
-      expect(result.value, [1]);
-      expect(factory.callIds, hasLength(1));
+    // The page was replaced or handed over, not broken: it can still load.
+    for (final type in [
+      WebResourceErrorType.CANCELLED,
+      WebResourceErrorType.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE,
+    ]) {
+      test('$type is ignored', () async {
+        factory.loadErrors = [true];
+        factory.loadErrorType = type;
+        factory.domReady = true;
+
+        final result = await run();
+
+        expect(result.value, [1]);
+        expect(factory.callIds, hasLength(1));
+      });
+    }
+
+    test('UNKNOWN is ignored on iOS and macOS only', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      bool ignored(TargetPlatform platform) {
+        debugDefaultTargetPlatformOverride = platform;
+        return isIgnoredMainFrameError(WebResourceErrorType.UNKNOWN);
+      }
+
+      expect(ignored(TargetPlatform.iOS), isTrue);
+      expect(ignored(TargetPlatform.macOS), isTrue);
+      expect(ignored(TargetPlatform.android), isFalse);
     });
   });
 
@@ -1117,6 +1176,13 @@ void main() {
       // false and reports nothing.
       var onlyFirstTerminateKills = false;
       var terminates = 0;
+      // How long the first terminate call takes to return.
+      var terminateDelay = Duration.zero;
+      // The terminate call finds no renderer: it returns false and nothing
+      // is reported.
+      var terminateKillsNothing = false;
+      // Holds every release call (after it was recorded) until completed.
+      Completer<void>? releaseGate;
       // Pending gone reports, cancelled after each test so none leaks into
       // the next test's factory.
       final goneTimers = <Timer>[];
@@ -1128,6 +1194,9 @@ void main() {
         goneDelay = const Duration(milliseconds: 30);
         onlyFirstTerminateKills = false;
         terminates = 0;
+        terminateDelay = Duration.zero;
+        terminateKillsNothing = false;
+        releaseGate = null;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
@@ -1135,13 +1204,14 @@ void main() {
                 final id = (call.arguments as Map)['id'];
                 factory.events.add('release:$id');
                 if (releaseFails) throw PlatformException(code: 'boom');
+                await releaseGate?.future;
                 return null;
               }
               factory.events.add(call.method);
               if (terminateFails) throw PlatformException(code: 'boom');
               terminates++;
               if (onlyFirstTerminateKills && terminates > 1) return false;
-              if (goneOnTerminate) {
+              if (goneOnTerminate && !terminateKillsNothing) {
                 final events = factory.events;
                 final callbacksList = factory.renderProcess;
                 goneTimers.add(Timer(goneDelay, () {
@@ -1156,7 +1226,8 @@ void main() {
                   }
                 }));
               }
-              return true;
+              await Future<void>.delayed(terminateDelay);
+              return !terminateKillsNothing;
             });
       });
       tearDown(() {
@@ -1452,8 +1523,116 @@ void main() {
 
         expect(
           factory.events,
-          containsAllInOrder(['terminate', 'gone', 'release:wv0', 'dispose:0']),
+          containsAllInOrder(['terminate', 'release:wv0', 'gone', 'dispose:0']),
         );
+      });
+
+      // A page run that gets no answer; resolves to its error.
+      Future<Object?> failingPageRun(Duration timeout) => manager
+          .runOnPage(
+            url: 'https://x/p',
+            code: 'const source = {};',
+            function: 'search',
+            baseUrl: 'https://x',
+            timeout: timeout,
+          )
+          .then<Object?>((_) => null, onError: (Object e) => e);
+
+      Future<void> untilEvent(String event) async {
+        while (!factory.events.contains(event)) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      }
+
+      test('a termination that starts during release still delays dispose',
+          () async {
+        goneDelay = const Duration(milliseconds: 300);
+        final gate = releaseGate = Completer<void>();
+        factory.loadHangsAt.add(0);
+        final pageRun = failingPageRun(const Duration(milliseconds: 50));
+        await untilEvent('release:wv0');
+
+        final other = expectLater(
+          blankRun(),
+          throwsA(isA<SourceScriptException>()),
+        );
+        await untilEvent('terminate');
+        gate.complete();
+        await Future.wait([pageRun, other]);
+
+        expect(
+          factory.events,
+          containsAllInOrder(['release:wv0', 'terminate', 'gone', 'dispose:0']),
+        );
+      });
+
+      test('a termination that kills nothing frees the waiting dispose',
+          () async {
+        terminateKillsNothing = true;
+        terminateDelay = const Duration(milliseconds: 300);
+        factory.loadHangsAt.add(0);
+        final stopwatch = Stopwatch()..start();
+        final pageRun = failingPageRun(const Duration(milliseconds: 200));
+
+        await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
+        await pageRun;
+
+        expect(factory.events, containsAllInOrder(['terminate', 'dispose:0']));
+        expect(
+          stopwatch.elapsed,
+          lessThan(HeadlessWebviewManager.disposeTimeout),
+        );
+      });
+
+      test('a termination that outlives its gone report frees the dispose of '
+          'a later one', () async {
+        // Termination 1 is reported gone before its call returns; meanwhile
+        // termination 2 starts, finds no renderer and gets no report.
+        onlyFirstTerminateKills = true;
+        terminateDelay = const Duration(milliseconds: 400);
+        final stopwatch = Stopwatch()..start();
+        final first = expectLater(
+          blankRun(),
+          throwsA(isA<SourceScriptException>()),
+        );
+        await untilEvent('gone');
+
+        // Its page loads; the script never answers, so it terminates.
+        await failingPageRun(const Duration(milliseconds: 50));
+        await first;
+
+        expect(terminates, 2);
+        expect(factory.events, contains('dispose:1'));
+        expect(
+          stopwatch.elapsed,
+          lessThan(HeadlessWebviewManager.disposeTimeout),
+        );
+      });
+
+      test('dispose() goes through the bounded path', () async {
+        factory.loadHangs = true;
+        factory.disposeHangs = true;
+        final runs = [
+          failingPageRun(const Duration(seconds: 30)),
+          failingPageRun(const Duration(seconds: 30)),
+        ];
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        await manager.dispose().timeout(
+          HeadlessWebviewManager.disposeTimeout + const Duration(seconds: 1),
+        );
+
+        expect(factory.events, containsAll(['release:wv0', 'release:wv1']));
+        expect(factory.events, containsAll(['dispose:0', 'dispose:1']));
+        expect(manager.trackedWebviewCount, 0);
+
+        // End the runs, so nothing leaks into the next test.
+        final callbacks = factory.renderProcess.first;
+        callbacks.gone!(
+          callbacks.controller,
+          RenderProcessGoneDetail(didCrash: false),
+        );
+        await Future.wait(runs);
       });
 
       test('a failing release call never blocks dispose', () async {

@@ -113,6 +113,26 @@ void main() {
     verifyNever(() => webview.image(any(), headers: any(named: 'headers')));
   });
 
+  test('rejectHtml: unparseable content-type uses Dio', () async {
+    final dio = Dio();
+    dio.httpClientAdapter = _StubAdapter(
+      headers: {
+        'content-type': ['image/jpeg; charset="x'],
+      },
+    );
+
+    final service = CustomFileService(
+      dio: () => dio,
+      headlessWebviewUseCase: () => webview,
+      rejectHtml: true,
+    );
+
+    final response = await service.get(testUrl);
+
+    expect(response, isA<DioGetResponse>());
+    verifyNever(() => webview.image(any(), headers: any(named: 'headers')));
+  });
+
   test('withRejectHtml: guarded copy falls back for text/html', () async {
     final dio = Dio();
     dio.httpClientAdapter = _StubAdapter(
