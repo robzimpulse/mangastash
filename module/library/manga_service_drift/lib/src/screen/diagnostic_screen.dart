@@ -288,46 +288,54 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
   };
 
   /// Shows what the cleanup deletes and runs it when the user agrees.
+  /// A failure is shown as a message; nothing is deleted then.
   Future<void> _cleanUp() async {
-    final summary = await _diagnosticDao.cleanupSummary;
-    if (!mounted) return;
+    try {
+      final summary = await _diagnosticDao.cleanupSummary;
+      if (!mounted) return;
 
-    if (summary.isEmpty) {
+      if (summary.isEmpty) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Nothing to delete')));
+        return;
+      }
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: const Text('Clean up database'),
+            content: Text(
+              'Delete ${summary.duplicateChapters} duplicate chapters, '
+              '${summary.duplicateTags} duplicate tags, '
+              '${summary.orphanChapters} chapters without a manga and '
+              '${summary.orphanImages} images without a chapter? '
+              'The best copy of each duplicate stays. '
+              'Duplicate manga are not deleted.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Delete'),
+              ),
+            ],
+          );
+        },
+      );
+      if (!mounted || confirmed != true) return;
+
+      await _diagnosticDao.cleanup();
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Nothing to delete')));
-      return;
+      ).showSnackBar(SnackBar(content: Text('Failed to clean up: $e')));
     }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Clean up database'),
-          content: Text(
-            'Delete ${summary.duplicateChapters} duplicate chapters, '
-            '${summary.duplicateTags} duplicate tags, '
-            '${summary.orphanChapters} chapters without a manga and '
-            '${summary.orphanImages} images without a chapter? '
-            'The best copy of each duplicate stays. '
-            'Duplicate manga are not deleted.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted || confirmed != true) return;
-
-    await _diagnosticDao.cleanup();
   }
 
   @override

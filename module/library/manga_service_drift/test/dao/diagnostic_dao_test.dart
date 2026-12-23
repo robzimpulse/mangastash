@@ -232,7 +232,12 @@ void main() {
           );
     }
 
-    Future<void> addTag(int id, {String name = 'T', String? tagId}) {
+    Future<void> addTag(
+      int id, {
+      String name = 'T',
+      String? tagId,
+      String? source,
+    }) {
       return db
           .into(db.tagTables)
           .insert(
@@ -240,6 +245,7 @@ void main() {
               id: Value(id),
               tagId: Value(tagId),
               name: name,
+              source: Value(source),
             ),
           );
     }
@@ -398,6 +404,28 @@ void main() {
       expect(
         links.map((e) => (e.tagId, e.mangaId)),
         unorderedEquals([(2, 'm1'), (2, 'm2'), (2, 'm3')]),
+      );
+    });
+
+    test('cleanup keeps the same tag of two sources', () async {
+      await addManga('m1');
+      await addManga('m2');
+      await addTag(1, name: 'Action', source: 'A');
+      await addTag(2, name: 'Action', source: 'B');
+      await link(1, 'm1');
+      await link(2, 'm2');
+
+      await dao.cleanup();
+
+      final tags = await db.select(db.tagTables).get();
+      expect(
+        tags.map((e) => (e.id, e.source)),
+        unorderedEquals([(1, 'A'), (2, 'B')]),
+      );
+      final links = await db.select(db.relationshipTables).get();
+      expect(
+        links.map((e) => (e.tagId, e.mangaId)),
+        unorderedEquals([(1, 'm1'), (2, 'm2')]),
       );
     });
 

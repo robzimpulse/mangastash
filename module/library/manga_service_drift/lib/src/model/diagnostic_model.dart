@@ -77,7 +77,8 @@ class DuplicatedTagKey extends Equatable {
 }
 
 /// What the diagnostic cleanup deletes. The duplicate numbers count only the
-/// copies to delete, not the copy that stays.
+/// copies to delete, not the copy that stays. Pages deleted together with
+/// their chapter are not counted.
 class DiagnosticCleanupSummary extends Equatable {
   final int duplicateChapters;
   final int duplicateTags;

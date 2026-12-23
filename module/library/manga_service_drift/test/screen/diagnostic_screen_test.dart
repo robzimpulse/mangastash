@@ -456,6 +456,32 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('a failed cleanup shows a message and deletes nothing', (
+      tester,
+    ) async {
+      await seedDirtyData();
+      await db.customStatement(
+        'CREATE TRIGGER fail_delete BEFORE DELETE ON chapter_tables '
+        "BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+      );
+      await tapDelete(tester);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Failed to clean up: '), findsOneWidget);
+      expect(find.textContaining('disk is full'), findsOneWidget);
+      expect(await rowCounts(), [3, 3, 2, 1]);
+    });
+
+    testWidgets('a failed cleanup summary shows a message', (tester) async {
+      await db.customStatement('DROP TABLE image_tables');
+      await tapDelete(tester);
+
+      expect(find.textContaining('Failed to clean up: '), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
     testWidgets('the chapter tile shows volume, language and group', (
       tester,
     ) async {
