@@ -1,6 +1,7 @@
 // dart format width=80
 // Drift migration tests for every schema step (generated scaffold plus
-// hand-written data-integrity tests; v7 to v8 added for issue #218).
+// hand-written data-integrity tests; v7 to v8 added for issue #218, v8 to v9
+// for issue #258).
 // Usage: `fvm flutter test test/drift/database/migration_test.dart` from the
 // manga_service_drift module directory.
 // ignore_for_file: unused_local_variable, unused_import
@@ -19,6 +20,7 @@ import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -667,6 +669,73 @@ void main() {
       ),
     );
     expect(await db.select(db.chapterTables).get(), hasLength(2));
+
+    await db.close();
+  });
+
+  test('v8 to v9 keeps image rows and allows shared urls', () async {
+    final schema = await verifier.schemaAt(8);
+    final oldDb = v8.DatabaseAtV8(schema.newConnection());
+    await oldDb.batch((batch) {
+      batch.insertAll(oldDb.mangaTables, [
+        v8.MangaTablesData(
+          createdAt: 1000,
+          updatedAt: 1000,
+          id: 'manga_1',
+          title: 'Manga 1',
+          webUrl: 'https://example.com/manga_1',
+          source: 'Asura Scans',
+        ),
+      ]);
+      batch.insertAll(oldDb.chapterTables, [
+        for (final i in [1, 2])
+          v8.ChapterTablesData(
+            createdAt: 1000,
+            updatedAt: 1000,
+            id: 'chapter_$i',
+            mangaId: 'manga_1',
+            title: 'Chapter $i',
+            webUrl: 'https://example.com/manga_1/chapter-$i',
+          ),
+      ]);
+      batch.insertAll(oldDb.imageTables, [
+        for (final i in [1, 2])
+          v8.ImageTablesData(
+            createdAt: 1000,
+            updatedAt: 1000,
+            id: 'image_$i',
+            order: i - 1,
+            chapterId: 'chapter_1',
+            webUrl: 'https://example.com/image_$i.jpg',
+          ),
+      ]);
+    });
+    await oldDb.close();
+
+    final db = AppDatabase(
+      executor: MemoryExecutor(executor: schema.newConnection()),
+    );
+    await verifier.migrateAndValidate(db, 9);
+
+    final images = await db.imageDao.search(chapterIds: ['chapter_1']);
+    expect(
+      images.map((e) => (e.id, e.order, e.webUrl)),
+      equals([
+        ('image_1', 0, 'https://example.com/image_1.jpg'),
+        ('image_2', 1, 'https://example.com/image_2.jpg'),
+      ]),
+    );
+
+    // The point of v9: another chapter may hold the same url at the same
+    // position — v8's {webUrl, order} key rejected this insert.
+    await db.into(db.imageTables).insert(
+      const ImageTablesCompanion(
+        order: Value(0),
+        chapterId: Value('chapter_2'),
+        webUrl: Value('https://example.com/image_1.jpg'),
+      ),
+    );
+    expect(await db.select(db.imageTables).get(), hasLength(3));
 
     await db.close();
   });

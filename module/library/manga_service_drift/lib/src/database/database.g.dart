@@ -139,9 +139,6 @@ class $ImageTablesTable extends ImageTables
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {chapterId, webUrl, order},
-    {chapterId, webUrl},
-    {webUrl, order},
     {chapterId, order},
   ];
   @override
