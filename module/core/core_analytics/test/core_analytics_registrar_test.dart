@@ -107,6 +107,39 @@ void main() {
       expect(locator<CrashReporter>(), isA<NoOpCrashReporter>());
     });
 
+    test('options builder is not called on unsupported platforms', () async {
+      var calls = 0;
+      final registrar = CoreAnalyticsRegistrar(
+        isSupportedPlatform: () => false,
+        firebaseOptionsBuilder: () {
+          calls++;
+          throw UnsupportedError('no options for this platform');
+        },
+      );
+
+      await registrar.register(locator);
+
+      expect(calls, 0);
+      expect(locator<CrashReporter>(), isA<NoOpCrashReporter>());
+    });
+
+    test('a throwing options builder falls back to NoOpCrashReporter',
+        () async {
+      var calls = 0;
+      final registrar = CoreAnalyticsRegistrar(
+        isSupportedPlatform: () => true,
+        firebaseOptionsBuilder: () {
+          calls++;
+          throw UnsupportedError('no options for this platform');
+        },
+      );
+
+      await registrar.register(locator);
+
+      expect(calls, 1);
+      expect(locator<CrashReporter>(), isA<NoOpCrashReporter>());
+    });
+
     test('register() disables crash collection in debug/test wiring',
         () async {
       final registrar = CoreAnalyticsRegistrar(
