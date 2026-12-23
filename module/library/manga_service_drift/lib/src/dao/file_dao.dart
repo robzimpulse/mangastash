@@ -62,7 +62,8 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
     required File file,
   }) async {
     return transaction(() async {
-      final filename = '${Uuid().v4()}.${file.ext}';
+      final ext = file.ext ?? '';
+      final filename = [Uuid().v4(), if (ext.isNotEmpty) ext].join('.');
       final destination = (await directory()).childFile(filename);
 
       IOSink? sink;
