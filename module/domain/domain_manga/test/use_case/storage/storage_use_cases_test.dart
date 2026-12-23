@@ -1,12 +1,13 @@
 // Tests for the storage use cases that let ui_more reach Drift through
 // domain_manga instead of importing AppDatabase/FileDao directly (#222):
-// backup, restore, image-directory size and image sync delegation.
+// backup, restore, image-directory size, image sync and image clear delegation.
 //
 // Run with: fvm flutter test test/use_case/storage/storage_use_cases_test.dart
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/src/use_case/storage/backup_database_use_case.dart';
+import 'package:domain_manga/src/use_case/storage/clear_image_storage_use_case.dart';
 import 'package:domain_manga/src/use_case/storage/get_image_storage_size_use_case.dart';
 import 'package:domain_manga/src/use_case/storage/restore_database_use_case.dart';
 import 'package:domain_manga/src/use_case/storage/sync_image_storage_use_case.dart';
@@ -89,6 +90,16 @@ void main() {
       await SyncImageStorageUseCase(fileDao: fileDao).execute();
 
       verify(() => fileDao.sync()).called(1);
+    });
+  });
+
+  group('ClearImageStorageUseCase', () {
+    test('clear delegates to FileDao.clear', () async {
+      when(() => fileDao.clear()).thenAnswer((_) async {});
+
+      await ClearImageStorageUseCase(fileDao: fileDao).execute();
+
+      verify(() => fileDao.clear()).called(1);
     });
   });
 }

@@ -18,6 +18,7 @@ export 'src/exception/failed_parsing_html_exception.dart';
 export 'src/exception/http_status_exception.dart';
 export 'src/exception/map_dio_error.dart';
 export 'src/exception/network_exception.dart';
+export 'src/exception/page_load_exception.dart';
 export 'src/exception/rate_limit_exception.dart';
 export 'src/manager/user_agent_manager.dart';
 export 'src/manager/visible_webview_guard.dart';

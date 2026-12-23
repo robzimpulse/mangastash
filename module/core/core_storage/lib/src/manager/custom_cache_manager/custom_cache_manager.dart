@@ -24,10 +24,11 @@ class CustomCacheManager implements BaseCacheManager {
 
   Future<Set<String>> get keys => _cacheStore.keys;
 
+  /// Disposes only the store: it closes the repository after its cleanup has
+  /// stopped, while [CacheManager.dispose] would close the same repository
+  /// right away and a second time (#259).
   @override
-  Future<void> dispose() async {
-    await Future.wait([_cache.dispose(), _cacheStore.dispose()]);
-  }
+  Future<void> dispose() => _cacheStore.dispose();
 
   @override
   Future<FileInfo> downloadFile(
