@@ -439,6 +439,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// Toggles [manga] in/out of the library. No-ops while the same manga's
   /// toggle is already in flight (issue #127) — see
   /// BrowseMangaScreenCubit.addToLibrary for the race this prevents.
+  /// A failed change is reported in [MangaDetailScreenState.libraryFailure].
   Future<void> addToLibrary({required Manga manga}) async {
     final mangaId = manga.id;
     if (mangaId == null) return;

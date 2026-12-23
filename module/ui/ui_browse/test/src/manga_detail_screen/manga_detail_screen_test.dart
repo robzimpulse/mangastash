@@ -252,6 +252,34 @@ void main() {
     expect(find.byIcon(Icons.favorite), findsNothing);
   });
 
+  testWidgets('the same failure twice shows two messages (#286)', (
+    tester,
+  ) async {
+    registerFallbackValue(const Manga());
+    // One object, so both failures are equal: only the clear between the two
+    // changes lets the second one reach the listener.
+    final error = Exception('write failed');
+    final addToLibraryUseCase = MockAddToLibraryUseCase();
+    when(
+      () => addToLibraryUseCase.execute(manga: any(named: 'manga')),
+    ).thenAnswer((_) async => Error<bool>(error));
+    cubit = buildCubit(addToLibraryUseCase: addToLibraryUseCase);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.favorite_outline));
+    await pumpFrames(tester);
+    expect(find.text('Could not add to library'), findsOneWidget);
+
+    // Past the snackbar's display time, then its exit animation.
+    await tester.pump(const Duration(seconds: 5));
+    await pumpFrames(tester);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.favorite_outline));
+    await pumpFrames(tester);
+    expect(find.text('Could not add to library'), findsOneWidget);
+  });
+
   group('download menu (#119)', () {
     // Spec §4: "Chapter-list fetch fails -> abort + snackbar, enqueue
     // nothing". download() has no catch, so without a handler here the error

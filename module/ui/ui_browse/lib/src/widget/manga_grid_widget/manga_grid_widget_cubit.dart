@@ -221,6 +221,7 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
   /// Toggles [manga] in/out of the library. No-ops while the same manga's
   /// toggle is already in flight (issue #127) — see
   /// BrowseMangaScreenCubit.addToLibrary for the race this prevents.
+  /// A failed change is reported in [MangaGridWidgetState.libraryFailure].
   Future<void> addToLibrary({required Manga manga}) async {
     final mangaId = manga.id;
     if (mangaId == null) return;

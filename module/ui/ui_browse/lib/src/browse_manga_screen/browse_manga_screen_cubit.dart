@@ -259,6 +259,7 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
   /// [BrowseMangaScreenState.libraryMangaIds], so two overlapping toggles
   /// would both read "not in library" and double-execute (issue #127).
   /// The pending id is tracked in state so buttons can also disable.
+  /// A failed change is reported in [BrowseMangaScreenState.libraryFailure].
   Future<void> addToLibrary({required Manga manga}) async {
     final mangaId = manga.id;
     if (mangaId == null) return;
