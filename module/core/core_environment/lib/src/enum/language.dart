@@ -232,11 +232,29 @@ enum Language {
     return null;
   }
 
+  /// The flag of this language. country_flags knows no `zh_Hans` or `zh_Hant`,
+  /// so the two Chinese scripts take a country flag; Hong Kong because `zh-hk`
+  /// is the only MangaDex code for [zhHant].
   CountryFlag flag({
     double? height,
     double? width,
     Key? key,
   }) {
+    final country = switch (this) {
+      Language.zhHans => 'CN',
+      Language.zhHant => 'HK',
+      _ => null,
+    };
+
+    if (country != null) {
+      return CountryFlag.fromCountryCode(
+        country,
+        height: height,
+        width: width,
+        key: key,
+      );
+    }
+
     return CountryFlag.fromLanguageCode(
       code,
       height: height,

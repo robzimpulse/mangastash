@@ -464,9 +464,6 @@ void main() {
     },
   );
 
-  // Issue #206: a moved source never scrapes — the stored chapters are the
-  // single page the caller gets (empty when none are stored), with no DB
-  // sync and no cache write.
   test('clear keeps the cache of another manga (#267)', () async {
     String keyOf(String mangaId) {
       return SourceSearchChapterParameter(
@@ -513,6 +510,9 @@ void main() {
     );
   });
 
+  // Issue #206: a moved source never scrapes — the stored chapters are the
+  // single page the caller gets (empty when none are stored), with no DB
+  // sync and no cache write.
   group('moved source', () {
     late MockSourceExternal newSource;
 

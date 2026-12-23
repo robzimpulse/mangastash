@@ -132,14 +132,19 @@ String _strip(String html) {
 }
 
 /// Skips the `<svg>` element that opens at [start], nested ones included;
-/// returns the index after it, or the input length when it is not closed.
+/// returns the index after it, or the input length when it is not closed. Tags
+/// inside comments do not count, and an unclosed comment ends the text.
 /// Only `svg` may be self-closing (`<svg/>`): on `script`, `style` and
 /// `noscript` a browser ignores the slash.
 int _skipSvg(String html, String lower, int start) {
   var depth = 0;
   var i = start;
   while (i != -1) {
-    if (lower.startsWith('</svg', i)) {
+    if (html.startsWith('<!--', i)) {
+      final end = html.indexOf('-->', i + 4);
+      if (end == -1) break;
+      i = end + 3;
+    } else if (lower.startsWith('</svg', i)) {
       depth--;
       i = _afterGreaterThan(html, i);
     } else if (_tagName(lower, i + 1) == 'svg') {

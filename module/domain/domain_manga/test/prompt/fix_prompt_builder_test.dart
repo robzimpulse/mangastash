@@ -183,6 +183,18 @@ void main() {
       );
     });
 
+    test('an svg tag inside a comment is not counted (#267)', () {
+      expect(
+        trimPageHtml('<svg><!-- <svg> --></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+      expect(
+        trimPageHtml('<svg><!-- </svg> --><path/></svg><p>b</p>'),
+        '<p>b</p>',
+      );
+      expect(trimPageHtml('<p>a</p><svg><!-- </svg><p>b</p>'), '<p>a</p>');
+    });
+
     test('a script that ends in /> still needs its closing tag', () {
       expect(trimPageHtml('<script/>x</script><p>b</p>'), '<p>b</p>');
     });

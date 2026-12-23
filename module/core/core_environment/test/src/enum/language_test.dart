@@ -56,6 +56,12 @@ void main() {
       expect(flag, isNotNull);
     });
 
+    test('flag knows both Chinese scripts (#267)', () {
+      expect(Language.zhHans.flag().flagCode, 'cn');
+      expect(Language.zhHant.flag().flagCode, 'hk');
+      expect(Language.portuguese.flag().flagCode, 'pt');
+    });
+
     test('sorted returns list ordered by name', () {
       final sortedList = Language.sorted;
       expect(sortedList, isNotEmpty);
