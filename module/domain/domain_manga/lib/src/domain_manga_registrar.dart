@@ -56,6 +56,7 @@ import 'use_case/recrawl_use_case.dart';
 import 'use_case/source/listen_sources_use_case.dart';
 import 'use_case/source/update_sources_use_case.dart';
 import 'use_case/storage/backup_database_use_case.dart';
+import 'use_case/storage/clear_image_storage_use_case.dart';
 import 'use_case/storage/get_image_storage_size_use_case.dart';
 import 'use_case/storage/restore_database_use_case.dart';
 import 'use_case/storage/sync_image_storage_use_case.dart';
@@ -262,6 +263,9 @@ class DomainMangaRegistrar extends Registrar {
     );
     locator.registerFactory(
       () => SyncImageStorageUseCase(fileDao: locator()),
+    );
+    locator.registerFactory(
+      () => ClearImageStorageUseCase(fileDao: locator()),
     );
 
     locator.registerFactory(

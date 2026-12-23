@@ -7,10 +7,12 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 // ignore: implementation_imports
 import 'package:flutter_cache_manager/src/cache_store.dart';
 
-/// Invoked before an evicted cache file is deleted, giving caches a chance
-/// to persist its content elsewhere. Runs to completion (failures are logged
-/// and swallowed) — the file is deleted afterwards either way, so a failed
-/// rescue can never leak a file no index row points at.
+/// Invoked before the scheduled cleanup deletes an evicted cache file, giving
+/// caches a chance to persist its content elsewhere. Not invoked for
+/// [CustomCacheStore.emptyCache] and [CustomCacheStore.removeCachedFile]:
+/// there the caller wants the content gone (#259). Runs to completion
+/// (failures are logged and swallowed) — the file is deleted afterwards either
+/// way, so a failed rescue can never leak a file no index row points at.
 typedef RescueEvictedFile = Future<void> Function(
   CacheObject object,
   File file,
@@ -49,6 +51,11 @@ class CustomCacheStore implements CacheStore {
   @override
   DateTime lastCleanupRun = DateTime.now();
   Timer? _scheduledCleanup;
+
+  /// Completes when the last started cleanup has finished. Never fails.
+  Future<void> _cleanup = Future.value();
+
+  bool _disposed = false;
 
   final RescueEvictedFile? _rescueEvictedFile;
 
@@ -122,8 +129,10 @@ class CustomCacheStore implements CacheStore {
     var cacheObject = await _getCacheDataFromDatabase(key);
 
     if (cacheObject?.id != null && !await _fileExists(cacheObject)) {
-      final provider = await _cacheInfoRepository;
-      await provider.delete(cacheObject!.id!);
+      if (!_disposed) {
+        final provider = await _cacheInfoRepository;
+        await provider.delete(cacheObject!.id!);
+      }
       cacheObject = null;
     }
 
@@ -161,20 +170,32 @@ class CustomCacheStore implements CacheStore {
   Future<CacheObject?> _getCacheDataFromDatabase(String key) async {
     final provider = await _cacheInfoRepository;
     final data = await provider.get(key);
-    if (await _fileExists(data)) {
-      _updateCacheDataInDatabase(data!);
+    if (await _fileExists(data) && !_disposed) {
+      unawaited(
+        _updateCacheDataInDatabase(data!).catchError((Object e) {
+          cacheLogger.log(
+            'CacheManager: Failed to update cache entry $key: $e',
+            CacheManagerLogLevel.warning,
+          );
+        }),
+      );
     }
     _scheduleCleanup();
     return data;
   }
 
   void _scheduleCleanup() {
-    if (_scheduledCleanup != null) {
+    if (_disposed || _scheduledCleanup != null) {
       return;
     }
     _scheduledCleanup = Timer(cleanupRunMinInterval, () {
       _scheduledCleanup = null;
-      _cleanupCache();
+      _cleanup = _cleanup.then((_) => _cleanupCache()).catchError((Object e) {
+        cacheLogger.log(
+          'CacheManager: Failed to clean up the cache: $e',
+          CacheManagerLogLevel.warning,
+        );
+      });
     });
   }
 
@@ -190,12 +211,12 @@ class CustomCacheStore implements CacheStore {
 
     final overCapacity = await provider.getObjectsOverCapacity(_capacity);
     for (final cacheObject in overCapacity) {
-      futures.add(_removeCachedFile(cacheObject, toRemove));
+      futures.add(_removeCachedFile(cacheObject, toRemove, rescue: true));
     }
 
     final oldObjects = await provider.getOldObjects(_maxAge);
     for (final cacheObject in oldObjects) {
-      futures.add(_removeCachedFile(cacheObject, toRemove));
+      futures.add(_removeCachedFile(cacheObject, toRemove, rescue: true));
     }
 
     await Future.wait(futures);
@@ -228,27 +249,31 @@ class CustomCacheStore implements CacheStore {
     await provider.deleteAll(toRemove);
   }
 
+  /// Deletes the file of [cacheObject] and adds its row id, if it has one, to
+  /// [toRemove]. With [rescue], the rescue hook runs before the delete.
   Future<void> _removeCachedFile(
     CacheObject cacheObject,
-    List<int> toRemove,
-  ) async {
-    if (toRemove.contains(cacheObject.id)) return;
+    List<int> toRemove, {
+    bool rescue = false,
+  }) async {
+    final id = cacheObject.id;
+    if (id != null) {
+      if (toRemove.contains(id)) return;
+      toRemove.add(id);
+    }
 
-    toRemove.add(cacheObject.id!);
-    if (_memCache.containsKey(cacheObject.key)) {
-      _memCache.remove(cacheObject.key);
-    }
-    if (_futureCache.containsKey(cacheObject.key)) {
-      await _futureCache.remove(cacheObject.key);
-    }
+    // A pending lookup writes its result to _memCache, so it must finish
+    // before the memory entry is removed.
+    await _futureCache[cacheObject.key];
+    _memCache.remove(cacheObject.key);
 
     final file = await fileSystem.createFile(cacheObject.relativePath);
 
-    if (file.existsSync()) {
-      final rescue = _rescueEvictedFile;
-      if (rescue != null) {
+    if (await file.exists()) {
+      final rescueFile = _rescueEvictedFile;
+      if (rescue && rescueFile != null) {
         try {
-          await rescue(cacheObject, file);
+          await rescueFile(cacheObject, file);
         } catch (e) {
           cacheLogger.log(
             'CacheManager: Failed to rescue evicted file '
@@ -277,9 +302,13 @@ class CustomCacheStore implements CacheStore {
   @override
   Future<void> dispose() async {
     // A pending cleanup timer would fire _cleanupCache against the closed
-    // repository after this method returns (#219).
+    // repository after this method returns (#219). The flag stops a lookup
+    // that is still running from starting a new one, and a cleanup that
+    // already runs must finish before the repository closes (#259).
+    _disposed = true;
     _scheduledCleanup?.cancel();
     _scheduledCleanup = null;
+    await _cleanup;
     final provider = await _cacheInfoRepository;
     await provider.close();
   }
