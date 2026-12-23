@@ -16,9 +16,8 @@ class ImageTables extends Table with AutoTimestampTable, AutoTextIdTable {
 
   @override
   List<Set<Column<Object>>>? get uniqueKeys => [
-    {chapterId, webUrl, order},
-    {chapterId, webUrl},
-    {webUrl, order},
+    // A page is its position in a chapter: the same url may repeat, within a
+    // chapter or across chapters (#258).
     {chapterId, order},
   ];
 
