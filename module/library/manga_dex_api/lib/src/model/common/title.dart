@@ -50,6 +50,12 @@ class Title {
   }
 }
 
+/// Parses a localized text. MangaDex sends an empty list instead of an empty
+/// object, so anything that is not a map gives null.
+Title? titleOrNull(Object? json) {
+  return json is Map<String, dynamic> ? Title.fromJson(json) : null;
+}
+
 extension TitleExtension on Iterable<Title> {
   Title? get filled {
     final element = firstOrNull;
@@ -66,7 +72,7 @@ extension TitleExtension on Iterable<Title> {
         zh: value.zh ?? data.zh,
         jaRo: value.jaRo ?? data.jaRo,
         ru: value.ru ?? data.ru,
-        zhRo: value.zh ?? data.zhRo,
+        zhRo: value.zhRo ?? data.zhRo,
       );
     }
 

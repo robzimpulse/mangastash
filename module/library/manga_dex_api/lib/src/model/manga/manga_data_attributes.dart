@@ -8,8 +8,10 @@ part 'manga_data_attributes.g.dart';
 
 @JsonSerializable()
 class MangaDataAttributes extends Attribute {
+  @JsonKey(fromJson: titleOrNull)
   final Title? title;
   final List<Title>? altTitles;
+  @JsonKey(fromJson: titleOrNull)
   final Title? description;
   final bool? isLocked;
   final String? originalLanguage;
@@ -20,6 +22,7 @@ class MangaDataAttributes extends Attribute {
   final num? year;
   final String? contentRating;
   final String? state;
+  @JsonKey(defaultValue: false)
   final bool chapterNumbersResetOnNewVolume;
   final String? latestUploadedChapter;
 

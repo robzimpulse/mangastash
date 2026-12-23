@@ -17,4 +17,13 @@ class MangadexServerException implements Exception {
 
   MangadexServerException([Map<String, dynamic> error = _defaultValue])
       : info = ServerException.fromJson(error);
+
+  @override
+  String toString() {
+    final errors = info.errors ?? const [];
+    final text = errors.isEmpty
+        ? 'unknown error'
+        : errors.map((e) => '${e.status} ${e.title}: ${e.detail}').join(', ');
+    return 'MangadexServerException: $text';
+  }
 }
