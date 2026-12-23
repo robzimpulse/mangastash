@@ -5,18 +5,18 @@ import 'package:sqlite3/wasm.dart';
 import '../../backup/validate_backup.dart';
 import '../../database.dart';
 import '../../executor.dart';
+import '../web_database/web_database.dart';
 
-/// Validates the backup [data] and stashes it for the next app start via
-/// [Executor.setBackup]; the seeded delete-and-reopen happens in
-/// `query_executor_web.dart`.
+/// Validates the backup [data] and copies it into a new database with
+/// [restoreWebDatabase]; the next app start opens that database.
 ///
 /// The live IndexedDB database is never closed or modified here: the bytes are
 /// opened in `sqlite3.wasm` over an in-memory VFS and validated first, so a
-/// rejected file throws before [Executor.setBackup] is reached and nothing
-/// destructive can happen.
+/// rejected file throws before anything is written.
 ///
 /// Throws [InvalidBackupException] when [data] is not a working MangaStash
-/// backup (and surfaces wasm load / open failures as their own errors).
+/// backup (and surfaces wasm load / open / write failures as their own
+/// errors). After any error the current data stays in use.
 Future<void> restoreDatabase({
   required Uint8List data,
   required AppDatabase database,
@@ -43,5 +43,5 @@ Future<void> restoreDatabase({
     db?.dispose();
     sqlite.unregisterVirtualFileSystem(vfs);
   }
-  Executor.setBackup(data);
+  await restoreWebDatabase(base: executor.databaseName, data: data);
 }

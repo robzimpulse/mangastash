@@ -25,6 +25,7 @@ dependencies:
   http_cache_core: ^1.1.1
   file: ^7.0.0
   meta: ^1.8.0
+  web: ^1.1.1
 
   persistent_file_system:
     path: ../../library/persistent_file_system
