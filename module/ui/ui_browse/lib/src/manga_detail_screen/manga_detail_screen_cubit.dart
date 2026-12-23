@@ -452,7 +452,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// Enqueues every chapter of the manga for prefetching. Re-entry while a
   /// run is already awaiting the chapter list is ignored, and chapters
   /// already sitting in the job queue are skipped — re-tapping the button
-  /// must not duplicate the workload (issue #127).
+  /// must not duplicate the workload (issue #127). A chapter list that cannot
+  /// be fetched queues nothing and is not reported (issue #265).
   Future<void> prefetch() async {
     if (state.isPrefetchingAll) return;
     final mangaId = state.manga?.id;
@@ -460,11 +461,22 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     if (mangaId == null || source == null) return;
     emit(state.copyWith(isPrefetchingAll: true));
     try {
-      final chapters = await _getAllChapterUseCase.execute(
-        source: source,
-        mangaId: mangaId,
-        parameter: state.chapterParameter.copyWith(offset: 0, page: 1, limit: 20),
-      );
+      final List<Chapter> chapters;
+      try {
+        chapters = await _getAllChapterUseCase.execute(
+          source: source,
+          mangaId: mangaId,
+          parameter: state.chapterParameter.copyWith(
+            offset: 0,
+            page: 1,
+            limit: 20,
+          ),
+        );
+      } catch (_) {
+        // prefetch() reports nothing back, so the failure ends here. A
+        // returned page error is already logged by GetAllChapterUseCase.
+        return;
+      }
       for (final chapterId in chapters.map((e) => e.id).nonNulls) {
         if (state.prefetchedChapterIds.contains(chapterId)) continue;
         _prefetchChapterUseCase.prefetchChapter(
@@ -499,7 +511,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   ///
   /// Returns how many chapters were enqueued, so the caller can tell real
   /// queueing from "nothing left to download" — the screen shows the
-  /// empty-target snackbar on 0 (#119).
+  /// empty-target snackbar on 0 (#119). Throws when the chapter list cannot be
+  /// fetched (issue #265), so the screen can say why.
   ///
   /// Reuses prefetch()'s #127 guards (one run at a time, chapters already in
   /// the job queue skipped) and additionally stages the enqueued ids into
@@ -577,7 +590,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// chapter list at a time and a repeat long-press re-enqueues nothing.
   /// Returns the enqueued count, same contract as [download]; the screen's
   /// handler checks isPrefetchingAll before it calls, so the only 0 that
-  /// reaches its snackbar is the genuine "nothing left to queue".
+  /// reaches its snackbar is the genuine "nothing left to queue". Throws when
+  /// the chapter list cannot be fetched, as [download] does (issue #265).
   Future<int> downloadManga({required Manga manga}) async {
     if (state.isPrefetchingAll) return 0;
     final mangaId = manga.id;

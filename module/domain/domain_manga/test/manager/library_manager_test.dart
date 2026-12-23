@@ -1,6 +1,7 @@
 // LibraryManager should expose only library manga whose source is in the
 // current enabled-sources set. The enabled set is streamed by
-// ListenSourcesUseCase; tests inject a fake backed by a BehaviorSubject.
+// ListenSourcesUseCase; tests inject a fake backed by a BehaviorSubject. All
+// listeners share one library query, which lives until dispose (issue #265).
 import 'dart:async';
 
 import 'package:domain_manga/domain_manga.dart';
@@ -20,6 +21,7 @@ void main() {
   late LibraryDao libraryDao;
   late MangaDao mangaDao;
   late BehaviorSubject<List<SourceExternal>> enabledSources;
+  late List<LibraryManager> managers;
 
   final mangas = List.generate(
     4,
@@ -42,22 +44,32 @@ void main() {
     libraryDao = LibraryDao(db);
     mangaDao = MangaDao(db);
     enabledSources = BehaviorSubject.seeded(testSources);
+    managers = [];
   });
 
   tearDown(() async {
+    for (final manager in managers) {
+      await manager.dispose();
+    }
     await enabledSources.close();
     await db.close();
   });
+
+  LibraryManager buildManager([LibraryDao? dao]) {
+    final manager = LibraryManager(
+      libraryDao: dao ?? libraryDao,
+      listenSourcesUseCase: _FakeListenSources(enabledSources),
+    );
+    managers.add(manager);
+    return manager;
+  }
 
   Future<LibraryManager> makeManager() async {
     for (final manga in mangas) {
       await mangaDao.adds(values: {manga: []});
       await libraryDao.add(manga.id.value);
     }
-    return LibraryManager(
-      libraryDao: libraryDao,
-      listenSourcesUseCase: _FakeListenSources(enabledSources),
-    );
+    return buildManager();
   }
 
   test('libraryStateStream filters out disabled-source manga', () async {
@@ -102,10 +114,7 @@ void main() {
     await mangaDao.adds(values: {nullSourceManga: []});
     await libraryDao.add(nullSourceManga.id.value);
 
-    final manager = LibraryManager(
-      libraryDao: libraryDao,
-      listenSourcesUseCase: _FakeListenSources(enabledSources),
-    );
+    final manager = buildManager();
 
     final result = await manager.libraryStateStream.first;
 
@@ -140,6 +149,56 @@ void main() {
       await controller.close();
     },
   );
+
+  test('listeners share one query (#265)', () async {
+    final dao = _CountingLibraryDao(db);
+    final manager = buildManager(dao);
+
+    final subscriptions = [
+      manager.libraryStateStream.listen((_) {}),
+      manager.libraryStateStream.listen((_) {}),
+      manager.libraryMangaIds.listen((_) {}),
+    ];
+    await pumpEventQueue();
+
+    expect(dao.listens, 1);
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
+  });
+
+  test('a new listener after the last one left still gets updates (#265)', () async {
+    for (final manga in mangas) {
+      await mangaDao.adds(values: {manga: []});
+    }
+    await libraryDao.add('manga_0');
+    final manager = buildManager();
+    final stream = manager.libraryMangaIds;
+
+    expect(await stream.first, {'manga_0'});
+    // Let a ref-counted stream close now that its listener is gone.
+    await pumpEventQueue();
+
+    final values = <Set<String>>[];
+    var done = false;
+    final subscription = stream.listen(values.add, onDone: () => done = true);
+    await pumpEventQueue();
+    await libraryDao.add('manga_1');
+    await pumpEventQueue();
+
+    expect(values.last, {'manga_0', 'manga_1'});
+    expect(done, isFalse);
+    await subscription.cancel();
+  });
+}
+
+class _CountingLibraryDao extends LibraryDao {
+  _CountingLibraryDao(super.db);
+
+  int listens = 0;
+
+  @override
+  Stream<List<MangaModel>> get stream => super.stream.doOnListen(() => listens++);
 }
 
 class _FakeListenSources implements ListenSourcesUseCase {

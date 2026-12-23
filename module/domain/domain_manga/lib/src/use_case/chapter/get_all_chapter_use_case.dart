@@ -18,6 +18,9 @@ class GetAllChapterUseCase {
     required this._logBox,
   });
 
+  /// Returns the chapters of [mangaId], page by page. Throws the page error
+  /// when the first page fails (issue #265); a later failed page ends the
+  /// loop and the chapters collected so far are returned.
   Future<List<Chapter>> execute({
     required SourceExternal source,
     required String mangaId,
@@ -52,8 +55,7 @@ class GetAllChapterUseCase {
         // it here must at least be visible — otherwise a truncated list
         // looks complete and nothing ever retries (review on #182).
         _logBox.log(
-          'Get all chapters stopped early on a failed page; returning pages '
-          'collected so far',
+          'Get all chapters stopped early on a failed page',
           extra: {
             'source': source.name,
             'mangaId': mangaId,
@@ -62,6 +64,9 @@ class GetAllChapterUseCase {
           },
           name: runtimeType.toString(),
         );
+        if (fetchedPages == 0 && result is Error<Pagination<Chapter>>) {
+          throw result.error;
+        }
         break;
       }
 
