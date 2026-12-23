@@ -5,6 +5,8 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:equatable/equatable.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../util/library_failure.dart';
+
 class MangaDetailScreenState extends Equatable {
   final bool isLoadingManga;
   final Exception? errorManga;
@@ -40,6 +42,10 @@ class MangaDetailScreenState extends Equatable {
   /// a repeat tap for an id in here must be a no-op (see
   /// BrowseMangaScreenState.pendingLibraryMangaIds).
   final Set<String> pendingLibraryMangaIds;
+
+  /// The last library change that failed; the screen shows it once. Null again
+  /// when the next change starts.
+  final LibraryFailure? libraryFailure;
 
   /// True while one bulk run holds the chapter list — the app bar's prefetch
   /// all (MangaDetailScreenCubit.prefetch), this screen's Download
@@ -125,6 +131,7 @@ class MangaDetailScreenState extends Equatable {
     this.similarMangaParameter,
     this.downloadedChapterIds = const {},
     this.pendingLibraryMangaIds = const {},
+    this.libraryFailure,
     this.isPrefetchingAll = false,
   });
 
@@ -157,6 +164,7 @@ class MangaDetailScreenState extends Equatable {
     similarMangaParameter,
     downloadedChapterIds,
     pendingLibraryMangaIds,
+    libraryFailure,
     isPrefetchingAll,
   ];
 
@@ -189,6 +197,7 @@ class MangaDetailScreenState extends Equatable {
     SearchMangaParameter? similarMangaParameter,
     Set<String>? downloadedChapterIds,
     Set<String>? pendingLibraryMangaIds,
+    ValueGetter<LibraryFailure?>? libraryFailure,
     bool? isPrefetchingAll,
   }) {
     return MangaDetailScreenState(
@@ -233,6 +242,8 @@ class MangaDetailScreenState extends Equatable {
       downloadedChapterIds: downloadedChapterIds ?? this.downloadedChapterIds,
       pendingLibraryMangaIds:
           pendingLibraryMangaIds ?? this.pendingLibraryMangaIds,
+      libraryFailure:
+          libraryFailure != null ? libraryFailure() : this.libraryFailure,
       isPrefetchingAll: isPrefetchingAll ?? this.isPrefetchingAll,
     );
   }

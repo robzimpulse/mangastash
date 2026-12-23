@@ -3,6 +3,8 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:equatable/equatable.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../util/library_failure.dart';
+
 class LibraryMangaScreenState extends Equatable {
   final bool isLoading;
 
@@ -13,6 +15,10 @@ class LibraryMangaScreenState extends Equatable {
   /// rendered by the grid as a full-page state, while this one only feeds a
   /// transient snackbar.
   final Exception? addMangaError;
+
+  /// The last library change that failed; the screen shows it once. Null again
+  /// when the next change starts.
+  final LibraryFailure? libraryFailure;
 
   final List<Manga> mangas;
 
@@ -41,6 +47,7 @@ class LibraryMangaScreenState extends Equatable {
     this.isLoading = false,
     this.error,
     this.addMangaError,
+    this.libraryFailure,
     this.mangas = const [],
     this.sources = const [],
     this.prefetchedMangaIds = const {},
@@ -54,6 +61,7 @@ class LibraryMangaScreenState extends Equatable {
       isLoading,
       error,
       addMangaError,
+      libraryFailure,
       mangas,
       isSearchActive,
       mangaTitle,
@@ -66,6 +74,7 @@ class LibraryMangaScreenState extends Equatable {
     bool? isLoading,
     ValueGetter<Exception?>? error,
     ValueGetter<Exception?>? addMangaError,
+    ValueGetter<LibraryFailure?>? libraryFailure,
     List<Manga>? mangas,
     Set<String>? prefetchedMangaIds,
     List<SourceExternal>? sources,
@@ -80,6 +89,8 @@ class LibraryMangaScreenState extends Equatable {
       addMangaError: addMangaError != null
           ? addMangaError()
           : this.addMangaError,
+      libraryFailure:
+          libraryFailure != null ? libraryFailure() : this.libraryFailure,
       isSearchActive: isSearchActive ?? this.isSearchActive,
       // ValueGetter sentinel so callers can reset the title to null — a plain
       // String? parameter cannot (issue #124).

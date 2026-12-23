@@ -68,6 +68,14 @@ void main() {
     final result = await useCase.execute(manga: manga);
 
     expect(result, isA<Error<bool>>());
+    expect(
+      (result as Error<bool>).error,
+      isA<SourceDisabledException>().having(
+        (e) => e.sourceName,
+        'sourceName',
+        'Asura Scans',
+      ),
+    );
     // Row survives the refused remove.
     final remaining = await libraryDao.stream.first;
     expect(remaining.map((e) => e.manga?.id), ['manga_0']);
@@ -91,6 +99,14 @@ void main() {
     final result = await useCase.execute(manga: manga);
 
     expect(result, isA<Error<bool>>());
+    expect(
+      (result as Error<bool>).error,
+      isA<SourceDisabledException>().having(
+        (e) => e.sourceName,
+        'sourceName',
+        'Asura Scans',
+      ),
+    );
     final rows = await libraryDao.stream.first;
     expect(rows, isEmpty);
   });
@@ -128,8 +144,8 @@ void main() {
   }
 
   // Issue #262: the write was not awaited, so its error escaped as an
-  // unhandled async error and the use case still answered Success. The callers
-  // drop the Error, so the use case must also log it.
+  // unhandled async error and the use case still answered Success. The crash
+  // reporter must get it too, so the use case also logs it.
   test('a failed write returns Error for add', () async {
     final dao = _MockLibraryDao();
     when(() => dao.add(any())).thenAnswer((_) async => throw Exception('add'));

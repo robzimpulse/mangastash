@@ -4,6 +4,8 @@ import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:equatable/equatable.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../util/library_failure.dart';
+
 class BrowseMangaScreenState extends Equatable {
   final bool isLoading;
 
@@ -32,6 +34,10 @@ class BrowseMangaScreenState extends Equatable {
   /// branches on a snapshot of [libraryMangaIds], so two in-flight toggles
   /// for the same manga double-execute (add twice, or add then remove).
   final Set<String> pendingLibraryMangaIds;
+
+  /// The last library change that failed; the screen shows it once. Null again
+  /// when the next change starts.
+  final LibraryFailure? libraryFailure;
 
   bool get isFavoriteActive {
     return parameter.orders?.containsKey(SearchOrders.rating) == true;
@@ -73,6 +79,7 @@ class BrowseMangaScreenState extends Equatable {
     this.parameter = const SearchMangaParameter(),
     this.prefetchedMangaIds = const {},
     this.pendingLibraryMangaIds = const {},
+    this.libraryFailure,
     this.tags = const [],
   });
 
@@ -90,6 +97,7 @@ class BrowseMangaScreenState extends Equatable {
       libraryMangaIds,
       prefetchedMangaIds,
       pendingLibraryMangaIds,
+      libraryFailure,
       tags,
     ];
   }
@@ -106,6 +114,7 @@ class BrowseMangaScreenState extends Equatable {
     SearchMangaParameter? parameter,
     Set<String>? prefetchedMangaIds,
     Set<String>? pendingLibraryMangaIds,
+    ValueGetter<LibraryFailure?>? libraryFailure,
     List<Tag>? tags,
   }) {
     return BrowseMangaScreenState(
@@ -117,6 +126,8 @@ class BrowseMangaScreenState extends Equatable {
       libraryMangaIds: libraryMangaIds ?? this.libraryMangaIds,
       pendingLibraryMangaIds:
           pendingLibraryMangaIds ?? this.pendingLibraryMangaIds,
+      libraryFailure:
+          libraryFailure != null ? libraryFailure() : this.libraryFailure,
       error: error != null ? error() : this.error,
       source: source ?? this.source,
       parameter: parameter ?? this.parameter,

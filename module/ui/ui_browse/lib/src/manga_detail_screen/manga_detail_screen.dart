@@ -247,83 +247,93 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ScaffoldScreen(
-      body: DefaultTabController(
-        length: 3,
-        child: NestedScrollView(
-          controller: _scrollController,
-          headerSliverBuilder: (context, isInnerBoxScrolled) {
-            return [
-              SliverOverlapAbsorber(
-                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
-                  context,
-                ),
-                sliver: SliverAppBar(
-                  stretch: true,
-                  pinned: true,
-                  elevation: 0,
-                  expandedHeight: MediaQuery.of(context).size.height * 0.4,
-                  automaticallyImplyLeading: false,
-                  flexibleSpace: FlexibleAppBarBuilder(
-                    builder: (context, progress) {
-                      final theme = Theme.of(context);
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: kTextTabBarHeight,
-                        ),
-                        child: MangaDetailAppBarWidget(
-                          progress: progress,
-                          background: _appBarBackground(),
-                          leading: Container(
-                            decoration: BoxDecoration(
+    return BlocListener<MangaDetailScreenCubit, MangaDetailScreenState>(
+      listenWhen: (prev, curr) {
+        return prev.libraryFailure != curr.libraryFailure;
+      },
+      listener: (context, state) {
+        final failure = state.libraryFailure;
+        if (failure == null) return;
+        context.showSnackBar(message: failure.message);
+      },
+      child: ScaffoldScreen(
+        body: DefaultTabController(
+          length: 3,
+          child: NestedScrollView(
+            controller: _scrollController,
+            headerSliverBuilder: (context, isInnerBoxScrolled) {
+              return [
+                SliverOverlapAbsorber(
+                  handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                    context,
+                  ),
+                  sliver: SliverAppBar(
+                    stretch: true,
+                    pinned: true,
+                    elevation: 0,
+                    expandedHeight: MediaQuery.of(context).size.height * 0.4,
+                    automaticallyImplyLeading: false,
+                    flexibleSpace: FlexibleAppBarBuilder(
+                      builder: (context, progress) {
+                        final theme = Theme.of(context);
+                        return Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: kTextTabBarHeight,
+                          ),
+                          child: MangaDetailAppBarWidget(
+                            progress: progress,
+                            background: _appBarBackground(),
+                            leading: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.grey.withAlpha(
+                                  (lerpDouble(200, 0, progress) ?? 0.0).toInt(),
+                                ),
+                                borderRadius: const BorderRadius.only(
+                                  topRight: Radius.circular(16),
+                                  bottomRight: Radius.circular(16),
+                                ),
+                              ),
+                              child: BackButton(
+                                color: theme.appBarTheme.iconTheme?.color,
+                              ),
+                            ),
+                            title: _title(progress: progress),
+                            actionsDecoration: BoxDecoration(
                               color: Colors.grey.withAlpha(
                                 (lerpDouble(200, 0, progress) ?? 0.0).toInt(),
                               ),
                               borderRadius: const BorderRadius.only(
-                                topRight: Radius.circular(16),
-                                bottomRight: Radius.circular(16),
+                                topLeft: Radius.circular(16),
+                                bottomLeft: Radius.circular(16),
                               ),
                             ),
-                            child: BackButton(
-                              color: theme.appBarTheme.iconTheme?.color,
-                            ),
+                            actions: [
+                              _addToLibraryButton(context: context),
+                              _websiteButton(context: context),
+                              _shareButton(context: context),
+                            ],
                           ),
-                          title: _title(progress: progress),
-                          actionsDecoration: BoxDecoration(
-                            color: Colors.grey.withAlpha(
-                              (lerpDouble(200, 0, progress) ?? 0.0).toInt(),
-                            ),
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(16),
-                              bottomLeft: Radius.circular(16),
-                            ),
-                          ),
-                          actions: [
-                            _addToLibraryButton(context: context),
-                            _websiteButton(context: context),
-                            _shareButton(context: context),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  bottom: DecoratedPreferredSizeWidget(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).scaffoldBackgroundColor,
+                        );
+                      },
                     ),
-                    child: const TabBar(
-                      tabs: [
-                        Tab(text: 'Chapter'),
-                        Tab(text: 'Description'),
-                        Tab(text: 'Similar'),
-                      ],
+                    bottom: DecoratedPreferredSizeWidget(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                      ),
+                      child: const TabBar(
+                        tabs: [
+                          Tab(text: 'Chapter'),
+                          Tab(text: 'Description'),
+                          Tab(text: 'Similar'),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ];
-          },
-          body: _content(),
+              ];
+            },
+            body: _content(),
+          ),
         ),
       ),
     );
