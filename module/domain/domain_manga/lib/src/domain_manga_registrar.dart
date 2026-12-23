@@ -23,6 +23,7 @@ import 'manager/history_manager.dart';
 import 'manager/job_manager.dart';
 import 'manager/library_manager.dart';
 import 'manager/source_registry.dart';
+import 'manager/statistic_manager.dart';
 import 'prompt/create_prompt_builder.dart';
 import 'prompt/fix_prompt_builder.dart';
 import 'sources/sources.dart';
@@ -55,6 +56,7 @@ import 'use_case/prefetch/prefetch_manga_use_case.dart';
 import 'use_case/recrawl_use_case.dart';
 import 'use_case/source/listen_sources_use_case.dart';
 import 'use_case/source/update_sources_use_case.dart';
+import 'use_case/statistic/listen_statistic_use_case.dart';
 import 'use_case/storage/backup_database_use_case.dart';
 import 'use_case/storage/clear_image_storage_use_case.dart';
 import 'use_case/storage/get_image_storage_size_use_case.dart';
@@ -284,6 +286,15 @@ class DomainMangaRegistrar extends Registrar {
       dispose: (e) => e.dispose(),
     );
     locator.alias<ListenMangaFromLibraryUseCase, LibraryManager>();
+
+    locator.registerLazySingleton(
+      () => StatisticManager(
+        libraryDao: locator(),
+        listenMangaFromLibraryUseCase: locator(),
+        listenReadHistoryUseCase: locator(),
+      ),
+    );
+    locator.alias<ListenStatisticUseCase, StatisticManager>();
 
     final end = DateTime.timestamp();
 
