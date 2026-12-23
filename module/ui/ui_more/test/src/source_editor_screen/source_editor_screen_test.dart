@@ -967,4 +967,46 @@ void main() {
     expect(find.text('Cannot read the clipboard'), findsOneWidget);
     expect(editorField(tester).controller!.text, _code());
   });
+
+  testWidgets('copy fix prompt still copies after an edit during its test', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    stubPage(value: {'title': 'Solo'}, html: '<html></html>', gate: gate);
+    await pumpScreen(
+      tester,
+      function: 'manga',
+      url: 'https://asurascans.com/comics/a',
+    );
+
+    await tapText(tester, 'Copy fix prompt');
+    await tester.enterText(
+      find.byKey(SourceEditorScreen.editorKey),
+      _code(body: 'const source = { v: 2 };'),
+    );
+    gate.complete();
+    await pumpFrames(tester);
+
+    expect(calls, ['runOnPage', 'setData']);
+    expect(copiedText, contains('FN=manga'));
+  });
+
+  testWidgets('copy fix prompt copies no older run when its test fails', (
+    tester,
+  ) async {
+    stubPage(value: {'title': 'Solo'});
+    await pumpScreen(
+      tester,
+      function: 'manga',
+      url: 'https://asurascans.com/comics/a',
+    );
+    await tapText(tester, 'Test');
+    stubPage(value: _Unprintable());
+    calls.clear();
+
+    await tapText(tester, 'Copy fix prompt');
+
+    expect(calls, ['runOnPage']);
+    expect(find.textContaining('no text'), findsOneWidget);
+  });
 }

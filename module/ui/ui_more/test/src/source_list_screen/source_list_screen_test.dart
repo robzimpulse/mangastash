@@ -344,4 +344,64 @@ void main() {
     });
     expect(cubit.state.message, contains('disk full'));
   });
+
+  group('overlapping saves', () {
+    late List<Completer<void>> gates;
+    late List<List<SourceExternal>> saved;
+
+    /// Lets the source stream deliver its events.
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    setUp(() async {
+      gates = [];
+      saved = [];
+      // Each save waits for its own gate, then publishes its list.
+      when(
+        () => updateSources.updateSources(sources: any(named: 'sources')),
+      ).thenAnswer((invocation) {
+        final sources =
+            invocation.namedArguments[#sources] as List<SourceExternal>;
+        final gate = Completer<void>();
+        gates.add(gate);
+        saved.add(sources);
+        return gate.future.then((_) => enabled.add(sources));
+      });
+      enabled.add([...enabled.value, sourcesByName['Manga Katana']!]);
+      await settle();
+    });
+
+    test('a save that ends does not bring a source back', () async {
+      final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+      final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+      gates[0].complete();
+      await first;
+      await settle();
+
+      final third = cubit.toggle(name: 'Manga Katana', enabled: false);
+      gates[1].complete();
+      gates[2].complete();
+      await Future.wait([second, third]);
+      await settle();
+
+      expect(saved.last.map((e) => e.name), ['Manga Dex']);
+      expect(cubit.state.enabledNames, {'Manga Dex'});
+    });
+
+    test('a failed save keeps the change of the next one', () async {
+      final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+      final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+      gates[0].completeError(Exception('disk full'));
+      await first;
+      await settle();
+
+      expect(cubit.state.enabledNames, {'Manga Dex', 'Manga Katana'});
+      expect(cubit.state.message, contains('disk full'));
+
+      gates[1].complete();
+      await second;
+      await settle();
+
+      expect(cubit.state.enabledNames, {'Manga Dex', 'Manga Katana'});
+    });
+  });
 }

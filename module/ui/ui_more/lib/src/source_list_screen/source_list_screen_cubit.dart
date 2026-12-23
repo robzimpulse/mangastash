@@ -21,6 +21,10 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
   final ListenSourcesUseCase _listenSourcesUseCase;
   final UpdateSourcesUseCase _updateSourcesUseCase;
 
+  /// Saves still running. Until it is 0 the stored sources are older than
+  /// the switches on screen.
+  int _pendingSaves = 0;
+
   SourceListScreenCubit({
     required SourceRegistry registry,
     required ListenSourcesUseCase listenSourcesUseCase,
@@ -46,10 +50,10 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
       ),
     );
     addSubscription(
-      listenSourcesUseCase.sourceStateStream.distinct().listen(
-        (sources) =>
-            emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)})),
-      ),
+      listenSourcesUseCase.sourceStateStream.distinct().listen((sources) {
+        if (_pendingSaves > 0) return;
+        emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)}));
+      }),
     );
   }
 
@@ -98,19 +102,24 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
   void clearMessage() => emit(state.copyWith(clearMessage: true));
 
   /// Shows [names] at once and then saves them, so that the next change
-  /// starts from them. A failed save goes back to the stored sources.
+  /// starts from them. When the last pending save ends, the switches show the
+  /// stored sources again, so a failed save goes back.
   Future<void> _updateEnabled(Set<String> names) async {
     final sources = [for (final name in names) ?_registry.fromName(name)];
     emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)}));
+    _pendingSaves++;
     try {
       await _updateSourcesUseCase.updateSources(sources: sources);
     } catch (error) {
-      emit(
-        state.copyWith(
-          enabledNames: _names(_listenSourcesUseCase.sourceStateStream),
-          message: _describe(error),
-        ),
-      );
+      emit(state.copyWith(message: _describe(error)));
+    } finally {
+      if (--_pendingSaves == 0) {
+        emit(
+          state.copyWith(
+            enabledNames: _names(_listenSourcesUseCase.sourceStateStream),
+          ),
+        );
+      }
     }
   }
 

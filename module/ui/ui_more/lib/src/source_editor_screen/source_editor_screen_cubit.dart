@@ -159,9 +159,14 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   /// last run is stale or has no page HTML) to the clipboard.
   Future<void> copyFixPrompt() async {
     if (state.isRunning) return;
-    if (state.currentRun?.html == null) await test();
-    // Null when the Test above failed: an older run must not be copied.
-    final run = state.currentRun;
+    var run = state.currentRun;
+    if (run?.html == null) {
+      final before = state.lastRun;
+      await test();
+      run = state.lastRun;
+      // The Test gave no result: an older run must not be copied.
+      if (identical(run, before)) return;
+    }
     if (run == null) return;
     try {
       final prompt = await _promptBuilder.build(

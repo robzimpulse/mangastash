@@ -1,3 +1,4 @@
+import 'dart:developer';
 import 'dart:typed_data';
 
 import 'package:core_storage/core_storage.dart';
@@ -50,13 +51,18 @@ class DataStorageScreenCubit extends Cubit<DataStorageScreenState>
   }
 
   /// Writes [data] as a new timestamped backup file, prunes old backups past
-  /// the cap of 10, then refreshes the list.
+  /// the cap of 10, then refreshes the list. A refresh error is only logged:
+  /// the backup is written, and a retry would write a second one.
   Future<void> _writeBackup(Uint8List data) async {
     final filename = '${DateTime.timestamp().microsecondsSinceEpoch}.sqlite';
     final dir = _getBackupPathUseCase.backupPath;
     await dir.childFile(filename).writeAsBytes(data);
     await _pruneOldBackups(dir);
-    await refreshListBackup();
+    try {
+      await refreshListBackup();
+    } catch (error, stackTrace) {
+      log('refresh backup list failed', error: error, stackTrace: stackTrace);
+    }
   }
 
   /// Keeps only the newest [_maxBackups] backups (timestamp names sort
