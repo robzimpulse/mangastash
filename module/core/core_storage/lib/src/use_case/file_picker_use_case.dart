@@ -16,6 +16,8 @@ class FilePickerUseCase {
   /// Returns the bytes of the picked file, or null when the user cancelled.
   ///
   /// [allowedExtensions] are written without a dot, for example `sqlite`.
+  /// The iOS dialog cannot filter by them and shows all files, so there a
+  /// picked file with another extension throws a [FormatException].
   Future<Uint8List?> execute({required List<String> allowedExtensions}) async {
     String initialDirectory = _getRootPathUseCase.rootPath.path;
 
@@ -23,15 +25,30 @@ class FilePickerUseCase {
       initialDirectory = '/storage/emulated/0';
     }
 
+    // The iOS plugin turns extensions into system file types and drops the ones
+    // iOS does not know, such as `sqlite`: every file would be greyed out.
+    final showAllFiles =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
     final result = await FilePicker.platform.pickFiles(
       dialogTitle: 'Select file',
       initialDirectory: initialDirectory,
-      type: FileType.custom,
-      allowedExtensions: allowedExtensions,
+      type: showAllFiles ? FileType.any : FileType.custom,
+      allowedExtensions: showAllFiles ? null : allowedExtensions,
       withReadStream: true,
     );
 
     final file = result?.files.firstOrNull;
+    final name = file?.name.toLowerCase();
+    // Only here: Android can return valid files without an extension.
+    if (showAllFiles &&
+        name != null &&
+        !allowedExtensions.any((e) => name.endsWith('.${e.toLowerCase()}'))) {
+      throw FormatException(
+        'Expected a file of type ${allowedExtensions.join(', ')}',
+        file?.name,
+      );
+    }
     final bytes = await file?.readStream?.toList();
     if (bytes == null) return null;
     return Uint8List.fromList([...bytes.expand((e) => e)]);

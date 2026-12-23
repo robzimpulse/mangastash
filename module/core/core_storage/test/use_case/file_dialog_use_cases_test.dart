@@ -1,11 +1,10 @@
 /// Tests for the file dialog use cases: a cancelled dialog must be told apart
 /// from a finished one, and no storage permission may be requested. No
 /// permission channel is mocked, so such a request fails the test.
-import 'dart:typed_data';
-
 import 'package:core_storage/core_storage.dart';
 import 'package:file/memory.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -108,22 +107,72 @@ void main() {
   });
 
   group('FilePickerUseCase', () {
+    /// A picked file called [name] with the bytes 1, 2 and 3.
+    FilePickerResult pickedFile(String name) => FilePickerResult([
+      PlatformFile(
+        name: name,
+        size: 3,
+        readStream: Stream.fromIterable([
+          [1, 2],
+          [3],
+        ]),
+      ),
+    ]);
+
+    /// Runs the rest of the test as [platform].
+    void usePlatform(TargetPlatform platform) {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    }
+
     test('returns the bytes of the picked file', () async {
-      picker.picked = FilePickerResult([
-        PlatformFile(
-          name: 'backup.sqlite',
-          size: 3,
-          readStream: Stream.fromIterable([
-            [1, 2],
-            [3],
-          ]),
-        ),
-      ]);
+      usePlatform(TargetPlatform.android);
+      picker.picked = pickedFile('backup.sqlite');
       final useCase = FilePickerUseCase(getRootPathUseCase: getRootPathUseCase);
 
       expect(await useCase.execute(allowedExtensions: ['sqlite']), [1, 2, 3]);
       expect(picker.type, FileType.custom);
       expect(picker.allowedExtensions, ['sqlite']);
+    });
+
+    test('accepts a name without an extension on Android', () async {
+      usePlatform(TargetPlatform.android);
+      picker.picked = pickedFile('document:42');
+      final useCase = FilePickerUseCase(getRootPathUseCase: getRootPathUseCase);
+
+      expect(await useCase.execute(allowedExtensions: ['sqlite']), [1, 2, 3]);
+    });
+
+    test('shows all files on iOS', () async {
+      usePlatform(TargetPlatform.iOS);
+      picker.picked = pickedFile('Backup.SQLite');
+      final useCase = FilePickerUseCase(getRootPathUseCase: getRootPathUseCase);
+
+      expect(await useCase.execute(allowedExtensions: ['sqlite']), [1, 2, 3]);
+      expect(picker.type, FileType.any);
+      expect(picker.allowedExtensions, isNull);
+    });
+
+    for (final name in ['photo.png', 'sqlite']) {
+      test('rejects $name on iOS', () async {
+        usePlatform(TargetPlatform.iOS);
+        picker.picked = pickedFile(name);
+        final useCase = FilePickerUseCase(
+          getRootPathUseCase: getRootPathUseCase,
+        );
+
+        await expectLater(
+          useCase.execute(allowedExtensions: ['sqlite']),
+          throwsFormatException,
+        );
+      });
+    }
+
+    test('returns null when the dialog was cancelled on iOS', () async {
+      usePlatform(TargetPlatform.iOS);
+      final useCase = FilePickerUseCase(getRootPathUseCase: getRootPathUseCase);
+
+      expect(await useCase.execute(allowedExtensions: ['sqlite']), isNull);
     });
 
     test('returns null when the dialog was cancelled', () async {
