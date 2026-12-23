@@ -60,6 +60,18 @@ class ImageDao extends DatabaseAccessor<AppDatabase> with _$ImageDaoMixin {
     return transaction(() => selector.goAndReturn());
   }
 
+  /// Removes the first of [rows] and returns it as a companion, or an empty
+  /// companion when no row is left.
+  ImageTablesCompanion _takeFirst(List<ImageDrift>? rows) {
+    if (rows == null || rows.isEmpty) return const ImageTablesCompanion();
+    return rows.removeAt(0).toCompanion(true);
+  }
+
+  /// Replaces the pages of [chapterId] with [values], in order.
+  ///
+  /// A page whose url was already stored keeps its row id; when a url repeats,
+  /// each old id goes to at most one page, lowest `order` first. Empty [values]
+  /// is a no-op. Usage: `await adds(chapterId, values: imageUrls)`.
   Future<List<ImageDrift>> adds(
     String chapterId, {
     List<String> values = const [],
@@ -67,26 +79,22 @@ class ImageDao extends DatabaseAccessor<AppDatabase> with _$ImageDaoMixin {
     if (values.isEmpty) return Future.value([]);
 
     return transaction(() async {
-      final existing = await remove(chapterIds: [chapterId]);
+      final removed = await remove(chapterIds: [chapterId]);
+      final existing = removed
+          .sortedBy<num>((e) => e.order)
+          .groupListsBy((e) => e.webUrl);
 
-      return [
-        ...await Future.wait(
-          values.mapIndexed((index, value) {
-            final old = existing.firstWhereOrNull((e) => e.webUrl == value);
-            final data = old?.toCompanion(true) ?? const ImageTablesCompanion();
-            final entry = data.copyWith(
-              chapterId: Value(chapterId),
-              webUrl: Value(value),
-              order: Value(index),
-            );
-
-            return into(imageTables).insertReturning(
-              entry,
-              mode: InsertMode.insertOrReplace,
-            );
-          }),
-        ),
+      final entries = [
+        for (final (index, value) in values.indexed)
+          _takeFirst(existing[value]).copyWith(
+            chapterId: Value(chapterId),
+            webUrl: Value(value),
+            order: Value(index),
+          ),
       ];
+      await batch((b) => b.insertAll(imageTables, entries));
+
+      return search(chapterIds: [chapterId]);
     });
   }
 }

@@ -32,6 +32,9 @@ class _MockGetImageStorageSizeUseCase extends Mock
 class _MockSyncImageStorageUseCase extends Mock
     implements SyncImageStorageUseCase {}
 
+class _MockClearImageStorageUseCase extends Mock
+    implements ClearImageStorageUseCase {}
+
 class _MockFileSaverUseCase extends Mock implements FileSaverUseCase {}
 
 class _MockFilePickerUseCase extends Mock implements FilePickerUseCase {}
@@ -47,6 +50,7 @@ void main() {
   late _MockImagesCacheManager imageCacheManager;
   late _MockGetImageStorageSizeUseCase getImageStorageSizeUseCase;
   late _MockSyncImageStorageUseCase syncImageStorageUseCase;
+  late _MockClearImageStorageUseCase clearImageStorageUseCase;
   late _MockFileSaverUseCase fileSaverUseCase;
   late _MockFilePickerUseCase filePickerUseCase;
   late Directory backupDir;
@@ -64,6 +68,7 @@ void main() {
     imageCacheManager = _MockImagesCacheManager();
     getImageStorageSizeUseCase = _MockGetImageStorageSizeUseCase();
     syncImageStorageUseCase = _MockSyncImageStorageUseCase();
+    clearImageStorageUseCase = _MockClearImageStorageUseCase();
     fileSaverUseCase = _MockFileSaverUseCase();
     filePickerUseCase = _MockFilePickerUseCase();
     backupDir = MemoryFileSystem().directory(
@@ -86,7 +91,11 @@ void main() {
     }
   }
 
-  Future<void> pumpScreen(WidgetTester tester) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    Future<bool?> Function()? onClearImageCacheConfirmation,
+    Future<bool?> Function()? onClearImageStorageConfirmation,
+  }) async {
     when(() => getImageStorageSizeUseCase.execute()).thenAnswer((_) async => 0);
     when(() => imageCacheManager.getSize()).thenAnswer((_) async => 0);
 
@@ -100,7 +109,10 @@ void main() {
             filePickerUseCase: filePickerUseCase,
             getImageStorageSizeUseCase: getImageStorageSizeUseCase,
             syncImageStorageUseCase: syncImageStorageUseCase,
+            clearImageStorageUseCase: clearImageStorageUseCase,
             onRestoreBackupConfirmation: () async => true,
+            onClearImageCacheConfirmation: onClearImageCacheConfirmation,
+            onClearImageStorageConfirmation: onClearImageStorageConfirmation,
           ),
         ),
       ),
@@ -135,6 +147,7 @@ void main() {
             filePickerUseCase: filePickerUseCase,
             getImageStorageSizeUseCase: getImageStorageSizeUseCase,
             syncImageStorageUseCase: syncImageStorageUseCase,
+            clearImageStorageUseCase: clearImageStorageUseCase,
             onRestoreBackupConfirmation: () async => true,
             onDeleteBackupConfirmation:
                 onDeleteBackupConfirmation ?? () async => false,
@@ -293,5 +306,70 @@ void main() {
 
     expect(find.text('Failed save backup to file'), findsOneWidget);
     expect(find.text('Success save backup to file'), findsNothing);
+  });
+
+  for (final answer in [true, false, null]) {
+    testWidgets('clear image cache with confirmation answer $answer', (
+      tester,
+    ) async {
+      when(() => imageCacheManager.emptyCache()).thenAnswer((_) async {});
+      var asked = 0;
+      await pumpScreen(
+        tester,
+        onClearImageCacheConfirmation: () async {
+          asked++;
+          return answer;
+        },
+      );
+
+      await tester.tap(find.byTooltip('Clear image cache'));
+      await pumpFrames(tester);
+
+      expect(asked, 1);
+      if (answer == true) {
+        verify(() => imageCacheManager.emptyCache()).called(1);
+      } else {
+        verifyNever(() => imageCacheManager.emptyCache());
+      }
+      verifyNever(() => clearImageStorageUseCase.execute());
+    });
+
+    testWidgets('delete image storage with confirmation answer $answer', (
+      tester,
+    ) async {
+      when(() => clearImageStorageUseCase.execute()).thenAnswer((_) async {});
+      var asked = 0;
+      await pumpScreen(
+        tester,
+        onClearImageStorageConfirmation: () async {
+          asked++;
+          return answer;
+        },
+      );
+
+      await tester.tap(find.byTooltip('Delete image storage'));
+      await pumpFrames(tester);
+
+      expect(asked, 1);
+      if (answer == true) {
+        verify(() => clearImageStorageUseCase.execute()).called(1);
+      } else {
+        verifyNever(() => clearImageStorageUseCase.execute());
+      }
+      verifyNever(() => imageCacheManager.emptyCache());
+    });
+  }
+
+  testWidgets('refresh image storage syncs without confirmation', (
+    tester,
+  ) async {
+    when(() => syncImageStorageUseCase.execute()).thenAnswer((_) async {});
+    await pumpScreen(tester);
+
+    await tester.tap(find.byTooltip('Refresh image storage'));
+    await pumpFrames(tester);
+
+    verify(() => syncImageStorageUseCase.execute()).called(1);
+    verifyNever(() => clearImageStorageUseCase.execute());
   });
 }

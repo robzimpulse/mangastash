@@ -133,6 +133,89 @@ void main() {
       expect(await orphanFile.exists(), isFalse);
     });
 
+    test('sync keeps a file saved without extension', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('page');
+      await input.writeAsBytes(utf8.encode('data'));
+
+      final added = await dao.addFromFile(
+        webUrl: 'http://test.com/page',
+        file: input,
+      );
+      expect(added.relativePath, isNot(contains('.')));
+
+      await dao.sync();
+
+      expect((await dao.search(ids: [added.id])).length, 1);
+      expect(await (await dao.file(added)).exists(), isTrue);
+    });
+
+    test('clear deletes every row and file', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      final urls = ['http://test.com/a.png', 'http://test.com/b.png'];
+      for (final url in urls) {
+        await dao.addFromFile(webUrl: url, file: input);
+      }
+
+      await dao.clear();
+
+      expect(await dao.search(webUrls: urls), isEmpty);
+      expect(await (await dao.directory()).list().toList(), isEmpty);
+    });
+
+    test('clear continues when one entry cannot be deleted', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      const url = 'http://test.com/a.png';
+      final added = await dao.addFromFile(webUrl: url, file: input);
+      final directory = await dao.directory();
+      // A non-recursive delete of a non-empty folder throws.
+      final blocked = directory.childDirectory('blocked');
+      await blocked.childFile('child').create(recursive: true);
+
+      await dao.clear();
+
+      expect(await dao.search(webUrls: [url]), isEmpty);
+      expect(
+        await directory.childFile(added.relativePath).exists(),
+        isFalse,
+      );
+      expect(await blocked.exists(), isTrue);
+    });
+
+    test('sync continues when one entry cannot be deleted', () async {
+      final tempDir = await fs.systemTempDirectory.createTemp('test_in');
+      final input = tempDir.childFile('image.png');
+      await input.writeAsBytes(utf8.encode('data'));
+      final stale = await dao.addFromFile(
+        webUrl: 'http://test.com/a.png',
+        file: input,
+      );
+      final directory = await dao.directory();
+      await directory.childFile(stale.relativePath).delete();
+      // A non-recursive delete of a non-empty folder throws. The listing order
+      // is not defined, so put orphans on both sides of the blocked entry.
+      final blocked = directory.childDirectory('blocked');
+      await blocked.childFile('child').create(recursive: true);
+      final orphans = [
+        for (final name in ['a.png', 'z.png']) directory.childFile(name),
+      ];
+      for (final orphan in orphans) {
+        await orphan.create();
+      }
+
+      await dao.sync();
+
+      expect(await dao.search(ids: [stale.id]), isEmpty);
+      for (final orphan in orphans) {
+        expect(await orphan.exists(), isFalse);
+      }
+      expect(await blocked.exists(), isTrue);
+    });
+
     test('remove', () async {
       final tempDir = await fs.systemTempDirectory.createTemp('test_in');
       final input = tempDir.childFile('image_del.png');
@@ -169,6 +252,7 @@ void main() {
     test('addFromFile deletes the destination when the copy fails', () async {
       final mockFile = MockFile();
       when(() => mockFile.path).thenReturn('/tmp/input.png');
+      when(() => mockFile.fileSystem).thenReturn(fs);
       when(() => mockFile.openRead()).thenThrow(Exception('read failed'));
 
       await expectLater(
@@ -186,6 +270,7 @@ void main() {
         'source stream errors mid-copy', () async {
       final mockFile = MockFile();
       when(() => mockFile.path).thenReturn('/tmp/input.png');
+      when(() => mockFile.fileSystem).thenReturn(fs);
       when(() => mockFile.openRead()).thenAnswer(
         (_) async* {
           yield [1, 2, 3];
