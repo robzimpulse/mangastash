@@ -4,6 +4,7 @@
 // banner and no silent no-op. Cubit behavior is covered in
 // manga_detail_screen_cubit_test.dart; this file verifies the screen wiring
 // (which menu item reaches which cubit method, and which snackbar appears).
+// Also covers the origin that the share sheet needs on an iPad (issue #268).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -14,6 +15,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import 'package:ui_browse/src/manga_detail_screen/manga_detail_screen.dart';
 import 'package:ui_browse/src/manga_detail_screen/manga_detail_screen_cubit.dart';
@@ -25,6 +27,17 @@ import '../../mock/mock.dart';
 class _NullCacheManager extends Mock implements ImagesCacheManager {}
 
 class _MockLogBox extends Mock implements LogBox {}
+
+/// Records what the screen shares instead of opening the system sheet.
+class _FakeSharePlatform extends SharePlatform {
+  ShareParams? params;
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    this.params = params;
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
 
 /// Tall enough that the app bar (expandedHeight = 40% of the viewport height)
 /// still leaves the chapter list's action row inside the visible area; the
@@ -660,5 +673,34 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsWidgets);
       expect(find.text('Reload'), findsNothing);
     });
+  });
+
+  testWidgets('sharing gives the button as origin (#268)', (tester) async {
+    // SharePlus reads the platform once, on its first use.
+    final platform = _FakeSharePlatform();
+    final original = SharePlatform.instance;
+    SharePlatform.instance = platform;
+    addTearDown(() => SharePlatform.instance = original);
+    cubit = buildCubit(
+      initialState: MangaDetailScreenState(
+        mangaId: 'm-1',
+        manga: manga.copyWith(webUrl: 'https://mangadex.org/title/m-1'),
+        source: MangaDexSourceExternal(),
+      ),
+    );
+    await pumpScreen(tester);
+
+    final button = find.widgetWithIcon(IconButton, Icons.share);
+    await tester.tap(button);
+    await pumpFrames(tester);
+
+    final origin = platform.params?.sharePositionOrigin;
+    expect(origin, isNotNull);
+    expect(origin?.isEmpty, isFalse);
+    expect(origin, tester.getRect(button));
+    expect(
+      platform.params?.uri,
+      Uri.parse('https://mangadex.org/title/m-1'),
+    );
   });
 }

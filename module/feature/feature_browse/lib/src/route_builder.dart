@@ -14,6 +14,7 @@ import 'package:feature_common/feature_common.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_browse/ui_browse.dart';
 
+import 'browse_navigation.dart';
 import 'chapter_config_query.dart';
 import 'fix_source_location.dart';
 import 'route_path.dart';
@@ -48,10 +49,7 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
               context.push(BrowseRoutePath.searchManga);
             },
             onTapSource: (source) {
-              context.pushNamed(
-                BrowseRoutePath.browseManga,
-                pathParameters: {BrowsePathParam.source: source.name},
-              );
+              context.pushBrowseManga(source: source.name);
             },
           ),
         );
@@ -80,13 +78,9 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
             source: source,
             tagId: tagId,
             onTapManga: (manga, param) {
-              final mangaId = manga.id;
-              return context.pushNamed(
-                BrowseRoutePath.mangaDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                },
+              return context.pushMangaDetail(
+                source: source,
+                mangaId: manga.id,
               );
             },
             onTapMangaMenu: (isOnLibrary) {
@@ -121,14 +115,10 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
             source: source,
             mangaId: mangaId,
             onTapChapter: (chapter) {
-              final chapterId = chapter.id;
-              context.pushNamed(
-                BrowseRoutePath.chapterDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                  if (chapterId != null) BrowsePathParam.chapterId: chapterId,
-                },
+              context.pushChapterDetail(
+                source: source,
+                mangaId: mangaId,
+                chapterId: chapter.id,
               );
             },
             onTapSort: (config) {
@@ -144,26 +134,10 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
               );
             },
             onTapManga: (manga) {
-              final mangaId = manga.id;
-              context.pushNamed(
-                BrowseRoutePath.mangaDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                },
-              );
+              context.pushMangaDetail(source: source, mangaId: manga.id);
             },
             onTapTag: (tag) {
-              final tagId = tag.id;
-              context.pushNamed(
-                BrowseRoutePath.browseManga,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                },
-                queryParameters: {
-                  if (tagId != null) BrowseQueryParam.tagId: tagId,
-                },
-              );
+              context.pushBrowseManga(source: source, tagId: tag.id);
             },
             onMangaMenu: (manga, isOnLibrary) {
               return context.pushNamed<MangaMenu>(
@@ -196,8 +170,7 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
               return context.pushReplacementNamed(
                 BrowseRoutePath.chapterDetail,
                 pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
+                  ...params,
                   BrowsePathParam.chapterId: chapterId,
                 },
               );
@@ -266,15 +239,7 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
               );
             },
             onTapManga: (manga, parameter) {
-              final mangaId = manga.id;
-              final source = manga.source;
-              context.pushNamed(
-                BrowseRoutePath.mangaDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                },
-              );
+              context.pushMangaDetail(source: manga.source, mangaId: manga.id);
             },
             onTapMangaMenu: (isOnLibrary) {
               return context.pushNamed(

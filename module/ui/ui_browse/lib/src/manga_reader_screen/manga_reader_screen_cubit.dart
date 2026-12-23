@@ -5,6 +5,7 @@
 //
 // Usage: provided by MangaReaderScreen.create; call `init`, `recrawl`.
 import 'package:collection/collection.dart';
+import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
@@ -23,6 +24,12 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
   final PrefetchChapterUseCase _prefetchChapterUseCase;
   final GetNeighbourChapterUseCase _getNeighbourChapterUseCase;
   final ListenPrefetchChapterConfig _listenPrefetchChapterConfig;
+  final LogBox _logBox;
+
+  /// Monotonic request token: every init() bumps it, and answers of an older
+  /// init are dropped before emitting (issue #268; same pattern as
+  /// BrowseMangaScreenCubit).
+  int _seq = 0;
 
   MangaReaderScreenCubit({
     required this._getChapterUseCase,
@@ -33,6 +40,7 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
     required this._prefetchChapterUseCase,
     required this._getNeighbourChapterUseCase,
     required this._listenPrefetchChapterConfig,
+    required this._logBox,
   }) : super(
          initialState.copyWith(
            parameter: listenSearchParameterUseCase
@@ -58,15 +66,16 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
   }
 
   Future<void> init({bool useCache = true}) async {
+    final seq = ++_seq;
     emit(state.copyWith(error: () => null));
     await Future.wait([
-      _fetchChapter(useCache: useCache),
-      _fetchNeighbourChapter(),
+      _fetchChapter(useCache: useCache, seq: seq),
+      _fetchNeighbourChapter(seq: seq),
       _prefetchNeighbourChapter(),
     ]);
   }
 
-  Future<void> _fetchNeighbourChapter() async {
+  Future<void> _fetchNeighbourChapter({required int seq}) async {
     final chapterId = state.chapterId;
     if (chapterId == null) return;
 
@@ -84,6 +93,8 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
         direction: NextChapterDirection.previous,
       );
 
+      if (seq != _seq) return;
+
       emit(
         state.copyWith(
           previousChapterId: prevChapter.firstOrNull?.id,
@@ -92,45 +103,60 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
         ),
       );
     } catch (e) {
+      if (seq != _seq) return;
       // Only a DB error under the neighbour lookup can land here
       // (#215 triage): surface it and let finally reset the flag, or the
       // edge-drag spinners strand forever.
       emit(state.copyWith(error: () => e is Exception ? e : Exception(e)));
     } finally {
-      emit(state.copyWith(isLoadingNeighbourChapters: false));
+      if (seq == _seq) {
+        emit(state.copyWith(isLoadingNeighbourChapters: false));
+      }
     }
   }
 
+  /// Best-effort: a failure is only logged, the chapter stays readable
+  /// (issue #268).
   Future<void> _prefetchNeighbourChapter() async {
     final chapterId = state.chapterId;
     if (chapterId == null) return;
 
-    final config = _listenPrefetchChapterConfig;
-    final next = await _getNeighbourChapterUseCase.execute(
-      chapterId: chapterId,
-      count: config.numOfPrefetchedNextChapter.valueOrNull ?? 0,
-      direction: NextChapterDirection.next,
-    );
-    final prev = await _getNeighbourChapterUseCase.execute(
-      chapterId: chapterId,
-      count: config.numOfPrefetchedPrevChapter.valueOrNull ?? 0,
-      direction: NextChapterDirection.previous,
-    );
-
-    for (final chapter in [...next, ...prev]) {
-      final chapterId = chapter.id;
-      final mangaId = state.mangaId;
-      final source = state.source;
-      if (chapterId == null || mangaId == null || source == null) continue;
-      _prefetchChapterUseCase.prefetchChapter(
-        mangaId: mangaId,
+    try {
+      final config = _listenPrefetchChapterConfig;
+      final next = await _getNeighbourChapterUseCase.execute(
         chapterId: chapterId,
-        source: source,
+        count: config.numOfPrefetchedNextChapter.valueOrNull ?? 0,
+        direction: NextChapterDirection.next,
+      );
+      final prev = await _getNeighbourChapterUseCase.execute(
+        chapterId: chapterId,
+        count: config.numOfPrefetchedPrevChapter.valueOrNull ?? 0,
+        direction: NextChapterDirection.previous,
+      );
+
+      for (final chapter in [...next, ...prev]) {
+        final chapterId = chapter.id;
+        final mangaId = state.mangaId;
+        final source = state.source;
+        if (chapterId == null || mangaId == null || source == null) continue;
+        _prefetchChapterUseCase.prefetchChapter(
+          mangaId: mangaId,
+          chapterId: chapterId,
+          source: source,
+        );
+      }
+    } catch (e, st) {
+      _logBox.log(
+        'Failed to prefetch the neighbour chapters',
+        extra: {'chapterId': chapterId, 'mangaId': state.mangaId},
+        name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
       );
     }
   }
 
-  Future<void> _fetchChapter({bool useCache = true}) async {
+  Future<void> _fetchChapter({required int seq, bool useCache = true}) async {
     final chapterId = state.chapterId;
     final mangaId = state.mangaId;
     final source = state.source;
@@ -157,6 +183,8 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
         useCache: useCache,
       );
 
+      if (seq != _seq) return;
+
       if (response is Success<Chapter>) {
         emit(state.copyWith(chapter: response.data));
       }
@@ -165,9 +193,12 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
         emit(state.copyWith(error: () => response.error));
       }
     } catch (e) {
+      if (seq != _seq) return;
       emit(state.copyWith(error: () => e is Exception ? e : Exception(e)));
     } finally {
-      emit(state.copyWith(isLoading: false));
+      if (seq == _seq) {
+        emit(state.copyWith(isLoading: false));
+      }
     }
   }
 
