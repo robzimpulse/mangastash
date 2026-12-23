@@ -16,6 +16,18 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
+      # Fail before the build: without the release key there is nothing to publish.
+      - name: 'Check Signing Secrets'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name secret is not set"
+              exit 1
+            fi
+          done
       - name: 'Git Checkout'
         uses: actions/checkout@v4
         with:
@@ -47,8 +59,29 @@ jobs:
         run: bundle install
       - name: 'Install Dependency'
         run: melos get
+      - name: 'Restore Signing Key'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
       - name: 'Build Application'
-        run: flutter build apk
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # A separate assignment: inside the flutter command a failed script
+        # would not stop the step.
+        run: |
+          BUILD_NUMBER="$(bash scripts/build_number.sh pubspec.yaml)"
+          flutter build apk --build-number "$BUILD_NUMBER"
+      # Keep before every upload: an APK with another key must not be published.
+      - name: 'Check APK Signer'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash scripts/check_apk_signer.sh build/app/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release.jks"
+      - name: 'Delete Signing Key'
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
       - name: 'Save Artifact'
         id: upload_artifact
         uses: actions/upload-artifact@v4
