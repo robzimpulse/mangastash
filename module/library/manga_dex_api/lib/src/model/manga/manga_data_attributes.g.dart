@@ -8,12 +8,8 @@ part of 'manga_data_attributes.dart';
 
 MangaDataAttributes _$MangaDataAttributesFromJson(Map<String, dynamic> json) =>
     MangaDataAttributes(
-      json['title'] == null
-          ? null
-          : Title.fromJson(json['title'] as Map<String, dynamic>),
-      json['description'] == null
-          ? null
-          : Title.fromJson(json['description'] as Map<String, dynamic>),
+      titleOrNull(json['title']),
+      titleOrNull(json['description']),
       json['isLocked'] as bool?,
       json['originalLanguage'] as String?,
       json['lastVolume'] as String?,
@@ -23,7 +19,7 @@ MangaDataAttributes _$MangaDataAttributesFromJson(Map<String, dynamic> json) =>
       json['year'] as num?,
       json['contentRating'] as String?,
       json['state'] as String?,
-      json['chapterNumbersResetOnNewVolume'] as bool,
+      json['chapterNumbersResetOnNewVolume'] as bool? ?? false,
       json['createdAt'] as String?,
       json['updatedAt'] as String?,
       json['version'] as num?,

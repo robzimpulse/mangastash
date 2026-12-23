@@ -14,7 +14,7 @@ MangaData _$MangaDataFromJson(Map<String, dynamic> json) => MangaData(
       : MangaDataAttributes.fromJson(
           json['attributes'] as Map<String, dynamic>,
         ),
-  Relationship.from(json['relationships'] as List),
+  Relationship.from(json['relationships'] as List?),
 );
 
 Map<String, dynamic> _$MangaDataToJson(MangaData instance) => <String, dynamic>{
