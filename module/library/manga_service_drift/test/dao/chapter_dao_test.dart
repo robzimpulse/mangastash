@@ -434,6 +434,8 @@ void main() {
       await imageDao.adds('id_0', values: [...id0Images, 'shared_url']);
       await imageDao.adds('id_1', values: [...id1Images, 'shared_url']);
 
+      expect(await imageDao.search(chapterIds: ['id_0']), hasLength(11));
+
       await dao.removeImages(
         chapterId: 'id_0',
         webUrls: ['chapter_id_0_image_url_3', 'shared_url'],

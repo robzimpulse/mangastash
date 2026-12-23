@@ -44,6 +44,33 @@ void main() {
 
     tearDown(() async => await db.clear());
 
+    test('chapters sharing a url at the same position keep all pages',
+        () async {
+      const pagesA = ['a0', 'a1', 'banner'];
+      const pagesB = ['b0', 'b1', 'banner'];
+      await dao.adds('chapter_id_0', values: pagesA);
+      await dao.adds('chapter_id_1', values: pagesB);
+
+      final a = await dao.search(chapterIds: ['chapter_id_0']);
+      final b = await dao.search(chapterIds: ['chapter_id_1']);
+      expect(a.map((e) => e.webUrl), equals(pagesA));
+      expect(b.map((e) => e.webUrl), equals(pagesB));
+    });
+
+    test('a repeated url in one chapter keeps every page', () async {
+      const pages = ['x', 'c1', 'x'];
+      final first = await dao.adds('chapter_id_0', values: pages);
+      expect(first.map((e) => e.webUrl), equals(pages));
+      expect(first.map((e) => e.id).toSet(), hasLength(3));
+
+      final stored = await dao.search(chapterIds: ['chapter_id_0']);
+      expect(stored, equals(first));
+
+      final second = await dao.adds('chapter_id_0', values: pages);
+      expect(second.map((e) => e.webUrl), equals(pages));
+      expect(second.map((e) => e.id), equals(first.map((e) => e.id)));
+    });
+
     group('With New Value', () {
       final newValues = Map.fromEntries(
         List.generate(10, (chpIdx) {
