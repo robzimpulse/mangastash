@@ -84,6 +84,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: MockRecrawlUseCase(),
+      logBox: mockLogBox(),
     );
     addTearDown(cubit.close);
   });
@@ -105,8 +106,7 @@ void main() {
     );
   }
 
-  /// Makes the search fail with [error]; tags load fine so their (stubbed
-  /// off) failure cannot overwrite it in the state.
+  /// Makes the search fail with [error]; tags load fine.
   void stubSearchError(Exception error) {
     when(
       () => getTagsUseCase.execute(

@@ -14,7 +14,13 @@ class MangaSearchParamConfiguratorScreenCubit
     emit(state.copyWith(modified: modified));
   }
 
+  /// Restores the original filter, or clears the filter when there is no
+  /// original (`copyWith` ignores a null, issue #268).
   void reset() {
-    emit(state.copyWith(modified: state.original));
+    emit(
+      state.copyWith(
+        modified: state.original ?? const SearchMangaParameter(),
+      ),
+    );
   }
 }

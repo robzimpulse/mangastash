@@ -57,8 +57,15 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
         (e) => emit(state.copyWith(prefetchedMangaIds: e)),
       ),
     );
+    // The parent also emits when the source list changes; only a new parameter
+    // needs a new search (issue #268).
+    var lastParameter = parentCubit.state.parameter;
     addSubscription(
-      parentCubit.stream.distinct().listen((e) => init(parameter: e.parameter)),
+      parentCubit.stream.listen((e) {
+        if (e.parameter == lastParameter) return;
+        lastParameter = e.parameter;
+        init(parameter: e.parameter);
+      }),
     );
   }
 

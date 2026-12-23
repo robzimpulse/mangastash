@@ -2,7 +2,8 @@
 // no scraping hooks (they throw UnimplementedError by design), so recrawl
 // must open the url without touching the source; scraped sources likewise
 // just open the url (cached script results are evicted by RecrawlUseCase,
-// issue #115).
+// issue #115). Also covers paging and request order (#122, #123), the library
+// guard (#127), download (#119) and failed tags (#268).
 //
 // Run with: fvm flutter test test/src/browse_manga_screen/browse_manga_screen_cubit_test.dart
 import 'dart:async';
@@ -72,6 +73,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: recrawlUseCase,
+      logBox: mockLogBox(),
     );
     addTearDown(cubit.close);
 
@@ -132,6 +134,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: recrawlUseCase,
+      logBox: mockLogBox(),
     );
     addTearDown(cubit.close);
 
@@ -189,6 +192,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: getTagsUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
+        logBox: mockLogBox(),
       );
       addTearDown(cubit.close);
     });
@@ -527,6 +531,69 @@ void main() {
     );
   });
 
+  final failedTags = <String, Future<Result<List<Tag>>> Function()>{
+    'an error': () async => Error<List<Tag>>(Exception('tags failed')),
+    'a throw': () async => throw Exception('tags failed'),
+  };
+
+  for (final MapEntry(key: name, value: answer) in failedTags.entries) {
+    test('failed tags keep the grid: $name (#268)', () async {
+      final searchMangaUseCase = MockSearchMangaUseCase();
+      final getTagsUseCase = MockGetTagsUseCase();
+      final logBox = mockLogBox();
+      when(
+        () => getTagsUseCase.execute(
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) => answer());
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination<Manga>(data: const [Manga(id: 'm-1')], total: 1),
+        ),
+      );
+      final cubit = BrowseMangaScreenCubit(
+        initialState: BrowseMangaScreenState(source: MangaDexSourceExternal()),
+        searchMangaUseCase: searchMangaUseCase,
+        addToLibraryUseCase: MockAddToLibraryUseCase(),
+        removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+        listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+        listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+        getTagsUseCase: getTagsUseCase,
+        recrawlUseCase: MockRecrawlUseCase(),
+        logBox: logBox,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.init();
+
+      expect(cubit.state.error, isNull);
+      expect(cubit.state.mangas, const [Manga(id: 'm-1')]);
+      expect(cubit.state.tags, isEmpty);
+      expect(logBox.storage.liveStorage.data, hasLength(1));
+
+      await cubit.init(refresh: true);
+
+      verify(
+        () => getTagsUseCase.execute(
+          source: any(named: 'source'),
+          useCache: false,
+        ),
+      ).called(1);
+    });
+  }
+
   // Issue #127: the favorite toggle branches on a snapshot of
   // libraryMangaIds while the use case is async — two quick taps both read
   // "not in library" and double-execute. addToLibrary must no-op while the
@@ -551,6 +618,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: MockGetTagsUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
+        logBox: mockLogBox(),
       );
       addTearDown(guardCubit.close);
     });
@@ -617,6 +685,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: MockGetTagsUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
+        logBox: mockLogBox(),
       );
       addTearDown(downloadCubit.close);
     });

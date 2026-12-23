@@ -13,6 +13,8 @@
 //     isPrefetchingAll lane, and downloadManga / downloadChapter.
 //   - failed chapter list (#265) — the bulk actions queue nothing; prefetch
 //     completes, the downloads throw so the screen can say why.
+//   - reload (#268) — a late first load changes nothing, a failed cache clear
+//     ends in an error, and a refresh empties the similar list.
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_cubit_test.dart
 import 'dart:async';
@@ -1107,6 +1109,7 @@ void main() {
   });
 
   group('request-generation guards (#216)', () {
+    late MockGetMangaUseCase getMangaUseCase;
     late MockSearchChapterUseCase searchChapterUseCase;
     late MockSearchMangaUseCase searchMangaUseCase;
     late MangaDetailScreenCubit cubit;
@@ -1128,7 +1131,7 @@ void main() {
             limit: 20,
           ),
         ),
-        getMangaUseCase: MockGetMangaUseCase(),
+        getMangaUseCase: getMangaUseCase,
         searchMangaUseCase: searchMangaUseCase,
         searchChapterUseCase: searchChapterUseCase,
         addToLibraryUseCase: MockAddToLibraryUseCase(),
@@ -1145,6 +1148,7 @@ void main() {
     }
 
     setUp(() {
+      getMangaUseCase = MockGetMangaUseCase();
       searchChapterUseCase = MockSearchChapterUseCase();
       searchMangaUseCase = MockSearchMangaUseCase();
     });
@@ -1261,6 +1265,182 @@ void main() {
 
       expect(cubit.state.similarManga, const [Manga(id: 'fresh-similar')]);
       expect(cubit.state.isLoadingSimilarManga, isFalse);
+    });
+
+    /// Gives every use case an answer: one completer per manga load, in call
+    /// order, and one chapter and one similar manga for the searches.
+    List<Completer<Result<Manga>>> stubReload() {
+      final loads = <Completer<Result<Manga>>>[];
+      when(
+        () => getMangaUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) {
+        final load = Completer<Result<Manga>>();
+        loads.add(load);
+        return load.future;
+      });
+      when(
+        () => searchChapterUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination<Chapter>(
+            data: const [Chapter(id: 'c-1')],
+            hasNextPage: false,
+          ),
+        ),
+      );
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination<Manga>(
+            data: const [Manga(id: 's-1')],
+            hasNextPage: false,
+          ),
+        ),
+      );
+      return loads;
+    }
+
+    final lateAnswers = <String, void Function(Completer<Result<Manga>>)>{
+      'a manga': (load) {
+        load.complete(Success(const Manga(id: 'm-1', title: 'first')));
+      },
+      'an error': (load) {
+        load.complete(Error<Manga>(Exception('first failed')));
+      },
+      'a throw': (load) => load.completeError(Exception('first failed')),
+    };
+
+    for (final MapEntry(key: name, value: answer) in lateAnswers.entries) {
+      test('a late first load changes nothing: $name (#268)', () async {
+        final loads = stubReload();
+        cubit = build();
+        addTearDown(cubit.close);
+
+        final first = cubit.init();
+        final second = cubit.init(useCache: false);
+        loads[1].complete(Success(const Manga(id: 'm-1', title: 'second')));
+        await second;
+        final settled = cubit.state;
+        expect(settled.manga?.title, 'second');
+        expect(settled.errorManga, isNull);
+        expect(settled.isLoadingManga, isFalse);
+
+        answer(loads[0]);
+        await first;
+
+        expect(cubit.state, settled);
+        verify(
+          () => searchChapterUseCase.execute(
+            parameter: any(named: 'parameter'),
+            useCache: any(named: 'useCache'),
+          ),
+        ).called(1);
+        verify(
+          () => searchMangaUseCase.execute(
+            parameter: any(named: 'parameter'),
+            useCache: any(named: 'useCache'),
+          ),
+        ).called(1);
+      });
+    }
+
+    test('a late first load keeps the spinner of the second (#268)', () async {
+      final loads = stubReload();
+      cubit = build();
+      addTearDown(cubit.close);
+
+      final first = cubit.init();
+      final second = cubit.init(useCache: false);
+      loads[0].complete(Success(const Manga(id: 'm-1', title: 'first')));
+      await first;
+
+      expect(cubit.state.isLoadingManga, isTrue);
+      expect(cubit.state.manga, isNull);
+
+      loads[1].complete(Success(const Manga(id: 'm-1', title: 'second')));
+      await second;
+      expect(cubit.state.isLoadingManga, isFalse);
+    });
+
+    test(
+      'a failed cache clear shows an error, not a spinner: chapters (#268)',
+      () async {
+        when(
+          () => searchChapterUseCase.clear(parameter: any(named: 'parameter')),
+        ).thenAnswer((_) async => throw Exception('clear failed'));
+        cubit = build();
+        addTearDown(cubit.close);
+
+        await cubit.initChapter(refresh: true);
+
+        expect(cubit.state.isLoadingChapters, isFalse);
+        expect(cubit.state.errorChapters.toString(), contains('clear failed'));
+      },
+    );
+
+    test(
+      'a failed cache clear shows an error, not a spinner: similar manga (#268)',
+      () async {
+        when(
+          () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+        ).thenAnswer((_) async => throw Exception('clear failed'));
+        cubit = build();
+        addTearDown(cubit.close);
+
+        await cubit.initSimilarManga(refresh: true);
+
+        expect(cubit.state.isLoadingSimilarManga, isFalse);
+        expect(
+          cubit.state.errorSimilarManga.toString(),
+          contains('clear failed'),
+        );
+      },
+    );
+
+    test('a refresh empties the similar list (#268)', () async {
+      final pages = [
+        const [Manga(id: 's-1'), Manga(id: 's-2')],
+        const [Manga(id: 's-3')],
+      ];
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination<Manga>(data: pages.removeAt(0), hasNextPage: false),
+        ),
+      );
+      cubit = build();
+      addTearDown(cubit.close);
+
+      await cubit.initSimilarManga();
+      expect(cubit.state.similarManga, hasLength(2));
+
+      await cubit.initSimilarManga(refresh: true);
+
+      expect(cubit.state.similarManga, const [Manga(id: 's-3')]);
     });
   });
 }

@@ -2,7 +2,8 @@
 // no scraping hooks (they throw UnimplementedError by design), so recrawl
 // must open the url without touching the source; scraped sources likewise
 // just open the url (cached script results are evicted by RecrawlUseCase,
-// issue #115).
+// issue #115). Also covers paging and request order (#122, #123) and the parent
+// screen's updates (#268).
 //
 // Run with: fvm flutter test test/src/widget/manga_grid_widget/manga_grid_widget_cubit_test.dart
 import 'dart:async';
@@ -10,10 +11,13 @@ import 'dart:async';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rxdart/rxdart.dart';
 
+import 'package:ui_browse/src/search_manga_screen/search_manga_screen_cubit.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_cubit.dart';
 import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_state.dart';
 
@@ -127,6 +131,68 @@ void main() {
     );
     verification.called(1);
     expect(verification.captured[1], 'https://scraped.example.com/browse');
+  });
+
+  test('a source change does not search again (#268)', () async {
+    final sources = BehaviorSubject<List<SourceExternal>>.seeded([
+      MangaDexSourceExternal(),
+    ]);
+    addTearDown(sources.close);
+    final listenSourcesUseCase = MockListenSourcesUseCase();
+    when(
+      () => listenSourcesUseCase.sourceStateStream,
+    ).thenAnswer((_) => sources);
+    final parent = SearchMangaScreenCubit(
+      listenSourceUseCase: listenSourcesUseCase,
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+    );
+    addTearDown(parent.close);
+    final searchMangaUseCase = MockSearchMangaUseCase();
+    when(
+      () => searchMangaUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Success(Pagination<Manga>(data: const [])));
+    final cubit = MangaGridWidgetCubit(
+      initialState: MangaGridWidgetState(source: MangaDexSourceExternal()),
+      parentCubit: parent,
+      listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+      listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+      searchMangaUseCase: searchMangaUseCase,
+      recrawlUseCase: MockRecrawlUseCase(),
+      prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+      prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+      addToLibraryUseCase: MockAddToLibraryUseCase(),
+    );
+    addTearDown(cubit.close);
+    await pumpEventQueue();
+
+    sources.add([MangaDexSourceExternal(), FakeScrapedSourceExternal()]);
+    await pumpEventQueue();
+
+    expect(parent.state.sources, hasLength(2));
+    verifyNever(
+      () => searchMangaUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    );
+
+    parent.set(keyword: 'solo');
+    await pumpEventQueue();
+
+    final verification = verify(
+      () => searchMangaUseCase.execute(
+        parameter: captureAny(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    );
+    verification.called(1);
+    final searched = verification.captured.single as SourceSearchMangaParameter;
+    expect(searched.parameter.title, 'solo');
   });
 
   group('MangaGridWidgetCubit.init/next (issues #122 & #123)', () {

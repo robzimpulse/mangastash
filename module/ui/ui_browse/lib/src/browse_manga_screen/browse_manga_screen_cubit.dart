@@ -6,6 +6,7 @@
 //
 // Usage: provided by BrowseMangaScreen.create; call `init`, `next`,
 // `recrawl`.
+import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
@@ -24,6 +25,7 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
   final PrefetchChapterUseCase _prefetchChapterUseCase;
   final GetTagsUseCase _getTagsUseCase;
   final RecrawlUseCase _recrawlUseCase;
+  final LogBox _logBox;
 
   /// Monotonic request token: every init() bumps it, and responses from
   /// superseded fetches are dropped before emitting so a slow older response
@@ -43,6 +45,7 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
     required ListenSearchParameterUseCase listenSearchParameterUseCase,
     required this._getTagsUseCase,
     required this._recrawlUseCase,
+    required this._logBox,
   }) : super(
          initialState.copyWith(
            parameter: initialState.parameter.merge(
@@ -110,6 +113,8 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
     }
   }
 
+  /// Tags only feed the filter sheet: a failure is logged and never replaces
+  /// the grid with an error (issue #268). The next refresh asks again.
   Future<void> _fetchTags({required bool useCache, required int seq}) async {
     final source = state.source;
 
@@ -128,12 +133,26 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
       }
 
       if (result is Error<List<Tag>>) {
-        emit(state.copyWith(error: () => result.error));
+        _logTagsFailure(source: source.name, error: result.error);
       }
-    } catch (e) {
+    } catch (e, st) {
       if (seq != _requestSeq) return;
-      emit(state.copyWith(error: () => _asException(e)));
+      _logTagsFailure(source: source.name, error: e, stackTrace: st);
     }
+  }
+
+  void _logTagsFailure({
+    required String source,
+    required Object error,
+    StackTrace? stackTrace,
+  }) {
+    _logBox.log(
+      'Failed to load tags',
+      extra: {'source': source},
+      name: runtimeType.toString(),
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 
   Future<void> _clearMangaCache() async {

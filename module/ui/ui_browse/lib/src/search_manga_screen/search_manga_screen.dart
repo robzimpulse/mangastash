@@ -128,13 +128,11 @@ class _SearchMangaScreenState extends State<SearchMangaScreen> {
         }
 
         return DefaultTabController(
-          // Hardening, not a crash fix (#221 review): the controller's
-          // length already follows updates, so the mismatch does not
-          // actually throw — but keying on the length documents that a
-          // source-count change rebuilds the whole tab controller (result
-          // tabs and their state included) instead of mutating one in
-          // place.
-          key: ValueKey(state.sources.length),
+          // Keyed on the names in the shown order: any change of the list
+          // rebuilds the whole tab controller, result tabs included. With the
+          // length as key, a replaced source kept the grid (and the results)
+          // of the old one (issue #268).
+          key: ValueKey(state.sources.map((e) => e.name).join('|')),
           length: state.sources.length,
           child: ScaffoldScreen(
             appBar: AppBar(

@@ -21,14 +21,9 @@ class LibraryRouteBuilder extends BaseRouteBuilder {
           child: LibraryMangaScreen.create(
             locator: locator,
             onTapManga: (manga) {
-              final source = manga?.source;
-              final mangaId = manga?.id;
-              context.pushNamed(
-                BrowseRoutePath.mangaDetail,
-                pathParameters: {
-                  if (source != null) BrowsePathParam.source: source,
-                  if (mangaId != null) BrowsePathParam.mangaId: mangaId,
-                },
+              context.pushMangaDetail(
+                source: manga?.source,
+                mangaId: manga?.id,
               );
             },
             onTapMangaMenu: (isOnLibrary) {

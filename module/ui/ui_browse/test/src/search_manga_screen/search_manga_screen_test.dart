@@ -1,11 +1,14 @@
 // Tests for SearchMangaScreen's DefaultTabController key (issue #221):
 // sources can change while the screen is mounted; without recreating the
-// controller for the new length (ValueKey on state.sources.length) the
-// TabBar/TabBarView length mismatch throws during the rebuild.
+// controller for the new list (ValueKey on the source names) the
+// TabBar/TabBarView length mismatch throws during the rebuild, and a replaced
+// source keeps the grid of the old one (issue #268).
 //
 // Run: fvm flutter test test/src/search_manga_screen/search_manga_screen_test.dart
+import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
+import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +17,8 @@ import 'package:rxdart/rxdart.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:ui_browse/src/search_manga_screen/search_manga_screen.dart';
 import 'package:ui_browse/src/search_manga_screen/search_manga_screen_cubit.dart';
+import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_cubit.dart';
+import 'package:ui_browse/src/widget/manga_grid_widget/manga_grid_widget_state.dart';
 
 import '../../mock/mock.dart';
 
@@ -24,6 +29,15 @@ class _NullCacheManager extends Mock implements ImagesCacheManager {}
 void main() {
   late _MockListenSourcesUseCase listenSourcesUseCase;
   late BehaviorSubject<List<SourceExternal>> sourcesSubject;
+
+  setUpAll(() {
+    registerFallbackValue(
+      const SourceSearchMangaParameter(
+        source: '',
+        parameter: SearchMangaParameter(),
+      ),
+    );
+  });
 
   setUp(() {
     sourcesSubject = BehaviorSubject<List<SourceExternal>>();
@@ -71,5 +85,92 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('replacing one source rebuilds the tabs (#268)', (tester) async {
+    final a = FakeScrapedSourceExternal(name: 'A');
+    final b = FakeScrapedSourceExternal(name: 'B');
+    final c = FakeScrapedSourceExternal(name: 'C');
+    sourcesSubject.add([a, b]);
+    final searchMangaUseCase = MockSearchMangaUseCase();
+    when(
+      () => searchMangaUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Success(Pagination<Manga>(data: const [])));
+
+    final cubit = SearchMangaScreenCubit(
+      listenSourceUseCase: listenSourcesUseCase,
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+    );
+    addTearDown(cubit.close);
+
+    /// Sources searched since the last call, in order.
+    List<String?> searched() {
+      final verification = verify(
+        () => searchMangaUseCase.execute(
+          parameter: captureAny(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      );
+      return [
+        ...verification.captured.map(
+          (e) => (e as SourceSearchMangaParameter).source,
+        ),
+      ];
+    }
+
+    Future<void> openTab(String name) async {
+      await tester.tap(find.widgetWithText(Tab, name));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: SearchMangaScreen(
+            imagesCacheManager: _NullCacheManager(),
+            // The same provider shape as MangaGridWidget.create: `create` runs
+            // once per element, so a reused element keeps the old source.
+            widgetBuilder: (source, parent) => BlocProvider(
+              create: (_) => MangaGridWidgetCubit(
+                initialState: MangaGridWidgetState(source: source),
+                parentCubit: parent,
+                listenMangaFromLibraryUseCase:
+                    mockListenMangaFromLibraryUseCase(),
+                listenSearchParameterUseCase:
+                    mockListenSearchParameterUseCase(),
+                listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+                searchMangaUseCase: searchMangaUseCase,
+                recrawlUseCase: MockRecrawlUseCase(),
+                prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+                prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+                removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+                addToLibraryUseCase: MockAddToLibraryUseCase(),
+              )..init(),
+              child: BlocBuilder<MangaGridWidgetCubit, MangaGridWidgetState>(
+                builder: (_, state) => Text('grid ${state.source?.name}'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await openTab('B');
+    expect(find.text('grid B'), findsOneWidget);
+    expect(searched(), ['A', 'B']);
+
+    sourcesSubject.add([a, c]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await openTab('C');
+
+    expect(find.text('grid B'), findsNothing);
+    expect(find.text('grid C'), findsOneWidget);
+    expect(searched(), contains('C'));
   });
 }

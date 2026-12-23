@@ -28,10 +28,11 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final RecrawlUseCase _recrawlUseCase;
 
   // Request epochs (the same _requestSeq pattern as BrowseMangaScreenCubit,
-  // issue #216): a newer initChapter/initSimilarManga bumps its lane's
+  // issue #216): a newer init/initChapter/initSimilarManga bumps its lane's
   // token and every older response — success, error, and the finally that
   // clears the loading flag — is dropped instead of appending into the
   // reset list or clearing a newer request's spinner.
+  int _mangaSeq = 0;
   int _chapterSeq = 0;
   int _similarSeq = 0;
 
@@ -123,16 +124,24 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   }
 
   Future<void> init({bool useCache = true}) async {
+    final seq = ++_mangaSeq;
     emit(state.copyWith(isLoadingManga: true, errorManga: () => null));
     try {
-      await _fetchManga(useCache: useCache);
+      await _fetchManga(useCache: useCache, seq: seq);
     } catch (e) {
-      emit(state.copyWith(errorManga: () => _asException(e)));
+      if (seq == _mangaSeq) {
+        emit(state.copyWith(errorManga: () => _asException(e)));
+      }
     } finally {
       // A throw must never strand the loading flag (issue #122) — and the
-      // remaining phases still run below.
-      emit(state.copyWith(isLoadingManga: false));
+      // remaining phases still run below. Gated by the token (#268).
+      if (seq == _mangaSeq) {
+        emit(state.copyWith(isLoadingManga: false));
+      }
     }
+
+    // The newer init loads the chapters and the similar manga (#268).
+    if (seq != _mangaSeq) return;
 
     await Future.wait([
       initChapter(refresh: !useCache),
@@ -174,9 +183,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       ),
     );
 
-    if (refresh) await _clearChapterCache();
-
     try {
+      if (refresh) await _clearChapterCache();
+
       await _fetchChapter(useCache: !refresh, seq: seq);
     } catch (e) {
       if (seq != _chapterSeq) return;
@@ -195,6 +204,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
 
     emit(
       state.copyWith(
+        similarManga: [],
         isLoadingSimilarManga: true,
         isPagingNextPageSimilarManga: false,
         errorSimilarManga: () => null,
@@ -208,9 +218,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       ),
     );
 
-    if (refresh) await _clearSimilarMangaCache();
-
     try {
+      if (refresh) await _clearSimilarMangaCache();
+
       await _fetchSimilarManga(useCache: !refresh, seq: seq);
     } catch (e) {
       if (seq != _similarSeq) return;
@@ -223,7 +233,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
   }
 
-  Future<void> _fetchManga({bool useCache = true}) async {
+  Future<void> _fetchManga({required int seq, bool useCache = true}) async {
     final id = state.manga?.id ?? state.mangaId;
     final source = state.source;
     if (id == null || id.isEmpty || source == null) return;
@@ -233,6 +243,9 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       source: source,
       useCache: useCache,
     );
+
+    // Drop a superseded answer before emitting (see _fetchChapter, #268).
+    if (seq != _mangaSeq) return;
 
     if (result is Success<Manga>) {
       emit(state.copyWith(manga: result.data));

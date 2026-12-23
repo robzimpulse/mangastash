@@ -8,6 +8,7 @@
 // Keep this file free of test logic — it only declares types and default
 // stubs (empty streams, sealed BehaviorSubjects). FakeScrapedSourceExternal
 // implements the document-free SourceExternal contract (issue #115).
+import 'package:core_analytics/core_analytics.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +149,18 @@ class MockListenSourcesUseCase extends Mock implements ListenSourcesUseCase {}
 
 class MockGetMangaFromUrlUseCase extends Mock
     implements GetMangaFromUrlUseCase {}
+
+class MockLogBox extends Mock implements LogBox {}
+
+/// [LogBox] over an in-memory storage. `LogBox.log` is an extension method, so
+/// only `storage` can be stubbed; read the entries from
+/// `logBox.storage.liveStorage.data`.
+MockLogBox mockLogBox() {
+  final mock = MockLogBox();
+  final storage = Storage(liveDataStorage: MemoryStorage());
+  when(() => mock.storage).thenReturn(storage);
+  return mock;
+}
 
 class MockSearchMangaScreenCubit extends Mock
     implements SearchMangaScreenCubit {}

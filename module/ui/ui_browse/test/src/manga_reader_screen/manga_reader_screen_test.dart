@@ -139,4 +139,29 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     },
   );
+
+  testWidgets('the reader error scrolls (#268)', (tester) async {
+    tester.view.physicalSize = const Size(320, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    when(() => cubit.init(useCache: false)).thenAnswer((_) async {});
+
+    await pumpReader(
+      tester,
+      SourceScriptException(
+        function: 'images',
+        message: List.generate(60, (index) => 'line $index').join('\n'),
+        source: 'Manhua Plus',
+        url: 'https://manhuaplus.com/manga/x/ch-1/',
+        loadFailed: true,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Retry'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Retry'));
+
+    verify(() => cubit.init(useCache: false)).called(1);
+  });
 }
