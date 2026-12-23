@@ -70,10 +70,11 @@ jobs:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         # A separate assignment: inside the flutter command a failed script
-        # would not stop the step.
+        # would not stop the step. No daemon: it would stay alive with the
+        # password in its environment while the upload actions run.
         run: |
           BUILD_NUMBER="$(bash scripts/build_number.sh pubspec.yaml)"
-          flutter build apk --build-number "$BUILD_NUMBER"
+          flutter build apk --no-android-gradle-daemon --build-number "$BUILD_NUMBER"
       # Keep before every upload: an APK with another key must not be published.
       - name: 'Check APK Signer'
         env:

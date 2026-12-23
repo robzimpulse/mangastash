@@ -27,6 +27,7 @@ KEYSTORE="$2"
 [ -f "$APK" ] || die "APK not found: $APK"
 [ -f "$KEYSTORE" ] || die "keystore not found: $KEYSTORE"
 [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] || die "ANDROID_KEYSTORE_PASSWORD is not set"
+command -v keytool >/dev/null || die "keytool not found on PATH"
 
 if [ -z "${APKSIGNER:-}" ]; then
   APKSIGNER="$(ls "${ANDROID_HOME:-}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -36,7 +37,7 @@ fi
 EXPECTED="$(keytool -list -v -storetype PKCS12 -alias mangastash \
   -keystore "$KEYSTORE" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>/dev/null |
   awk '$1 == "SHA256:" { gsub(":", "", $2); print tolower($2); exit }' || true)"
-[ -n "$EXPECTED" ] || die "cannot read the mangastash certificate from $KEYSTORE"
+[ -n "$EXPECTED" ] || die "cannot read the certificate from $KEYSTORE (check the password, the alias mangastash and that the file is PKCS12)"
 
 CERTS="$("$APKSIGNER" verify --print-certs "$APK")" || die "apksigner could not verify $APK"
 [[ "$CERTS" != *'CN=Android Debug'* ]] || die "$APK is signed with the Android debug key"

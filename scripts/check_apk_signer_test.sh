@@ -106,8 +106,13 @@ PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
 unset ANDROID_KEYSTORE_PASSWORD
 check 'password not set' 1 'ANDROID_KEYSTORE_PASSWORD is not set'
 export ANDROID_KEYSTORE_PASSWORD="not-$PASSWORD"
-check 'wrong password' 1 'cannot read the mangastash certificate'
+check 'wrong password' 1 'check the password, the alias mangastash and that the file is PKCS12'
 export ANDROID_KEYSTORE_PASSWORD="$PASSWORD"
+
+# A PATH with only bash: the reason must be the missing tool, not the keystore.
+mkdir "$WORK_DIR/bin"
+ln -s "$BASH" "$WORK_DIR/bin/bash"
+PATH="$WORK_DIR/bin" check 'no keytool' 1 'keytool not found on PATH'
 
 # Without $APKSIGNER the newest build-tools version wins: 36 is newer than 9.
 mkdir -p "$WORK_DIR/sdk/build-tools/36.0.0" "$WORK_DIR/sdk/build-tools/9.0.0"

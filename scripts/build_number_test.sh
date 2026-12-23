@@ -54,10 +54,21 @@ assert_output 2.13.4 2013004
 
 # 08 and 09 must be read in base 10, not as (invalid) octal.
 assert_output 0.08.09 8009
+assert_output 0000001.0000008.0000009 1008009
 
 # A component above 999 would run into the next one: 0.3.1000 = 0.4.0.
 assert_rejected 'version: 0.1000.0' 'must be below 1000'
 assert_rejected 'version: 0.3.1000' 'must be below 1000'
+
+# Too long for the shell: these would wrap around to a small number.
+assert_rejected 'version: 0.18446744073709551617.1' 'must be below 1000'
+assert_rejected 'version: 0.1.18446744073709551617' 'must be below 1000'
+assert_rejected 'version: 18446744073709551617.0.1' 'major must be below 2100'
+
+# Android accepts build numbers up to 2100000000.
+assert_output 2099.999.999 2099999999
+assert_rejected 'version: 2100.0.0' 'major must be below 2100'
+
 assert_rejected 'version: 0.3' "unsupported version '0.3'"
 assert_rejected 'version: 0.3.15+2' "unsupported version '0.3.15+2'"
 assert_rejected 'description: no version here' "no 'version:' line"

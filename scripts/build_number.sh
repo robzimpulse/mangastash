@@ -28,8 +28,11 @@ VERSION="$(grep -E '^version: ' "$PUBSPEC" | head -n 1 | sed 's/^version: //' ||
   die "unsupported version '$VERSION' (expected plain major.minor.patch, e.g. 0.2.1)"
 
 IFS='.' read -r MAJOR MINOR PATCH <<<"$VERSION"
-# 10# forces base 10: without it 08/09 components parse as (invalid) octal.
-[ "$((10#$MINOR))" -lt 1000 ] && [ "$((10#$PATCH))" -lt 1000 ] ||
+# Check the digits, not the value: shell arithmetic wraps around on long numbers.
+[[ "$MINOR" =~ ^0*[0-9]{1,3}$ && "$PATCH" =~ ^0*[0-9]{1,3}$ ]] ||
   die "unsupported version '$VERSION' (minor and patch must be below 1000)"
+# 10# forces base 10: without it 08/09 components parse as (invalid) octal.
+[[ "$MAJOR" =~ ^0*[0-9]{1,4}$ ]] && [ "$((10#$MAJOR))" -lt 2100 ] ||
+  die "unsupported version '$VERSION' (major must be below 2100: Android accepts build numbers up to 2100000000)"
 
 printf '%s\n' "$((10#$MAJOR * 1000000 + 10#$MINOR * 1000 + 10#$PATCH))"
