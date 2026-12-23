@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
@@ -42,7 +43,10 @@ class _WrapperScreenState extends State<WrapperScreen> {
   void restartApp() {
     setState(() {
       _key = UniqueKey();
-      _locator = widget.locatorBuilder();
+      // [FutureBuilder] subscribes only on the next frame: without this, a
+      // startup that fails before then is an uncaught error. The builder
+      // still receives the error.
+      _locator = widget.locatorBuilder()..ignore();
     });
   }
 
