@@ -15,6 +15,15 @@ abstract final class BrandColors {
 
   /// Darkened cyan for light mode (6.4:1 on white).
   static const Color teal = Color(0xFF00677F);
+
+  /// Soft cyan; the dark theme's secondary, readable on [navy].
+  static const Color lightTeal = Color(0xFF6FC3DA);
+
+  /// Deep cyan; the dark theme's tonal pill, under white text.
+  static const Color deepTeal = Color(0xFF00485A);
+
+  /// Pale navy; the light theme's tonal pill, under [navy] text.
+  static const Color mist = Color(0xFFBFD0DF);
 }
 
 /// The light theme, built on [BrandColors.teal] with a navy secondary.
@@ -26,8 +35,10 @@ ThemeData appLightTheme() {
     colors: FlexSchemeColor.from(
       primary: BrandColors.teal,
       secondary: BrandColors.navy,
+      secondaryContainer: BrandColors.mist,
       brightness: Brightness.light,
     ),
+    onSecondaryContainer: BrandColors.navy,
     surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
     blendLevel: 7,
     subThemesData: const FlexSubThemesData(
@@ -57,9 +68,11 @@ ThemeData appDarkTheme() {
   final colorScheme = FlexColorScheme.dark(
     colors: FlexSchemeColor.from(
       primary: BrandColors.cyan,
-      secondary: BrandColors.teal,
+      secondary: BrandColors.lightTeal,
+      secondaryContainer: BrandColors.deepTeal,
       brightness: Brightness.dark,
     ),
+    onSecondaryContainer: Colors.white,
     useMaterial3: true,
     swapLegacyOnMaterial3: true,
   ).toScheme.copyWith(
@@ -87,7 +100,6 @@ ThemeData appDarkTheme() {
       useInputDecoratorThemeInDialogs: true,
       inputDecoratorUnfocusedHasBorder: false,
       inputDecoratorFocusedHasBorder: false,
-      outlinedButtonSchemeColor: SchemeColor.onPrimary,
       outlinedButtonRadius: 8,
     ),
     visualDensity: FlexColorScheme.comfortablePlatformDensity,
