@@ -163,6 +163,49 @@ void main() {
       expect(yearDate!.year, equals(now.year - 1));
     });
 
+    test('asDateTime parses relative dates without a number (#267)', () async {
+      for (final (input, age) in [
+        ('Just now', Duration.zero),
+        ('a day ago', const Duration(days: 1)),
+        ('an hour ago', const Duration(hours: 1)),
+        ('last week', const Duration(days: 7)),
+      ]) {
+        final date = await input.asDateTime(logbox: fakeLogBox);
+
+        expect(date, isNotNull, reason: input);
+        expect(
+          DateTime.now().subtract(age).difference(date!).inMinutes,
+          0,
+          reason: input,
+        );
+      }
+    });
+
+    test('last month and last year match 1 month and 1 year ago', () async {
+      for (final unit in ['month', 'year']) {
+        final date = await 'last $unit'.asDateTime(logbox: fakeLogBox);
+
+        expect(date, isNotNull, reason: unit);
+        expect(
+          date,
+          await '1 $unit ago'.asDateTime(logbox: fakeLogBox),
+          reason: unit,
+        );
+      }
+    });
+
+    test('asDateTime ignores spaces around the date', () async {
+      final date = await ' March 05 2024 '.asDateTime(logbox: fakeLogBox);
+
+      expect(date, isNotNull);
+      final local = date!.toLocal();
+      expect([local.year, local.month, local.day], [2024, 3, 5]);
+    });
+
+    test('asDateTime rejects last without a time unit', () async {
+      expect(await 'last chapter'.asDateTime(logbox: fakeLogBox), isNull);
+    });
+
     test('asDateTime logs error when parsing fails', () async {
       final date = await 'invalid format'.asDateTime(logbox: fakeLogBox);
 

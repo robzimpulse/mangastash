@@ -195,11 +195,22 @@ enum Language {
 
   const Language({required this.code, required this.name});
 
+  /// The language of [code]: an own code of this enum or a MangaDex code. A
+  /// region or script that is not known falls back to its base language
+  /// (`pt-br` → Portuguese), and an unknown code to English.
   factory Language.fromCode(String? code) {
-    return Language.values.firstWhere(
-      (e) => e.code == code,
-      orElse: () => Language.english,
-    );
+    return _exact(code) ??
+        _exact(code?.split('-').first) ??
+        Language.english;
+  }
+
+  static Language? _exact(String? code) {
+    return Language.values.firstWhereOrNull((e) => e.code == code) ??
+        switch (code) {
+          'zh' => Language.zhHans,
+          'zh-hk' => Language.zhHant,
+          _ => null,
+        };
   }
 
   factory Language.fromName(String? name) {

@@ -31,7 +31,7 @@ describe('identity', () => {
     assert.equal(meta.name, 'Manga Katana');
     assert.equal(meta.baseUrl, 'https://mangakatana.com');
     assert.equal(meta.iconUrl, 'https://mangakatana.com/favicon.ico');
-    assert.equal(meta.version, 1);
+    assert.equal(meta.version, 2);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['mangakatana.com', 'mkcdn.mangakatana.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
@@ -219,6 +219,18 @@ describe('chapters', () => {
   });
 });
 
+test('an empty data-src falls back to src', async () => {
+  const img = '<img data-src="" src="/c.jpg">';
+  const card = `<div id="book_list"><div class="item" data-id="1">
+    ${img}<h3 class="title"><a href="/manga/a">A</a></h3></div></div>`;
+  const { items } = await runPage(SCRIPT, 'search', card);
+  assert.equal(items[0].coverUrl, 'https://mangakatana.com/c.jpg');
+
+  const detail = `<div class="wrap_img">${img}</div>`;
+  const manga = await runPage(SCRIPT, 'manga', detail);
+  assert.equal(manga.coverUrl, 'https://mangakatana.com/c.jpg');
+});
+
 describe('reader', () => {
   test('parses data-srcs and drops unresolved placeholders', async () => {
     const images = await page('images', 'reader');
@@ -248,6 +260,17 @@ describe('reader', () => {
     } finally {
       delete globalThis.thzq;
     }
+  });
+
+  test('blank reader images are dropped', async () => {
+    const html = `<div id="imgs"><div class="wrap_img">
+      <img data-src="https://mkcdn.mangakatana.com/1.jpg">
+      <img data-src=" ">
+      <img data-src="https://mkcdn.mangakatana.com/2.jpg"></div></div>`;
+    assert.deepEqual(await runPage(SCRIPT, 'images', html), [
+      'https://mkcdn.mangakatana.com/1.jpg',
+      'https://mkcdn.mangakatana.com/2.jpg',
+    ]);
   });
 
   test('rejects with waitFor timeout when the reader images never appear', async () => {

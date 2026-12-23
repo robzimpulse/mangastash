@@ -4,7 +4,7 @@
 //   "name": "Asura Scans",
 //   "baseUrl": "https://asurascans.com",
 //   "iconUrl": "https://asurascans.com/images/logo.webp",
-//   "version": 1,
+//   "version": 2,
 //   "contract": 1,
 //   "hosts": ["asurascans.com", "cdn.asurascans.com"],
 //   "timeouts": { "manga": 20000, "tags": 20000, "images": 30000 }
@@ -182,9 +182,8 @@ const source = {
       await ctx.sleep(60);
     }
     return [...doc.querySelectorAll(query)]
-      .map((img) => img.getAttribute('src'))
-      .filter((src) => src !== null)
-      .map((src) => ctx.absUrl(src));
+      .map((img) => ctx.absUrl(img.getAttribute('src')))
+      .filter((src) => src !== null);
   },
 
   // Genres are listed on the browse page this source already opens, so there is

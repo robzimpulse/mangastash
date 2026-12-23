@@ -16,8 +16,9 @@ import 'dart:async';
 /// `props`, `data:` URIs, inline JSON) are cut to this many characters + `…`.
 const int _maxAttributeChars = 200;
 
-/// Elements removed together with their content.
-const Set<String> _droppedBlocks = {'script', 'style', 'svg', 'noscript'};
+/// Elements removed together with their content, up to the first closing tag;
+/// `svg` can nest and has its own [_skipSvg].
+const Set<String> _droppedBlocks = {'script', 'style', 'noscript'};
 
 final RegExp _whitespace = RegExp(r'\s+');
 
@@ -111,6 +112,10 @@ String _strip(String html) {
     }
 
     final name = _tagName(lower, i + 1);
+    if (name == 'svg') {
+      i = _skipSvg(html, lower, i);
+      continue;
+    }
     if (_droppedBlocks.contains(name)) {
       final close = lower.indexOf('</$name', i + 1 + name.length);
       if (close == -1) break;
@@ -124,6 +129,48 @@ String _strip(String html) {
     i = _copyTag(html, i, out);
   }
   return out.toString();
+}
+
+/// Skips the `<svg>` element that opens at [start], nested ones included;
+/// returns the index after it, or the input length when it is not closed.
+/// Only `svg` may be self-closing (`<svg/>`): on `script`, `style` and
+/// `noscript` a browser ignores the slash.
+int _skipSvg(String html, String lower, int start) {
+  var depth = 0;
+  var i = start;
+  while (i != -1) {
+    if (lower.startsWith('</svg', i)) {
+      depth--;
+      i = _afterGreaterThan(html, i);
+    } else if (_tagName(lower, i + 1) == 'svg') {
+      final end = _tagEnd(html, i);
+      if (end == -1) break;
+      if (html.codeUnitAt(end - 1) != 0x2F) depth++;
+      i = end + 1;
+    } else {
+      i++;
+    }
+    if (depth == 0) return i;
+    i = html.indexOf('<', i);
+  }
+  return html.length;
+}
+
+/// Index of the `>` that ends the tag starting at [start], or -1. A `>` inside
+/// an attribute value does not end the tag.
+int _tagEnd(String html, int start) {
+  var i = start;
+  while (i < html.length) {
+    final c = html.codeUnitAt(i);
+    if (c == 0x3E) return i;
+    if ((c == 0x22 || c == 0x27) && _opensValue(html, i)) {
+      final close = html.indexOf(String.fromCharCode(c), i + 1);
+      if (close == -1) return -1;
+      i = close;
+    }
+    i++;
+  }
+  return -1;
 }
 
 /// Skips the `<head>` element that opens at [start], writing only its

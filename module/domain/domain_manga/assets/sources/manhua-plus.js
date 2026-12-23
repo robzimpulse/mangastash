@@ -4,7 +4,7 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 4,
+//   "version": 5,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com", "cdn.manhuaplus.com"],
 //   "timeouts": { "chapters": 60000, "images": 30000 }
@@ -16,8 +16,8 @@
  * ManhuaPlusSourceExternal. Purpose: tells the app how to build browse/search
  * URLs and how to read manhuaplus.com's pages. The site runs the Madara
  * WordPress theme and is fully server-rendered, so every page function parses
- * the DOM directly; only the reader needs one step (copy lazyload `data-src`
- * into `src`), which `images` now does itself instead of an injected script.
+ * the DOM directly; lazyload images carry their address in `data-src`, which
+ * `firstFilled` reads before `src`.
  *
  * How to use: the app evaluates this file and calls the functions of `source`
  * (`ctx` is always the LAST argument; see core_network/assets/source_ctx.js for
@@ -41,10 +41,17 @@
  *    shapes the site emits, and it also trims the stray whitespace Madara puts
  *    around lazyload `data-src` values. Cover URLs are absolutized too (Dart
  *    returned them raw).
- *  - Reader `<img>`s whose src is blank are dropped (Dart kept empty strings).
+ *  - Reader `<img>`s without an address are dropped (Dart kept empty strings).
  *  - Chapter rows without an <a> are skipped (Dart emitted an all-null row).
  */
 const source = {
+  // Helper, not called by the app: the first non-blank address of a lazy-loaded
+  // <img> (or of no image at all). An empty data-src must not hide a good src.
+  firstFilled(img) {
+    const values = [img?.getAttribute('data-src'), img?.getAttribute('src')];
+    return values.find((value) => (value ?? '').trim() !== '') ?? null;
+  },
+
   // params = SearchMangaParameter.toJson(); absent fields arrive as null.
   // Browse (empty title) must hit the homepage: `?s=` renders WordPress's "You
   // searched for" page with zero cards, while the homepage (and /page/N/) lists
@@ -81,7 +88,7 @@ const source = {
       const cover = item.querySelector('div.slider__thumb img');
       items.push({
         title: link.textContent.trim(),
-        coverUrl: ctx.absUrl(cover?.getAttribute('data-src') ?? cover?.getAttribute('src') ?? null),
+        coverUrl: ctx.absUrl(source.firstFilled(cover)),
         webUrl: ctx.absUrl(href),
       });
     }
@@ -97,7 +104,7 @@ const source = {
       const cover = item.querySelector('div.item-thumb img');
       items.push({
         title: (link.getAttribute('title') ?? link.textContent).trim(),
-        coverUrl: ctx.absUrl(cover?.getAttribute('data-src') ?? cover?.getAttribute('src') ?? null),
+        coverUrl: ctx.absUrl(source.firstFilled(cover)),
         webUrl: ctx.absUrl(href),
       });
     }
@@ -141,7 +148,7 @@ const source = {
       tags: [...doc.querySelectorAll('div.genres-content a')]
         .map((a) => a.textContent.trim())
         .filter((text) => text !== ''),
-      coverUrl: ctx.absUrl(cover?.getAttribute('data-src') ?? cover?.getAttribute('src') ?? null),
+      coverUrl: ctx.absUrl(source.firstFilled(cover)),
     };
   },
 
@@ -167,20 +174,14 @@ const source = {
   },
 
   // Reader <img>s lazy-load: the real URL sits in `data-src` with an empty or
-  // placeholder `src`. Copy data-src into src (what the old injected script
-  // did), then read src.
+  // placeholder `src`, so data-src wins unless it is blank.
   async images(doc, ctx) {
     if (doc.querySelector('div.reading-content') === null) {
       throw new Error('Reader container not found: div.reading-content');
     }
-    const query = 'div.reading-content img';
-    doc.querySelectorAll(`${query}[data-src]`).forEach((img) => {
-      img.setAttribute('src', img.getAttribute('data-src'));
-    });
-    return [...doc.querySelectorAll(query)]
-      .map((img) => (img.getAttribute('src') ?? '').trim())
-      .filter((src) => src !== '')
-      .map((src) => ctx.absUrl(src));
+    return [...doc.querySelectorAll('div.reading-content img')]
+      .map((img) => ctx.absUrl(source.firstFilled(img)))
+      .filter((src) => src !== null);
   },
 
   // Genres are listed on the page searchUrl already opens, so there is no

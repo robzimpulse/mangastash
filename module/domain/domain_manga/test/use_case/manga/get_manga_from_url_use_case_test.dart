@@ -1,15 +1,18 @@
-// Tests for GetMangaFromUrlUseCase on scraped sources (issue #114): a
+// Tests for GetMangaFromUrlUseCase. Scraped sources (issue #114): a
 // detail parse that extracts no title must fail as a parse error at
 // scrape time instead of syncing a null-title manga into the DB. The source
 // is a mocked SourceExternal (issue #115); the failed validation must also
-// evict the runner's cached script result.
+// evict the runner's cached script result. MangaDex links (issue #267) go to
+// GetMangaUseCase with the id from the link.
 //
 // Run with: fvm flutter test test/use_case/manga/get_manga_from_url_use_case_test.dart
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_analytics/core_analytics.dart' as analytics;
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
 import 'package:domain_manga/src/use_case/manga/get_manga_from_url_use_case.dart';
+import 'package:domain_manga/src/use_case/manga/get_manga_use_case.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +25,8 @@ class MockMangaDao extends Mock implements MangaDao {}
 
 class MockLogBox extends Mock implements LogBox {}
 
+class MockGetMangaUseCase extends Mock implements GetMangaUseCase {}
+
 const _mangaUrl = 'https://mangakatana.com/manga/one-piece.49';
 
 void main() {
@@ -29,10 +34,12 @@ void main() {
   late MockRunSourceScriptUseCase runner;
   late MockSourceExternal source;
   late MockSourceRegistry registry;
+  late MockGetMangaUseCase getMangaUseCase;
   late GetMangaFromUrlUseCase useCase;
 
   setUpAll(() {
     registerFallbackValue(const <MangaTablesCompanion, List<String>>{});
+    registerFallbackValue(MangaDexSourceExternal());
   });
 
   setUp(() {
@@ -40,6 +47,7 @@ void main() {
     runner = mockRunner();
     source = mockScrapedSource(name: 'Manga Katana');
     registry = mockRegistry([source]);
+    getMangaUseCase = MockGetMangaUseCase();
     final logBox = MockLogBox();
     when(() => logBox.storage).thenReturn(
       analytics.Storage(liveDataStorage: analytics.MemoryStorage()),
@@ -49,6 +57,7 @@ void main() {
       registry: registry,
       mangaDao: mangaDao,
       logBox: logBox,
+      getMangaUseCase: getMangaUseCase,
     );
 
     when(
@@ -147,5 +156,73 @@ void main() {
 
     verify(() => source.manga(url: _mangaUrl, useCache: false)).called(1);
     verifyNever(() => source.manga(url: _mangaUrl, useCache: true));
+  });
+
+  group('MangaDex links (#267)', () {
+    const id = 'a1c7c817-4e59-43b7-9365-09675a149a6f';
+
+    test('a MangaDex url loads the manga by its id', () async {
+      const manga = Manga(id: id, title: 'One Piece');
+      when(
+        () => getMangaUseCase.execute(
+          source: any(named: 'source'),
+          mangaId: any(named: 'mangaId'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async => Success(manga));
+
+      for (final url in [
+        'https://mangadex.org/title/$id',
+        'https://mangadex.org/title/$id/some-name',
+        'https://mangadex.org/title/$id/some-name?tab=art',
+        'https://www.mangadex.org/title/$id',
+      ]) {
+        final result = await useCase.execute(
+          source: MangaDexSourceExternal(),
+          url: url,
+          useCache: false,
+        );
+
+        expect(result, isA<Success<Manga>>(), reason: url);
+        expect((result as Success<Manga>).data, manga, reason: url);
+        verify(
+          () => getMangaUseCase.execute(
+            source: any(
+              named: 'source',
+              that: isA<MangaDexSourceExternal>(),
+            ),
+            mangaId: id,
+            useCache: false,
+          ),
+        ).called(1);
+      }
+    });
+
+    test('a MangaDex url without an id is an error', () async {
+      for (final url in [
+        'https://mangadex.org/titles/latest',
+        'https://mangadex.org/title/not-an-id',
+        'https://mangadex.org/title',
+      ]) {
+        final result = await useCase.execute(
+          source: MangaDexSourceExternal(),
+          url: url,
+        );
+
+        expect(result, isA<Error<Manga>>(), reason: url);
+        expect(
+          (result as Error<Manga>).error.toString(),
+          contains('not a MangaDex manga link'),
+          reason: url,
+        );
+      }
+      verifyNever(
+        () => getMangaUseCase.execute(
+          source: any(named: 'source'),
+          mangaId: any(named: 'mangaId'),
+          useCache: any(named: 'useCache'),
+        ),
+      );
+    });
   });
 }

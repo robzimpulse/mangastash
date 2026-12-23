@@ -4,7 +4,7 @@
 //   "name": "Weeb Central",
 //   "baseUrl": "https://weebcentral.com",
 //   "iconUrl": "https://weebcentral.com/favicon.ico",
-//   "version": 2,
+//   "version": 3,
 //   "contract": 1,
 //   "hosts": ["weebcentral.com", "temp.compsci88.com"],
 //   "timeouts": { "images": 30000 }
@@ -272,9 +272,8 @@ const source = {
     // runner's generic timeout (which captures no HTML).
     await ctx.waitFor('section#chapter-images img', 27000);
     return [...doc.querySelectorAll('section#chapter-images img')]
-      .map((img) => img.getAttribute('src'))
-      .filter((src) => src !== null)
-      .map((src) => ctx.absUrl(src));
+      .map((img) => ctx.absUrl(img.getAttribute('src')))
+      .filter((src) => src !== null);
   },
 
   // The genre checkboxes live ONLY on /search; searchUrl points at the
