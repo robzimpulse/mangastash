@@ -24,7 +24,7 @@ extension ServiceLocatorX on ServiceLocator {
     dynamic param1,
     dynamic param2,
   }) {
-    if (isRegistered<T>()) {
+    if (isRegistered<T>(instanceName: instanceName)) {
       return get<T>(instanceName: instanceName, param1: param1, param2: param2);
     }
     return null;

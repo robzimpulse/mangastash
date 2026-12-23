@@ -425,4 +425,49 @@ void main() {
     verify(() => syncImageStorageUseCase.execute()).called(1);
     verifyNever(() => clearImageStorageUseCase.execute());
   });
+
+  testWidgets('an import during a backup says one is already running', (
+    tester,
+  ) async {
+    final picked = Completer<Uint8List?>();
+    final dump = Completer<Uint8List>();
+    when(
+      () => filePickerUseCase.execute(
+        allowedExtensions: any(named: 'allowedExtensions'),
+      ),
+    ).thenAnswer((_) => picked.future);
+    when(
+      () => backupDatabaseUseCase.execute(),
+    ).thenAnswer((_) => dump.future);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await pumpFrames(tester);
+    await tester.tap(find.text('From File'));
+    await pumpFrames(tester);
+    final backup = cubit.addBackupFromDatabase();
+    await pumpFrames(tester);
+    picked.complete(Uint8List.fromList([1]));
+    await pumpFrames(tester);
+
+    expect(find.text('A backup is already running'), findsOneWidget);
+
+    dump.complete(Uint8List.fromList([2]));
+    await backup;
+    await pumpFrames(tester);
+  });
+
+  testWidgets('leaving during a storage refresh is safe', (tester) async {
+    final sync = Completer<void>();
+    when(() => syncImageStorageUseCase.execute()).thenAnswer((_) => sync.future);
+    await pumpScreen(tester);
+
+    await tester.tap(find.byTooltip('Refresh image storage'));
+    await pumpFrames(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    sync.complete();
+    await pumpFrames(tester);
+
+    expect(tester.takeException(), isNull);
+  });
 }

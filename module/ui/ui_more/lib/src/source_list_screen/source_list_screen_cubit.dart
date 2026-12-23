@@ -21,6 +21,10 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
   final ListenSourcesUseCase _listenSourcesUseCase;
   final UpdateSourcesUseCase _updateSourcesUseCase;
 
+  /// Saves still running. Until it is 0 the stored sources are older than
+  /// the switches on screen.
+  int _pendingSaves = 0;
+
   SourceListScreenCubit({
     required SourceRegistry registry,
     required ListenSourcesUseCase listenSourcesUseCase,
@@ -46,10 +50,10 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
       ),
     );
     addSubscription(
-      listenSourcesUseCase.sourceStateStream.distinct().listen(
-        (sources) =>
-            emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)})),
-      ),
+      listenSourcesUseCase.sourceStateStream.distinct().listen((sources) {
+        if (_pendingSaves > 0) return;
+        emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)}));
+      }),
     );
   }
 
@@ -64,17 +68,14 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
     return {...?stream.valueOrNull?.map((e) => e.name)};
   }
 
-  List<SourceExternal> get _enabled {
-    return _listenSourcesUseCase.sourceStateStream.valueOrNull ?? const [];
-  }
-
   /// Enables or disables the source called [name].
   Future<void> toggle({required String name, required bool enabled}) async {
-    final others = _enabled.where((e) => e.name != name).toList();
-    if (!enabled) return _updateEnabled(others);
-    final source = _registry.fromName(name);
-    if (source == null) return;
-    await _updateEnabled([...others, source]);
+    final names = {...state.enabledNames}..remove(name);
+    if (enabled) {
+      if (_registry.fromName(name) == null) return;
+      names.add(name);
+    }
+    await _updateEnabled(names);
   }
 
   /// Restores the built-in script of the shipped source [id].
@@ -91,7 +92,7 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
   Future<void> delete({required String id, required String name}) async {
     try {
       await _registry.delete(id);
-      await _updateEnabled(_enabled.where((e) => e.name != name).toList());
+      await _updateEnabled({...state.enabledNames}..remove(name));
     } catch (error) {
       emit(state.copyWith(message: _describe(error)));
     }
@@ -100,9 +101,26 @@ class SourceListScreenCubit extends Cubit<SourceListScreenState>
   /// Marks the current message as shown.
   void clearMessage() => emit(state.copyWith(clearMessage: true));
 
-  Future<void> _updateEnabled(List<SourceExternal> sources) async {
+  /// Shows [names] at once and then saves them, so that the next change
+  /// starts from them. When the last pending save ends, the switches show the
+  /// stored sources again, so a failed save goes back.
+  Future<void> _updateEnabled(Set<String> names) async {
+    final sources = [for (final name in names) ?_registry.fromName(name)];
     emit(state.copyWith(enabledNames: {...sources.map((e) => e.name)}));
-    await _updateSourcesUseCase.updateSources(sources: sources);
+    _pendingSaves++;
+    try {
+      await _updateSourcesUseCase.updateSources(sources: sources);
+    } catch (error) {
+      emit(state.copyWith(message: _describe(error)));
+    } finally {
+      if (--_pendingSaves == 0) {
+        emit(
+          state.copyWith(
+            enabledNames: _names(_listenSourcesUseCase.sourceStateStream),
+          ),
+        );
+      }
+    }
   }
 
   static String _describe(Object error) {

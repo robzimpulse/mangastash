@@ -5,6 +5,8 @@
 /// Run: `cd module/ui/ui_more && fvm flutter test test/src/source_list_screen`.
 /// ScaffoldScreen shimmers forever, so interactions are followed by
 /// [pumpFrames] instead of pumpAndSettle (see CLAUDE.md).
+import 'dart:async';
+
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
@@ -310,4 +312,96 @@ void main() {
       verifyNever(() => registry.save(any()));
     },
   );
+
+  testWidgets('two fast switches keep both changes', (tester) async {
+    final gate = Completer<void>();
+    when(
+      () => updateSources.updateSources(sources: any(named: 'sources')),
+    ).thenAnswer((_) => gate.future);
+
+    final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+    final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+    gate.complete();
+    await Future.wait([first, second]);
+
+    final calls = verify(
+      () => updateSources.updateSources(sources: captureAny(named: 'sources')),
+    ).captured.cast<List<SourceExternal>>();
+    expect(calls.last.map((e) => e.name), ['Manga Dex']);
+  });
+
+  testWidgets('a failed save goes back', (tester) async {
+    when(
+      () => updateSources.updateSources(sources: any(named: 'sources')),
+    ).thenAnswer((_) async => throw Exception('disk full'));
+
+    await cubit.toggle(name: 'Asura Scans', enabled: false);
+
+    expect(cubit.state.enabledNames, {
+      'Manga Dex',
+      'Asura Scans',
+      'Weeb Central',
+    });
+    expect(cubit.state.message, contains('disk full'));
+  });
+
+  group('overlapping saves', () {
+    late List<Completer<void>> gates;
+    late List<List<SourceExternal>> saved;
+
+    /// Lets the source stream deliver its events.
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    setUp(() async {
+      gates = [];
+      saved = [];
+      // Each save waits for its own gate, then publishes its list.
+      when(
+        () => updateSources.updateSources(sources: any(named: 'sources')),
+      ).thenAnswer((invocation) {
+        final sources =
+            invocation.namedArguments[#sources] as List<SourceExternal>;
+        final gate = Completer<void>();
+        gates.add(gate);
+        saved.add(sources);
+        return gate.future.then((_) => enabled.add(sources));
+      });
+      enabled.add([...enabled.value, sourcesByName['Manga Katana']!]);
+      await settle();
+    });
+
+    test('a save that ends does not bring a source back', () async {
+      final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+      final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+      gates[0].complete();
+      await first;
+      await settle();
+
+      final third = cubit.toggle(name: 'Manga Katana', enabled: false);
+      gates[1].complete();
+      gates[2].complete();
+      await Future.wait([second, third]);
+      await settle();
+
+      expect(saved.last.map((e) => e.name), ['Manga Dex']);
+      expect(cubit.state.enabledNames, {'Manga Dex'});
+    });
+
+    test('a failed save keeps the change of the next one', () async {
+      final first = cubit.toggle(name: 'Asura Scans', enabled: false);
+      final second = cubit.toggle(name: 'Weeb Central', enabled: false);
+      gates[0].completeError(Exception('disk full'));
+      await first;
+      await settle();
+
+      expect(cubit.state.enabledNames, {'Manga Dex', 'Manga Katana'});
+      expect(cubit.state.message, contains('disk full'));
+
+      gates[1].complete();
+      await second;
+      await settle();
+
+      expect(cubit.state.enabledNames, {'Manga Dex', 'Manga Katana'});
+    });
+  });
 }

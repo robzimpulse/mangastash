@@ -199,4 +199,16 @@ void main() {
       expect(locator.get<int>(), 2);
     });
   });
+
+  group('ServiceLocatorX.getOrNull', () {
+    test('getOrNull uses the instance name', () async {
+      final locator = GetItServiceLocator();
+      locator.registerSingleton<String>('named', instanceName: 'a');
+
+      expect(locator.getOrNull<String>(instanceName: 'a'), 'named');
+      expect(locator.getOrNull<String>(), isNull);
+      expect(locator.getOrNull<String>(instanceName: 'b'), isNull);
+      await locator.reset();
+    });
+  });
 }

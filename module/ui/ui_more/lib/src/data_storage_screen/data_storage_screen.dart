@@ -192,6 +192,7 @@ class DataStorageScreen extends StatelessWidget {
                 tooltip: 'Refresh image storage',
                 onPressed: () async {
                   await syncImageStorageUseCase.execute();
+                  if (!context.mounted) return;
                   setState(() {});
                 },
                 icon: const Icon(Icons.refresh),
@@ -450,7 +451,9 @@ class DataStorageScreen extends StatelessWidget {
         allowedExtensions: ['sqlite'],
       );
       if (!context.mounted || data == null) return;
-      await _cubit(context)?.addBackupFromData(data: data);
+      final added = await _cubit(context)?.addBackupFromData(data: data);
+      if (!context.mounted || added != false) return;
+      context.showSnackBar(message: 'A backup is already running');
     } catch (error) {
       log('adding backup from external file failed', error: error);
       if (!context.mounted) return;

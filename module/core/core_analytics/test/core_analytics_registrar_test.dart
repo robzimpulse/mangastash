@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_locator/service_locator.dart';
 
+import 'mock/recording_crash_reporter.dart';
+
 void main() {
   group('CoreAnalyticsRegistrar', () {
     late ServiceLocator locator;
@@ -144,10 +146,11 @@ void main() {
         () async {
       final registrar = CoreAnalyticsRegistrar(
         isSupportedPlatform: () => false,
+        fallbackReporter: RecordingCrashReporter(),
       );
       await registrar.register(locator);
 
-      final reporter = locator<CrashReporter>() as NoOpCrashReporter;
+      final reporter = locator<CrashReporter>() as RecordingCrashReporter;
       expect(
         reporter.calls,
         contains(
@@ -162,11 +165,12 @@ void main() {
         () async {
       final registrar = CoreAnalyticsRegistrar(
         isSupportedPlatform: () => false,
+        fallbackReporter: RecordingCrashReporter(),
         enableCollectionInDebug: true,
       );
       await registrar.register(locator);
 
-      final reporter = locator<CrashReporter>() as NoOpCrashReporter;
+      final reporter = locator<CrashReporter>() as RecordingCrashReporter;
       expect(
         reporter.calls.where(
           (call) => call.method == 'setCollectionEnabled',
