@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../database/database.dart';
@@ -9,6 +10,7 @@ import '../tables/library_tables.dart';
 import '../tables/manga_tables.dart';
 import '../tables/relationship_tables.dart';
 import '../tables/tag_tables.dart';
+import 'chapter_dao.dart';
 
 part 'diagnostic_dao.g.dart';
 
@@ -69,8 +71,12 @@ part 'diagnostic_dao.g.dart';
           -- Diagnostic Info
           dupes.counter AS total_duplicates_found
       FROM (
-          SELECT *, COUNT(*) OVER (PARTITION BY manga_id, chapter) as counter
+          SELECT *, COUNT(*) OVER (
+              PARTITION BY manga_id, volume, chapter, translated_language,
+                  scanlation_group
+          ) as counter
           FROM chapter_tables
+          WHERE chapter IS NOT NULL AND chapter <> ''
       ) AS dupes
       JOIN manga_tables m ON m.id = dupes.manga_id
       WHERE dupes.counter > 1
@@ -193,5 +199,125 @@ class DiagnosticDao extends DatabaseAccessor<AppDatabase>
 
   Future<List<IncompleteManga>> get chapterGap {
     return chapterGapQuery().get().then((e) => e.parse());
+  }
+
+  /// The number of rows that [cleanup] would delete now.
+  Future<DiagnosticCleanupSummary> get cleanupSummary {
+    return transaction(() async {
+      final chapters = await duplicateChapter;
+      final tags = await duplicateTag;
+
+      return DiagnosticCleanupSummary(
+        duplicateChapters: chapters.values.map((e) => e.length - 1).sum,
+        duplicateTags: tags.values.map((e) => e.length - 1).sum,
+        orphanChapters: (await orphanChapter).length,
+        orphanImages: (await orphanImage).length,
+      );
+    });
+  }
+
+  /// Deletes the extra copy of each duplicate tag and chapter, then the
+  /// chapters without a manga and the images without a chapter.
+  ///
+  /// Manga are never deleted, and stored files stay because another chapter
+  /// can use the same address. Show [cleanupSummary] to the user before this.
+  Future<void> cleanup() {
+    return transaction(() async {
+      for (final copies in (await duplicateTag).values) {
+        await _mergeTags(copies);
+      }
+
+      for (final copies in (await duplicateChapter).values) {
+        await _mergeChapters(copies);
+      }
+
+      await _deleteChapters([...(await orphanChapter).map((e) => e.id)]);
+
+      // Read last: the images of the deleted chapters are gone by cascade.
+      final images = [...(await orphanImage).map((e) => e.id)];
+      for (final ids in images.slices(450)) {
+        await (delete(imageTables)..where((t) => t.id.isIn(ids))).go();
+      }
+    });
+  }
+
+  /// Keeps the tag that has a `tag_id` (then the lowest id), moves the manga
+  /// links of the other [copies] to it and deletes them.
+  Future<void> _mergeTags(List<TagDrift> copies) async {
+    final sorted = copies.sorted((a, b) {
+      if ((a.tagId == null) != (b.tagId == null)) {
+        return a.tagId == null ? 1 : -1;
+      }
+      return a.id.compareTo(b.id);
+    });
+    final best = sorted.first.id;
+
+    for (final ids in sorted.skip(1).map((e) => e.id).slices(450)) {
+      // The join skips links to a missing manga: copying one breaks the FK.
+      final links = await (select(relationshipTables).join([
+        innerJoin(
+          mangaTables,
+          mangaTables.id.equalsExp(relationshipTables.mangaId),
+        ),
+      ])..where(relationshipTables.tagId.isIn(ids))).get();
+
+      for (final link in links) {
+        await into(relationshipTables).insert(
+          link
+              .readTable(relationshipTables)
+              .toCompanion(true)
+              .copyWith(tagId: Value(best)),
+          mode: InsertMode.insertOrIgnore,
+        );
+      }
+
+      await (delete(tagTables)..where((t) => t.id.isIn(ids))).go();
+    }
+  }
+
+  /// Keeps the best of [copies]: most pages, then latest read date, newest
+  /// `updated_at` and lowest id. It takes the latest read date of all copies.
+  Future<void> _mergeChapters(List<ChapterDrift> copies) async {
+    final pages = <String, int>{};
+    final count = imageTables.id.count();
+
+    for (final ids in copies.map((e) => e.id).slices(450)) {
+      final query =
+          selectOnly(imageTables)
+            ..addColumns([imageTables.chapterId, count])
+            ..where(imageTables.chapterId.isIn(ids))
+            ..groupBy([imageTables.chapterId]);
+
+      for (final row in await query.get()) {
+        pages[row.read(imageTables.chapterId)!] = row.read(count)!;
+      }
+    }
+
+    final never = DateTime.fromMillisecondsSinceEpoch(0);
+    final sorted = copies.sorted((a, b) {
+      var order = (pages[b.id] ?? 0).compareTo(pages[a.id] ?? 0);
+      if (order != 0) return order;
+      order = (b.lastReadAt ?? never).compareTo(a.lastReadAt ?? never);
+      if (order != 0) return order;
+      order = b.updatedAt.compareTo(a.updatedAt);
+      if (order != 0) return order;
+      return a.id.compareTo(b.id);
+    });
+
+    final latest = copies.map((e) => e.lastReadAt).nonNulls.maxOrNull;
+    if (latest != null) {
+      // Writes only when [latest] is newer than the kept value.
+      await ChapterDao(
+        attachedDatabase,
+      ).updateLastRead(chapterId: sorted.first.id, at: latest);
+    }
+
+    await _deleteChapters([...sorted.skip(1).map((e) => e.id)]);
+  }
+
+  Future<void> _deleteChapters(List<String> values) async {
+    for (final ids in values.slices(450)) {
+      await (delete(chapterTables)..where((t) => t.id.isIn(ids))).go();
+    }
   }
 }

@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
 import 'package:manga_service_drift/src/database/memory_executor.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import '../drift/database/generated/schema_v2.dart' as v2;
 
@@ -77,10 +78,65 @@ void main() {
 
       // Only image_ok survives: image_orphan's chapter never existed, and
       // image_of_orphan's chapter was removed by the cleanup itself.
-      expect(await db.imageDao.all, hasLength(1));
+      final image = (await db.imageDao.all).single;
+      expect(
+        (image.id, image.chapterId, image.webUrl, image.order),
+        ('image_ok', 'chapter_ok', 'https://ok/img', 0),
+      );
       expect(await db.select(db.libraryTables).get(), hasLength(1));
       expect(await db.select(db.relationshipTables).get(), hasLength(1));
 
+      await db.close();
+    });
+
+    test('an interrupted table rebuild leaves the v2 tables intact', () async {
+      final file = File(
+        '${Directory.systemTemp.createTempSync('mig_v3_').path}/legacy.sqlite',
+      );
+      const tables =
+          'SELECT name, sql FROM sqlite_master '
+          "WHERE name LIKE 'chapter_tables%' OR name LIKE 'image_tables%' "
+          'ORDER BY name';
+
+      final legacy = v2.DatabaseAtV2(NativeDatabase(file));
+      await legacy.customStatement(
+        'INSERT INTO chapter_tables (id, title, created_at, updated_at) '
+        "VALUES ('chapter_ok', 'Kept', 0, 0)",
+      );
+      await legacy.customStatement(
+        'INSERT INTO image_tables (id, chapter_id, web_url, "order", '
+        "created_at, updated_at) VALUES ('image_ok', 'chapter_ok', "
+        "'https://ok/img', 0, 0, 0)",
+      );
+      // Makes the image rebuild fail, after the chapter rebuild is done. An
+      // interceptor cannot do this: drift runs migrations below it.
+      await legacy.customStatement('CREATE TABLE image_tables_new (id TEXT)');
+      final before = await legacy.customSelect(tables).get();
+      await legacy.close();
+
+      final interrupted = AppDatabase(
+        executor: MemoryExecutor(executor: NativeDatabase(file)),
+      );
+      await expectLater(
+        interrupted.chapterDao.all,
+        throwsA(isA<SqliteException>()),
+      );
+      await interrupted.close();
+
+      final raw = sqlite3.open(file.path);
+      expect(
+        raw.select(tables).map((e) => (e['name'], e['sql'])),
+        before.map((e) => (e.data['name'], e.data['sql'])),
+      );
+      raw.execute('DROP TABLE image_tables_new');
+      raw.dispose();
+
+      // The next start runs the migration again and keeps the rows.
+      final db = AppDatabase(
+        executor: MemoryExecutor(executor: NativeDatabase(file)),
+      );
+      expect((await db.chapterDao.all).single.chapter?.id, 'chapter_ok');
+      expect((await db.imageDao.all).single.id, 'image_ok');
       await db.close();
     });
 
