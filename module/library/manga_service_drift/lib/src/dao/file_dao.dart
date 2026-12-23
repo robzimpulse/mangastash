@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:file/file.dart';
 import 'package:uuid/uuid.dart';
@@ -146,24 +147,24 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
     // native, isolate-shared, wasm worker). The wrap is defense-in-depth:
     // it keeps the phases consistent if that ever changes.
     return transaction(() async {
+      final present = <String>{};
+      final missing = <String>[];
+      for (final result in await _all) {
+        final stored = await file(result, checkFile: false);
+        if (await stored.exists()) {
+          present.add(result.relativePath);
+        } else {
+          missing.add(result.id);
+        }
+      }
+
       /// remove [FileDrift] record that file not exists on storage
-      await remove(
-        ids: [
-          for (final result in await _all)
-            if (!(await file(result, checkFile: false).then((e) => e.exists())))
-              result.id,
-        ],
-      );
+      await remove(ids: missing);
 
       /// remove [File] that do not exists on database
       final files = await directory().then((e) => e.list().toList());
-      final existing = await search(
-        relativePaths: [
-          ...[for (final file in files) file.filename].nonNulls,
-        ],
-      );
       for (final file in files) {
-        if (!existing.any((e) => e.relativePath == file.filename)) {
+        if (!present.contains(file.filename)) {
           try {
             await file.delete();
           } on FileSystemException catch (_) {}
@@ -189,20 +190,28 @@ class FileDao extends DatabaseAccessor<AppDatabase> with _$FileDaoMixin {
     });
   }
 
+  /// Deletes the records that match one of the lists, and returns them.
+  ///
+  /// The lists can have any length: each statement takes at most 450 values,
+  /// below SQLite's limit for bind variables.
   Future<List<FileDrift>> remove({
     List<String> ids = const [],
     List<String> webUrls = const [],
     List<String> relativePaths = const [],
   }) {
-    final selector = _deleter;
-    selector.where(
-      (f) => _filter(
-        f: f,
-        ids: ids,
-        webUrls: webUrls,
-        relativePaths: relativePaths,
-      ),
-    );
-    return transaction(() => selector.goAndReturn());
+    Future<List<FileDrift>> run(
+      Expression<bool> Function($FileTablesTable) filter,
+    ) => (_deleter..where(filter)).goAndReturn();
+
+    return transaction(() async {
+      return [
+        for (final slice in ids.slices(450))
+          ...await run((f) => _filter(f: f, ids: slice)),
+        for (final slice in webUrls.slices(450))
+          ...await run((f) => _filter(f: f, webUrls: slice)),
+        for (final slice in relativePaths.slices(450))
+          ...await run((f) => _filter(f: f, relativePaths: slice)),
+      ];
+    });
   }
 }

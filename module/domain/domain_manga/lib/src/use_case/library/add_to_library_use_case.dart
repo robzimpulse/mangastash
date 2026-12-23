@@ -1,3 +1,4 @@
+import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga/entity_manga.dart';
@@ -12,10 +13,12 @@ import '../source/listen_sources_use_case.dart';
 class AddToLibraryUseCase {
   final LibraryDao _libraryDao;
   final ListenSourcesUseCase _listenSourcesUseCase;
+  final LogBox _logBox;
 
   AddToLibraryUseCase({
     required this._libraryDao,
     required this._listenSourcesUseCase,
+    required this._logBox,
   });
 
   Future<Result<bool>> execute({required Manga manga}) async {
@@ -38,9 +41,18 @@ class AddToLibraryUseCase {
     }
 
     try {
-      _libraryDao.add(mangaId);
+      await _libraryDao.add(mangaId);
       return Success(true);
-    } catch (e) {
+    } catch (e, st) {
+      // The callers drop the Error. An entry with `error` also goes to the
+      // crash reporter (LogBoxBridge).
+      _logBox.log(
+        'Failed to add manga to library',
+        extra: {'source': source, 'mangaId': mangaId},
+        name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
+      );
       return Error(e);
     }
   }

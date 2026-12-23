@@ -252,6 +252,24 @@ void main() {
     expect(find.text('Success adding backup'), findsNothing);
   });
 
+  testWidgets('file picker failure shows failure snackbar (#263)', (
+    tester,
+  ) async {
+    when(
+      () => filePickerUseCase.execute(
+        allowedExtensions: any(named: 'allowedExtensions'),
+      ),
+    ).thenAnswer((_) async => throw Exception('picker failed'));
+    await pumpScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.add));
+    await pumpFrames(tester);
+    await tester.tap(find.text('From File'));
+    await pumpFrames(tester);
+
+    expect(find.text('Failed adding backup'), findsOneWidget);
+  });
+
   testWidgets('delete failure shows failure snackbar (#221)', (tester) async {
     final file = backupDir.childFile('1000.sqlite');
     file.writeAsStringSync('backup');
@@ -307,6 +325,41 @@ void main() {
     expect(find.text('Failed save backup to file'), findsOneWidget);
     expect(find.text('Success save backup to file'), findsNothing);
   });
+
+  for (final (name, saved, shown, hidden) in const [
+    (
+      'cancelled save shows cancel, not success',
+      false,
+      'Cancel save backup to file',
+      'Success save backup to file',
+    ),
+    (
+      'finished save shows success',
+      true,
+      'Success save backup to file',
+      'Cancel save backup to file',
+    ),
+  ]) {
+    testWidgets(name, (tester) async {
+      backupDir.childFile('1003.sqlite').writeAsStringSync('backup');
+      await cubit.refreshListBackup();
+      when(
+        () => fileSaverUseCase.execute(
+          filename: any(named: 'filename'),
+          data: any(named: 'data'),
+        ),
+      ).thenAnswer((_) async => saved);
+      await pumpScreenOnRoute(tester);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Save to File'));
+      await pumpFrames(tester);
+
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text(hidden), findsNothing);
+    });
+  }
 
   for (final answer in [true, false, null]) {
     testWidgets('clear image cache with confirmation answer $answer', (

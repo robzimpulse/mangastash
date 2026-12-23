@@ -632,7 +632,7 @@ void main() {
     test(
       'evicts stale map keys and preserves slots on id or webUrl rename in one adds call (#245)',
       () async {
-        // Case A: PK rename on duplicate webUrl
+        // Case A: a known webUrl keeps the first id (#262)
         const a1 = ChapterTablesCompanion(
           id: Value('ren_id_1'),
           webUrl: Value('ren_u1'),
@@ -653,13 +653,13 @@ void main() {
         );
 
         expect(renResults, hasLength(2));
-        expect(renResults[0].chapter?.id, equals('ren_id_2'));
-        expect(renResults[1].chapter?.id, equals('ren_id_2'));
+        expect(renResults[0].chapter?.id, equals('ren_id_1'));
+        expect(renResults[1].chapter?.id, equals('ren_id_1'));
         final renStored = await dao.search(webUrls: ['ren_u1']);
         expect(renStored, hasLength(1));
-        expect(renStored.single.chapter?.id, equals('ren_id_2'));
+        expect(renStored.single.chapter?.id, equals('ren_id_1'));
         expect(renStored.single.chapter?.title, equals('B'));
-        final renImages = await imageDao.search(chapterIds: ['ren_id_2']);
+        final renImages = await imageDao.search(chapterIds: ['ren_id_1']);
         expect(
           renImages.map((e) => e.webUrl),
           equals(['https://img/ren1.jpg']),
@@ -725,5 +725,108 @@ void main() {
         expect(results[1].chapter, equals(results[0].chapter));
       },
     );
+  });
+
+  // Issue #262: a web address that is already stored decides the row id, so
+  // an incoming row with another id must not rename the row or fail.
+  group('Known web address (#262)', () {
+    const stored = ChapterTablesCompanion(
+      id: Value('c1'),
+      title: Value('Old'),
+      mangaId: Value('manga_id_1'),
+      webUrl: Value('known_url'),
+    );
+
+    test('a known web address keeps its id', () async {
+      await dao.adds(values: {stored: const ['img_1', 'img_2']});
+
+      final results = await dao.adds(
+        values: {
+          const ChapterTablesCompanion(
+            id: Value('c2'),
+            title: Value('New'),
+            webUrl: Value('known_url'),
+          ): const [],
+        },
+      );
+
+      expect(results.single.chapter?.id, 'c1');
+      final row = (await dao.all).single;
+      expect(row.chapter?.id, 'c1');
+      expect(row.chapter?.title, 'New');
+      expect(row.images.map((e) => e.webUrl), ['img_1', 'img_2']);
+    });
+
+    test('an unchanged row with a new id is not written', () async {
+      final before = DateTime.utc(2026, 1, 1);
+      await dao.adds(
+        values: {stored.copyWith(updatedAt: Value(before)): const []},
+      );
+
+      final results = await dao.adds(
+        values: {
+          stored.copyWith(
+            id: const Value('c2'),
+            updatedAt: Value(DateTime.utc(2026, 2, 1)),
+          ): const [],
+        },
+      );
+
+      expect(results.single.chapter?.id, 'c1');
+      final row = (await dao.all).single;
+      expect(row.chapter?.updatedAt.toUtc(), before);
+    });
+
+    test('the id wins and an address of another row stays there', () async {
+      await dao.adds(
+        values: {
+          stored: const [],
+          stored.copyWith(
+            id: const Value('c2'),
+            webUrl: const Value('other_url'),
+          ): const [],
+        },
+      );
+
+      final results = await dao.adds(
+        values: {
+          stored.copyWith(
+            title: const Value('New'),
+            webUrl: const Value('other_url'),
+          ): const [],
+        },
+      );
+
+      expect(results.single.chapter?.id, 'c1');
+      expect(
+        (await dao.all).map(
+          (e) => (e.chapter?.id, e.chapter?.title, e.chapter?.webUrl),
+        ),
+        unorderedEquals([
+          ('c1', 'New', 'known_url'),
+          ('c2', 'Old', 'other_url'),
+        ]),
+      );
+    });
+
+    test('ids that move between known addresses do not fail', () async {
+      final other = stored.copyWith(
+        id: const Value('c2'),
+        webUrl: const Value('other_url'),
+      );
+      await dao.adds(values: {stored: const [], other: const []});
+
+      await dao.adds(
+        values: {
+          stored.copyWith(id: const Value('c3')): const [],
+          other.copyWith(id: const Value('c1')): const [],
+        },
+      );
+
+      expect(
+        (await dao.all).map((e) => (e.chapter?.id, e.chapter?.webUrl)),
+        unorderedEquals([('c1', 'known_url'), ('c2', 'other_url')]),
+      );
+    });
   });
 }
