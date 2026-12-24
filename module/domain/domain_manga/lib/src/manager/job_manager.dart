@@ -4,7 +4,9 @@
 // (issue #115; a job whose source no longer exists fails and is dropped).
 //
 // Each job runs once: the queue head is followed by id, so a change to the
-// head's manga or chapter rows does not start it again (issue #265).
+// head's manga or chapter rows does not start it again (issue #265). JobDao
+// puts reader jobs (a chapter, its images) before library jobs; one that comes
+// in while another job runs waits for the end of that job (issue #299).
 //
 // Usage: resolved from the locator as PrefetchMangaUseCase,
 // PrefetchChapterUseCase, ListenPrefetchUseCase, ListenJobUseCase and
@@ -55,6 +57,11 @@ class JobManager
   final Map<String, Future> _ongoingFuture = {};
   final List<StreamSubscription> _subscriptions = [];
 
+  /// The first job of the queue, as far as known.
+  JobModel? _next;
+  bool _isRunning = false;
+  final Set<int> _startedIds = {};
+
   JobManager({
     required this._log,
     required this._jobDao,
@@ -70,8 +77,8 @@ class JobManager
           .distinct((a, b) => a?.id == b?.id)
           .listen(
             (job) {
-              _ongoingJob.add(job);
-              _onData(job);
+              _next = job;
+              _startNext();
             },
             onError: (Object error, StackTrace stackTrace) {
               _log.log(
@@ -89,6 +96,7 @@ class JobManager
   /// Stops the queue: no job starts after this. A job that is already running
   /// finishes on its own.
   Future<void> dispose() async {
+    _next = null;
     WidgetsBinding.instance.removeObserver(this);
     await Future.wait(_subscriptions.map((e) => e.cancel()));
     await Future.wait([_ongoingJob.close(), _upcomingJobCount.close()]);
@@ -109,9 +117,24 @@ class JobManager
     }
   }
 
-  void _onData(JobModel? job) async {
-    if (job == null) return;
+  /// Starts [_next], unless a job still runs.
+  void _startNext() {
+    if (_isRunning || _ongoingJob.isClosed) return;
+    final job = _next;
+    // The row of a finished job can still be first: its removal is not
+    // reported yet, or it failed. Ids are never used twice.
+    if (job != null && !_startedIds.add(job.id)) return;
 
+    _ongoingJob.add(job);
+    if (job == null) return;
+    _isRunning = true;
+    _onData(job).whenComplete(() {
+      _isRunning = false;
+      _startNext();
+    });
+  }
+
+  Future<void> _onData(JobModel job) async {
     try {
       switch (job.type) {
         case JobTypeEnum.prefetchManga:

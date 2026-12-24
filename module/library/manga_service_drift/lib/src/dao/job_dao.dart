@@ -35,7 +35,16 @@ class JobDao extends DatabaseAccessor<AppDatabase> with _$JobDaoMixin {
         chapterTables,
         chapterTables.id.equalsExp(jobTables.chapterId),
       ),
-    ])..orderBy([OrderingTerm.asc(jobTables.id)]);
+    ])..orderBy([
+      // A reader waits for these two; library jobs can wait (issue #299).
+      OrderingTerm.desc(
+        jobTables.type.isIn([
+          JobTypeEnum.prefetchChapter.name,
+          JobTypeEnum.prefetchImage.name,
+        ]),
+      ),
+      OrderingTerm.asc(jobTables.id),
+    ]);
   }
 
   List<JobModel> _parse(List<TypedResult> rows) {

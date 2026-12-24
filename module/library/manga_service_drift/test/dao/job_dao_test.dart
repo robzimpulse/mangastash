@@ -96,6 +96,36 @@ void main() {
       expect(result != null, isTrue);
     });
 
+    test('reader jobs come before library jobs (#299)', () async {
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchChapters),
+        mangaId: Value('m1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchManga),
+        mangaId: Value('m1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchChapter),
+        mangaId: Value('m1'),
+        chapterId: Value('c1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchImage),
+        imageUrl: Value('i1'),
+      ));
+
+      final jobs = await jobDao.stream.first;
+      expect(jobs.map((e) => e.type), [
+        JobTypeEnum.prefetchChapter,
+        JobTypeEnum.prefetchImage,
+        JobTypeEnum.prefetchChapters,
+        JobTypeEnum.prefetchManga,
+      ]);
+      final next = await jobDao.single.first;
+      expect(next?.type, JobTypeEnum.prefetchChapter);
+    });
+
     test('count', () async {
       await jobDao.add(const JobTablesCompanion(
         type: Value(JobTypeEnum.prefetchManga),
