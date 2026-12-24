@@ -9,6 +9,7 @@
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:rxdart/rxdart.dart';
@@ -54,6 +55,9 @@ class AppLockManager
 
   static const _isEnabledKey = 'app_lock_enabled';
 
+  /// Handled by MainActivity.kt and AppDelegate.swift.
+  static const _preview = MethodChannel('com.robzimpulse.mangastash/preview');
+
   AppLockManager._({
     required this._storage,
     required this._authentication,
@@ -64,6 +68,7 @@ class AppLockManager
          AppLock(isEnabled: isEnabled, isLocked: isEnabled),
        ) {
     WidgetsBinding.instance.addObserver(this);
+    _updatePreview();
     if (_state == AppLifecycleState.resumed) _askOnce();
   }
 
@@ -169,6 +174,7 @@ class AppLockManager
     if (isEnabled && await _ask('Turn on the app lock') != null) return;
     // Publish before the write, so that leaving the app now already locks it.
     _add(isEnabled: isEnabled);
+    _updatePreview();
     await _storage.setBool(_isEnabledKey, isEnabled);
   }
 
@@ -230,6 +236,21 @@ class AppLockManager
       name: '$runtimeType',
       extra: {'code': code},
     );
+  }
+
+  /// Hides the app in the app switcher while the lock is on. The lock works
+  /// without it, so an error is only logged.
+  Future<void> _updatePreview() async {
+    if (!AppLock.isSupported) return;
+    try {
+      await _preview.invokeMethod('setHidden', _appLock.value.isEnabled);
+    } catch (error) {
+      _log.log(
+        'The app switcher still shows the app',
+        name: '$runtimeType',
+        extra: {'error': '$error'},
+      );
+    }
   }
 
   void _add({

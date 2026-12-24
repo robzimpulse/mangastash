@@ -1,8 +1,17 @@
 /**
  * Android entry activity of Manga Stash.
  *
- * Purpose: besides hosting the Flutter engine it exposes one platform channel,
- * `com.robzimpulse.mangastash/webview_renderer`, with the methods `terminate`
+ * It is a `FlutterFragmentActivity`, because the system question for
+ * fingerprint, face or passcode (local_auth, issue #301) needs one; that also
+ * needs an AppCompat parent of `LaunchTheme`, or Android before 9 crashes.
+ *
+ * Besides hosting the Flutter engine it exposes two platform channels.
+ *
+ * `com.robzimpulse.mangastash/preview` has the method `setHidden` (bool):
+ * core_environment's `AppLockManager` hides the app in the app switcher with it
+ * while the app lock is on, see `setPreviewHidden`.
+ *
+ * `com.robzimpulse.mangastash/webview_renderer` has the methods `terminate`
  * and `release`. Every WebView of an Android app shares ONE renderer process, so
  * a JS source script that never returns (`while(true){}`) keeps spinning after
  * its headless webview is disposed and every later webview call times out
@@ -60,16 +69,17 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebView
 import java.util.Collections
 import java.util.WeakHashMap
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin
 import com.pichillilorenzo.flutter_inappwebview_android.webview.in_app_webview.InAppWebView
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     /**
      * Process-wide, like the renderer: webviews of a finished activity can
      * still be attached to it. Both sets hold their webviews weakly.
@@ -111,6 +121,32 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.robzimpulse.mangastash/preview",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setHidden" -> {
+                    setPreviewHidden(call.arguments == true)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * Shows an empty card instead of the app in the app switcher. Before
+     * Android 13 only `FLAG_SECURE` can do this; it also blocks screenshots.
+     */
+    private fun setPreviewHidden(isHidden: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!isHidden)
+        } else if (isHidden) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

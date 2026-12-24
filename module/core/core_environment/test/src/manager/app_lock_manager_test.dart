@@ -71,6 +71,13 @@ void main() {
   late _FakeAuthentication authentication;
   late DateTime now;
 
+  /// What the app told the phone about its picture in the app switcher.
+  late List<Object?> hidden;
+
+  const preview = MethodChannel('com.robzimpulse.mangastash/preview');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
   /// Like the engine: `paused` from `resumed` gives inactive, hidden, paused,
   /// and `resumed` from `paused` gives hidden, inactive, resumed.
   Future<void> send(AppLifecycleState state) async {
@@ -115,10 +122,19 @@ void main() {
     logs = MemoryStorage();
     authentication = _FakeAuthentication();
     now = DateTime.utc(2026, 12, 25);
+    hidden = [];
+    messenger.setMockMethodCallHandler(preview, (call) async {
+      expect(call.method, 'setHidden');
+      hidden.add(call.arguments);
+      return null;
+    });
     await send(AppLifecycleState.resumed);
   });
 
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
+  tearDown(() {
+    messenger.setMockMethodCallHandler(preview, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   group('the setting', () {
     test('is off with an empty storage', () async {
@@ -385,6 +401,47 @@ void main() {
       await send(AppLifecycleState.resumed);
 
       expect(manager.appLockStream.value.isLocked, true);
+    });
+  });
+
+  group('the picture in the app switcher', () {
+    for (final isEnabled in [true, false, null]) {
+      test('a start with the stored value $isEnabled', () async {
+        await create(isEnabled: isEnabled);
+
+        expect(hidden, [isEnabled ?? false]);
+      });
+    }
+
+    test('follows the switch', () async {
+      final manager = await create();
+      final change = manager.updateAppLock(isEnabled: true);
+      await pumpEventQueue();
+      await authentication.answer(true);
+      await change;
+      expect(hidden, [false, true]);
+
+      await manager.updateAppLock(isEnabled: false);
+      expect(hidden, [false, true, false]);
+    });
+
+    test('nothing is sent where the lock does not work', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await create(isEnabled: true);
+
+      expect(hidden, isEmpty);
+    });
+
+    test('an error is logged, and the lock still works', () async {
+      messenger.setMockMethodCallHandler(
+        preview,
+        (_) => throw PlatformException(code: 'no window'),
+      );
+      final manager = await create(isEnabled: true);
+
+      expect(logs.data, hasLength(1));
+      expect(manager.appLockStream.value.isLocked, true);
+      expect(authentication.questions, [unlock]);
     });
   });
 
