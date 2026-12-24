@@ -254,7 +254,6 @@ class DomainMangaRegistrar extends Registrar {
       () => RecrawlUseCase(
         logBox: locator(),
         runner: locator(),
-        guard: locator(),
       ),
     );
     locator.registerFactory(
