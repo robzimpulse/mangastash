@@ -19,6 +19,7 @@ dependencies:
   permission_handler: ^11.3.1
   change_case: ^2.2.0
   package_info_plus: ^8.3.0
+  local_auth: ^3.0.4
 
   # library
   service_locator:

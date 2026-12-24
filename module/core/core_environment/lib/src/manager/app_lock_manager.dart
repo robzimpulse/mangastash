@@ -1,0 +1,203 @@
+// AppLockManager: locks the app when the user leaves it, and asks for
+// fingerprint, face or phone passcode at the start and at each return (#301).
+// It keeps the setting of the user in the shared preferences.
+//
+// Usage: `await AppLockManager.create(...)` locks and asks at once when the
+// lock is on; use it through ListenAppLockUseCase, UpdateAppLockUseCase and
+// UnlockAppUseCase, and call [AppLockManager.dispose] when its owner is torn
+// down.
+import 'package:core_analytics/core_analytics.dart';
+import 'package:core_storage/core_storage.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:rxdart/rxdart.dart';
+
+import '../model/app_lock.dart';
+import '../use_case/listen_app_lock_use_case.dart';
+import '../use_case/unlock_app_use_case.dart';
+import '../use_case/update_app_lock_use_case.dart';
+
+class AppLockManager
+    with WidgetsBindingObserver
+    implements ListenAppLockUseCase, UpdateAppLockUseCase, UnlockAppUseCase {
+  final SharedPreferencesAsync _storage;
+  final LocalAuthentication _authentication;
+  final LogBox _log;
+
+  final BehaviorSubject<AppLock> _appLock;
+
+  AppLifecycleState? _state = WidgetsBinding.instance.lifecycleState;
+
+  /// Whether the question of the system is open.
+  bool _isAsking = false;
+
+  /// Whether this start or return already asked. A cancel must not open the
+  /// question again.
+  bool _hasAsked = false;
+
+  bool _hasLeftWhileAsking = false;
+
+  static const _isEnabledKey = 'app_lock_enabled';
+
+  AppLockManager._({
+    required this._storage,
+    required this._authentication,
+    required this._log,
+    required bool isEnabled,
+  }) : _appLock = BehaviorSubject.seeded(
+         AppLock(isEnabled: isEnabled, isLocked: isEnabled),
+       ) {
+    WidgetsBinding.instance.addObserver(this);
+    if (_state == AppLifecycleState.resumed) _askOnce();
+  }
+
+  /// Loads the setting. With the lock on, the app is locked from the start.
+  static Future<AppLockManager> create({
+    required SharedPreferencesAsync storage,
+    required LocalAuthentication authentication,
+    required LogBox log,
+  }) async {
+    final isEnabled = await storage.getBool(_isEnabledKey) ?? false;
+    return AppLockManager._(
+      storage: storage,
+      authentication: authentication,
+      log: log,
+      isEnabled: isEnabled && AppLock.isSupported,
+    );
+  }
+
+  /// Stops locking. An answer that arrives later changes nothing.
+  Future<void> dispose() async {
+    WidgetsBinding.instance.removeObserver(this);
+    await _appLock.close();
+  }
+
+  @override
+  ValueStream<AppLock> get appLockStream => _appLock.stream;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    final previous = _state;
+    _state = state;
+    if (!_appLock.value.isEnabled) return;
+    // Not on Android: in split screen it is inactive and must stay visible.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _add(isCovered: state != AppLifecycleState.resumed);
+    }
+    // `hidden` also comes on the way back, after `paused`.
+    if (state == AppLifecycleState.hidden &&
+        previous != AppLifecycleState.paused) {
+      _onLeave();
+    }
+    if (state == AppLifecycleState.resumed) _askOnce();
+  }
+
+  void _onLeave() {
+    _add(isLocked: true);
+    // The passcode page of older Android is a leave during the question. Only
+    // an answer of `systemCanceled` shows that the user really left.
+    if (_isAsking) {
+      _hasLeftWhileAsking = true;
+    } else {
+      _hasAsked = false;
+    }
+  }
+
+  @override
+  Future<bool> canLock() async {
+    try {
+      return await _authentication.isDeviceSupported();
+    } catch (error) {
+      _logFailure('$error');
+      return false;
+    }
+  }
+
+  @override
+  Future<void> updateAppLock({required bool isEnabled}) async {
+    if (isEnabled == _appLock.value.isEnabled || _isAsking) return;
+    if (isEnabled && await _ask('Turn on the app lock') != null) return;
+    // Publish before the write, so that leaving the app now already locks it.
+    _add(isEnabled: isEnabled);
+    await _storage.setBool(_isEnabledKey, isEnabled);
+  }
+
+  @override
+  Future<void> unlockApp() async {
+    if (_isAsking || !_appLock.value.isLocked) return;
+    _hasAsked = true;
+    _hasLeftWhileAsking = false;
+    _add(failure: () => null);
+    switch (await _ask('Unlock Mangastash')) {
+      // Without a passcode nobody can answer, and the phone is open anyway.
+      case null || LocalAuthExceptionCode.noCredentialsSet:
+        _add(isLocked: false);
+      case LocalAuthExceptionCode.userCanceled:
+        break;
+      case LocalAuthExceptionCode.systemCanceled:
+        if (!_hasLeftWhileAsking) return;
+        _hasAsked = false;
+        if (_state == AppLifecycleState.resumed) _askOnce();
+      case LocalAuthExceptionCode.temporaryLockout ||
+          LocalAuthExceptionCode.biometricLockout:
+        _add(failure: () => AppLockFailure.tooManyTries);
+      default:
+        _add(failure: () => AppLockFailure.other);
+    }
+  }
+
+  /// Asks when this start or return did not ask yet.
+  void _askOnce() {
+    if (!_hasAsked) unlockApp();
+  }
+
+  /// Opens the question of the system. Gives null after a success.
+  Future<LocalAuthExceptionCode?> _ask(String reason) async {
+    _isAsking = true;
+    try {
+      final isSuccess = await _authentication.authenticate(
+        localizedReason: reason,
+        // Else Android asks for one more tap after a face.
+        sensitiveTransaction: false,
+      );
+      return isSuccess ? null : LocalAuthExceptionCode.unknownError;
+    } on LocalAuthException catch (error) {
+      _logFailure(error.code.name);
+      return error.code;
+    } catch (error) {
+      _logFailure('$error');
+      return LocalAuthExceptionCode.unknownError;
+    } finally {
+      _isAsking = false;
+    }
+  }
+
+  /// Without `error`: LogBoxBridge sends a crash report for such an entry, and
+  /// a cancel or a device without a passcode is not a crash.
+  void _logFailure(String code) {
+    _log.log(
+      'The app lock got no answer',
+      name: '$runtimeType',
+      extra: {'code': code},
+    );
+  }
+
+  void _add({
+    bool? isEnabled,
+    bool? isLocked,
+    bool? isCovered,
+    ValueGetter<AppLockFailure?>? failure,
+  }) {
+    if (_appLock.isClosed) return;
+    final value = _appLock.value;
+    final next = AppLock(
+      isEnabled: isEnabled ?? value.isEnabled,
+      isLocked: isLocked ?? value.isLocked,
+      isCovered: isCovered ?? value.isCovered,
+      failure: failure == null ? value.failure : failure(),
+    );
+    if (next != value) _appLock.add(next);
+  }
+}
