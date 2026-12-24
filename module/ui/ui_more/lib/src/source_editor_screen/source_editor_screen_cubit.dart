@@ -9,6 +9,9 @@
 //     the same validators as the use cases and stores a [SourceTestRun].
 //     A search with 0 items is flagged here as `search returned 0 items`
 //     (editor only; the domain validator lets it pass).
+//   - [passCheck] opens the page of a run that a Cloudflare check stopped
+//     (`SourceTestRun.challengeUrl`) in the visible webview, then runs Test
+//     one time (issue #310).
 //   - [copyFixPrompt] builds the FixPromptBuilder prompt from the current
 //     run, running Test first when the last run is stale (other code,
 //     function or input) or has no page HTML, and copies it.
@@ -19,7 +22,8 @@
 //     id other than [id] (`Id is locked`) before touching the registry.
 //
 // Usage: `SourceEditorScreenCubit(id: id, function: fn, url: url,
-// registry: ..., runner: ..., promptBuilder: ...)`; see SourceEditorScreen.
+// registry: ..., runner: ..., promptBuilder: ..., recrawlUseCase: ...)`; see
+// SourceEditorScreen.
 import 'dart:async';
 import 'dart:convert';
 
@@ -28,6 +32,7 @@ import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
 import 'source_editor_screen_state.dart';
@@ -55,6 +60,7 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   final SourceRegistry _registry;
   final RunSourceScriptUseCase _runner;
   final FixPromptBuilder _promptBuilder;
+  final RecrawlUseCase _recrawlUseCase;
 
   SourceEditorScreenCubit({
     required String id,
@@ -63,6 +69,7 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
     required SourceRegistry registry,
     required this._runner,
     required this._promptBuilder,
+    required this._recrawlUseCase,
   }) : _registry = registry,
        super(_initial(id, function, url, registry)) {
     addSubscription(registry.entries.listen(_onEntries));
@@ -153,6 +160,23 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
     } finally {
       emit(state.copyWith(isRunning: false));
     }
+  }
+
+  /// Opens [url] in the visible webview so the user can pass the check, then
+  /// runs [test] one time with the current text, also when the visit itself
+  /// reports an error. Nothing runs when the screen was closed during the
+  /// visit.
+  Future<void> passCheck({
+    required BuildContext context,
+    required String url,
+  }) async {
+    try {
+      await _recrawlUseCase.execute(context: context, url: url);
+    } catch (error) {
+      emit(state.copyWith(message: error.toString()));
+    }
+    if (isClosed) return;
+    await test();
   }
 
   /// Copies the fix prompt for the current run (running Test first when the
@@ -264,6 +288,7 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
       String? validation,
       String? summary,
       String? html,
+      String? challengeUrl,
     }) {
       return SourceTestRun(
         function: function,
@@ -279,6 +304,7 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
         summary: summary,
         elapsed: watch.elapsed,
         html: html ?? runner.last?.html,
+        challengeUrl: challengeUrl,
       );
     }
 
@@ -336,6 +362,8 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
       if (e.function != function) failedFunction = e.function;
       final message = e.timedOut ? 'Timed out: ${e.message}' : e.message;
       return result(error: message, line: e.line, stack: e.stack, html: e.html);
+    } on CloudflareChallengeException catch (e) {
+      return result(error: e.toString(), challengeUrl: e.url);
     } on EmptyChapterException {
       return result(validation: 'Chapter has no images yet');
     } on FailedParsingHtmlException catch (e) {

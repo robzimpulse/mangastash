@@ -55,6 +55,10 @@ class SourceTestRun extends Equatable {
   /// Page HTML as the webview saw it, for the fix prompt.
   final String? html;
 
+  /// URL of the Cloudflare page that stopped the run; null for every other
+  /// outcome. The user can pass the check there (issue #310).
+  final String? challengeUrl;
+
   const SourceTestRun({
     required this.function,
     required this.code,
@@ -69,6 +73,7 @@ class SourceTestRun extends Equatable {
     this.validation,
     this.summary,
     this.html,
+    this.challengeUrl,
   });
 
   /// Whether the run errored or its result failed validation.
@@ -96,6 +101,7 @@ class SourceTestRun extends Equatable {
     summary,
     elapsed,
     html,
+    challengeUrl,
   ];
 }
 

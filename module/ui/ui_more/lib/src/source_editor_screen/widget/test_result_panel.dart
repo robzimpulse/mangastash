@@ -2,17 +2,22 @@
 // §10) — the function, URL and elapsed time, then either the error (with its
 // script `line N`, and the failing function when it is not the tested one,
 // e.g. `Error in searchUrl at line 3`) or the validation result, and the
-// result JSON in a height-capped, scrollable monospace box.
+// result JSON in a height-capped, scrollable monospace box. A run stopped by a
+// Cloudflare check offers `Open Debug Browser` (issue #310).
 //
-// Usage: `TestResultPanel(run: state.lastRun!)` inside the editor screen.
+// Usage: `TestResultPanel(run: state.lastRun!, onOpenBrowser: (url) => ...)`
+// inside the editor screen.
 import 'package:flutter/material.dart';
 
 import '../source_editor_screen_state.dart';
 
 class TestResultPanel extends StatelessWidget {
-  const TestResultPanel({super.key, required this.run});
+  const TestResultPanel({super.key, required this.run, this.onOpenBrowser});
 
   final SourceTestRun run;
+
+  /// Called with the blocked URL; the button is hidden when null.
+  final ValueChanged<String>? onOpenBrowser;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +30,8 @@ class TestResultPanel extends StatelessWidget {
     final json = run.json;
     final url = run.url;
     final failed = run.failedFunction;
+    final challengeUrl = run.challengeUrl;
+    final onOpenBrowser = this.onOpenBrowser;
     final where = [
       if (failed != null) 'in $failed',
       if (line != null) 'at line $line',
@@ -48,6 +55,13 @@ class TestResultPanel extends StatelessWidget {
                 style: TextStyle(color: colors.error),
               ),
               Text(error, style: TextStyle(color: colors.error)),
+              if (challengeUrl != null && onOpenBrowser != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => onOpenBrowser(challengeUrl),
+                  child: const Text('Open Debug Browser'),
+                ),
+              ],
             ] else if (validation != null)
               Text(
                 'Validation failed: $validation',
