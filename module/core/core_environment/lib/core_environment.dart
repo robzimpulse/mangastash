@@ -22,6 +22,7 @@ export 'src/use_case/listen_app_lock_use_case.dart';
 export 'src/use_case/listen_date_display_use_case.dart';
 export 'src/use_case/listen_locale_use_case.dart';
 export 'src/use_case/listen_theme_use_case.dart';
+export 'src/use_case/run_own_window_use_case.dart';
 export 'src/use_case/unlock_app_use_case.dart';
 export 'src/use_case/update_app_lock_use_case.dart';
 export 'src/use_case/update_date_display_use_case.dart';

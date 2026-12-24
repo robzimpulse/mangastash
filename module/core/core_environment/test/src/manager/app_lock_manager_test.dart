@@ -69,6 +69,7 @@ void main() {
   late _MockStorage storage;
   late MemoryStorage logs;
   late _FakeAuthentication authentication;
+  late DateTime now;
 
   /// Like the engine: `paused` from `resumed` gives inactive, hidden, paused,
   /// and `resumed` from `paused` gives hidden, inactive, resumed.
@@ -91,6 +92,7 @@ void main() {
       storage: storage,
       authentication: authentication,
       log: log,
+      clock: () => now,
     );
     addTearDown(manager.dispose);
     await pumpEventQueue();
@@ -112,6 +114,7 @@ void main() {
     when(() => storage.setBool(any(), any())).thenAnswer((_) async {});
     logs = MemoryStorage();
     authentication = _FakeAuthentication();
+    now = DateTime.utc(2026, 12, 25);
     await send(AppLifecycleState.resumed);
   });
 
@@ -287,6 +290,101 @@ void main() {
       await manager.dispose();
 
       await authentication.answer(true);
+    });
+  });
+
+  group('an own window', () {
+    late Completer<String> window;
+
+    setUp(() => window = Completer());
+
+    test('a return within 1 minute does not lock', () async {
+      final manager = await createUnlocked();
+      unawaited(manager.runOwnWindow(() => window.future));
+
+      await send(AppLifecycleState.paused);
+      now = now.add(const Duration(seconds: 60));
+      await send(AppLifecycleState.resumed);
+
+      expect(manager.appLockStream.value, const AppLock(isEnabled: true));
+      expect(authentication.questions, isEmpty);
+    });
+
+    test('a later return is locked before the first picture', () async {
+      final manager = await createUnlocked();
+      unawaited(manager.runOwnWindow(() => window.future));
+
+      await send(AppLifecycleState.paused);
+      now = now.add(const Duration(seconds: 61));
+      await send(AppLifecycleState.inactive);
+      expect(manager.appLockStream.value.isLocked, true);
+      await send(AppLifecycleState.resumed);
+
+      expect(authentication.questions, [unlock]);
+    });
+
+    for (final (seconds, isLocked) in [(10, false), (61, true)]) {
+      test('Android: a window that ends before a return after '
+          '$seconds seconds', () async {
+        final manager = await createUnlocked();
+        final result = manager.runOwnWindow(() => window.future);
+
+        await send(AppLifecycleState.paused);
+        now = now.add(Duration(seconds: seconds));
+        window.complete('result');
+        await pumpEventQueue();
+        await send(AppLifecycleState.resumed);
+
+        expect(manager.appLockStream.value.isLocked, isLocked);
+        expect(await result, 'result');
+      });
+    }
+
+    test('leaving after the window locks at once', () async {
+      final manager = await createUnlocked();
+      final result = manager.runOwnWindow(() => window.future);
+      window.complete('result');
+      await result;
+
+      await send(AppLifecycleState.paused);
+
+      expect(manager.appLockStream.value.isLocked, true);
+    });
+
+    test('a window that fails gives its error and covers nothing', () async {
+      final manager = await createUnlocked();
+      await expectLater(
+        manager.runOwnWindow(() => throw StateError('no window')),
+        throwsStateError,
+      );
+
+      await send(AppLifecycleState.paused);
+
+      expect(manager.appLockStream.value.isLocked, true);
+    });
+
+    test('a window that never ends covers one leave only', () async {
+      final manager = await createUnlocked();
+      unawaited(manager.runOwnWindow(() => window.future));
+      await send(AppLifecycleState.paused);
+      now = now.add(const Duration(seconds: 10));
+      await send(AppLifecycleState.resumed);
+      expect(manager.appLockStream.value.isLocked, false);
+
+      await send(AppLifecycleState.paused);
+
+      expect(manager.appLockStream.value.isLocked, true);
+    });
+
+    test('a clock that goes back locks', () async {
+      final manager = await createUnlocked();
+      unawaited(manager.runOwnWindow(() => window.future));
+
+      await send(AppLifecycleState.paused);
+      now = now.subtract(const Duration(hours: 1));
+      await send(AppLifecycleState.resumed);
+
+      expect(manager.appLockStream.value.isLocked, true);
     });
   });
 

@@ -55,3 +55,4 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   mocktail: ^1.0.4
+  share_plus_platform_interface: ^6.1.0

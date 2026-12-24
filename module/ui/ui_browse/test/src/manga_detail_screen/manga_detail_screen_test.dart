@@ -4,10 +4,12 @@
 // banner and no silent no-op. Cubit behavior is covered in
 // manga_detail_screen_cubit_test.dart; this file verifies the screen wiring
 // (which menu item reaches which cubit method, and which snackbar appears).
-// Also covers the origin that the share sheet needs on an iPad (issue #268).
+// Also covers the origin that the share sheet needs on an iPad (issue #268), and
+// that sharing does not lock the app (issue #301).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart' hide Storage;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
@@ -30,12 +32,33 @@ class _MockLogBox extends Mock implements LogBox {}
 
 /// Records what the screen shares instead of opening the system sheet.
 class _FakeSharePlatform extends SharePlatform {
+  _FakeSharePlatform({required this.runOwnWindowUseCase});
+
+  final _FakeRunOwnWindowUseCase runOwnWindowUseCase;
+
   ShareParams? params;
+  final calledInOwnWindow = <bool>[];
 
   @override
   Future<ShareResult> share(ShareParams params) async {
     this.params = params;
+    calledInOwnWindow.add(runOwnWindowUseCase.isOpen);
     return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
+/// Knows whether a call runs inside an own window (#301).
+class _FakeRunOwnWindowUseCase implements RunOwnWindowUseCase {
+  bool isOpen = false;
+
+  @override
+  Future<T> runOwnWindow<T>(Future<T> Function() open) async {
+    isOpen = true;
+    try {
+      return await open();
+    } finally {
+      isOpen = false;
+    }
   }
 }
 
@@ -57,6 +80,7 @@ void main() {
   late MockPrefetchChapterUseCase prefetchChapterUseCase;
   late _NullCacheManager imagesCacheManager;
   late _MockLogBox logBox;
+  late _FakeRunOwnWindowUseCase runOwnWindowUseCase;
   late MangaDetailScreenCubit cubit;
 
   const manga = Manga(id: 'm-1', source: 'Manga Dex', title: 'Solo Leveling');
@@ -89,6 +113,7 @@ void main() {
     prefetchChapterUseCase = MockPrefetchChapterUseCase();
     imagesCacheManager = _NullCacheManager();
     logBox = _MockLogBox();
+    runOwnWindowUseCase = _FakeRunOwnWindowUseCase();
     // LogBox.log is an extension method, so mocktail cannot intercept it: the
     // real body runs and calls storage.add. The download handler's catch logs,
     // so without a real Storage behind the field that log would throw from
@@ -188,6 +213,7 @@ void main() {
           child: MangaDetailScreen(
             imagesCacheManager: imagesCacheManager,
             logBox: logBox,
+            runOwnWindowUseCase: runOwnWindowUseCase,
             onMangaMenu: (manga, isOnLibrary) async => onMangaMenu,
           ),
         ),
@@ -726,7 +752,9 @@ void main() {
 
   testWidgets('sharing gives the button as origin (#268)', (tester) async {
     // SharePlus reads the platform once, on its first use.
-    final platform = _FakeSharePlatform();
+    final platform = _FakeSharePlatform(
+      runOwnWindowUseCase: runOwnWindowUseCase,
+    );
     final original = SharePlatform.instance;
     SharePlatform.instance = platform;
     addTearDown(() => SharePlatform.instance = original);
@@ -751,5 +779,6 @@ void main() {
       platform.params?.uri,
       Uri.parse('https://mangadex.org/title/m-1'),
     );
+    expect(platform.calledInOwnWindow, [true]);
   });
 }

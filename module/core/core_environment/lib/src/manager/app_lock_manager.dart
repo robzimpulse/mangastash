@@ -3,9 +3,9 @@
 // It keeps the setting of the user in the shared preferences.
 //
 // Usage: `await AppLockManager.create(...)` locks and asks at once when the
-// lock is on; use it through ListenAppLockUseCase, UpdateAppLockUseCase and
-// UnlockAppUseCase, and call [AppLockManager.dispose] when its owner is torn
-// down.
+// lock is on; use it through ListenAppLockUseCase, UpdateAppLockUseCase,
+// UnlockAppUseCase and RunOwnWindowUseCase, and call [AppLockManager.dispose]
+// when its owner is torn down.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter/foundation.dart';
@@ -15,15 +15,21 @@ import 'package:rxdart/rxdart.dart';
 
 import '../model/app_lock.dart';
 import '../use_case/listen_app_lock_use_case.dart';
+import '../use_case/run_own_window_use_case.dart';
 import '../use_case/unlock_app_use_case.dart';
 import '../use_case/update_app_lock_use_case.dart';
 
 class AppLockManager
     with WidgetsBindingObserver
-    implements ListenAppLockUseCase, UpdateAppLockUseCase, UnlockAppUseCase {
+    implements
+        ListenAppLockUseCase,
+        UpdateAppLockUseCase,
+        UnlockAppUseCase,
+        RunOwnWindowUseCase {
   final SharedPreferencesAsync _storage;
   final LocalAuthentication _authentication;
   final LogBox _log;
+  final DateTime Function() _clock;
 
   final BehaviorSubject<AppLock> _appLock;
 
@@ -38,12 +44,21 @@ class AppLockManager
 
   bool _hasLeftWhileAsking = false;
 
+  /// The open share and file windows of the app that covered no leave yet.
+  final Set<Object> _ownWindows = {};
+
+  /// When the user left the app through such a window.
+  DateTime? _leftForOwnWindow;
+
+  static const _ownWindowLimit = Duration(minutes: 1);
+
   static const _isEnabledKey = 'app_lock_enabled';
 
   AppLockManager._({
     required this._storage,
     required this._authentication,
     required this._log,
+    required this._clock,
     required bool isEnabled,
   }) : _appLock = BehaviorSubject.seeded(
          AppLock(isEnabled: isEnabled, isLocked: isEnabled),
@@ -57,12 +72,14 @@ class AppLockManager
     required SharedPreferencesAsync storage,
     required LocalAuthentication authentication,
     required LogBox log,
+    DateTime Function() clock = DateTime.timestamp,
   }) async {
     final isEnabled = await storage.getBool(_isEnabledKey) ?? false;
     return AppLockManager._(
       storage: storage,
       authentication: authentication,
       log: log,
+      clock: clock,
       isEnabled: isEnabled && AppLock.isSupported,
     );
   }
@@ -91,10 +108,30 @@ class AppLockManager
         previous != AppLifecycleState.paused) {
       _onLeave();
     }
+    if (state == AppLifecycleState.inactive &&
+        previous == AppLifecycleState.hidden) {
+      _onReturn();
+    }
     if (state == AppLifecycleState.resumed) _askOnce();
   }
 
   void _onLeave() {
+    if (_ownWindows.isEmpty) return _lock();
+    // One window covers one leave: some never report their end, and the app
+    // must not stay open because of them.
+    _ownWindows.clear();
+    _leftForOwnWindow = _clock();
+  }
+
+  void _onReturn() {
+    final left = _leftForOwnWindow;
+    if (left == null) return;
+    _leftForOwnWindow = null;
+    final away = _clock().difference(left);
+    if (away.isNegative || away > _ownWindowLimit) _lock();
+  }
+
+  void _lock() {
     _add(isLocked: true);
     // The passcode page of older Android is a leave during the question. Only
     // an answer of `systemCanceled` shows that the user really left.
@@ -102,6 +139,17 @@ class AppLockManager
       _hasLeftWhileAsking = true;
     } else {
       _hasAsked = false;
+    }
+  }
+
+  @override
+  Future<T> runOwnWindow<T>(Future<T> Function() open) async {
+    final window = Object();
+    _ownWindows.add(window);
+    try {
+      return await open();
+    } finally {
+      _ownWindows.remove(window);
     }
   }
 

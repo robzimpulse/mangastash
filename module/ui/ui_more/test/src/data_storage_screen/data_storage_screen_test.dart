@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:core_environment/core_environment.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:file/file.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 import 'package:ui_common/ui_common.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen.dart';
 import 'package:ui_more/src/data_storage_screen/data_storage_screen_cubit.dart';
@@ -46,6 +48,34 @@ class _MockFile extends Mock implements File {}
 
 class _FakeServiceLocator extends Fake implements ServiceLocator {}
 
+/// Knows whether a call runs inside an own window (#301).
+class _FakeRunOwnWindowUseCase implements RunOwnWindowUseCase {
+  bool isOpen = false;
+
+  @override
+  Future<T> runOwnWindow<T>(Future<T> Function() open) async {
+    isOpen = true;
+    try {
+      return await open();
+    } finally {
+      isOpen = false;
+    }
+  }
+}
+
+/// Calls [onShare] instead of opening the system sheet.
+class _FakeSharePlatform extends SharePlatform {
+  _FakeSharePlatform(this.onShare);
+
+  final VoidCallback onShare;
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    onShare();
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
 void main() {
   late _MockBackupDatabaseUseCase backupDatabaseUseCase;
   late _MockRestoreDatabaseUseCase restoreDatabaseUseCase;
@@ -56,6 +86,7 @@ void main() {
   late _MockClearImageStorageUseCase clearImageStorageUseCase;
   late _MockFileSaverUseCase fileSaverUseCase;
   late _MockFilePickerUseCase filePickerUseCase;
+  late _FakeRunOwnWindowUseCase runOwnWindowUseCase;
   late Directory backupDir;
   late DataStorageScreenCubit cubit;
 
@@ -74,6 +105,7 @@ void main() {
     clearImageStorageUseCase = _MockClearImageStorageUseCase();
     fileSaverUseCase = _MockFileSaverUseCase();
     filePickerUseCase = _MockFilePickerUseCase();
+    runOwnWindowUseCase = _FakeRunOwnWindowUseCase();
     backupDir = MemoryFileSystem().directory(
       '/backups',
     )..createSync(recursive: true);
@@ -110,6 +142,7 @@ void main() {
             imageCacheManager: imageCacheManager,
             fileSaverUseCase: fileSaverUseCase,
             filePickerUseCase: filePickerUseCase,
+            runOwnWindowUseCase: runOwnWindowUseCase,
             getImageStorageSizeUseCase: getImageStorageSizeUseCase,
             syncImageStorageUseCase: syncImageStorageUseCase,
             clearImageStorageUseCase: clearImageStorageUseCase,
@@ -166,6 +199,7 @@ void main() {
             imageCacheManager: imageCacheManager,
             fileSaverUseCase: fileSaverUseCase,
             filePickerUseCase: filePickerUseCase,
+            runOwnWindowUseCase: runOwnWindowUseCase,
             getImageStorageSizeUseCase: getImageStorageSizeUseCase,
             syncImageStorageUseCase: syncImageStorageUseCase,
             clearImageStorageUseCase: clearImageStorageUseCase,
@@ -520,6 +554,72 @@ void main() {
 
     verify(() => syncImageStorageUseCase.execute()).called(1);
     verifyNever(() => clearImageStorageUseCase.execute());
+  });
+
+  group('the windows of the app do not lock it (#301)', () {
+    testWidgets('share a backup', (tester) async {
+      final calls = <bool>[];
+      // SharePlus reads the platform once, on its first use.
+      final original = SharePlatform.instance;
+      SharePlatform.instance = _FakeSharePlatform(
+        () => calls.add(runOwnWindowUseCase.isOpen),
+      );
+      addTearDown(() => SharePlatform.instance = original);
+      backupDir.childFile('1000.sqlite').writeAsStringSync('backup');
+      await cubit.refreshListBackup();
+      await pumpScreenOnRoute(tester);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Share'));
+      await pumpFrames(tester);
+
+      expect(calls, [true]);
+      expect(find.text('Success share backup database'), findsOneWidget);
+    });
+
+    testWidgets('save a backup', (tester) async {
+      final calls = <bool>[];
+      when(
+        () => fileSaverUseCase.execute(
+          filename: any(named: 'filename'),
+          data: any(named: 'data'),
+        ),
+      ).thenAnswer((_) async {
+        calls.add(runOwnWindowUseCase.isOpen);
+        return true;
+      });
+      backupDir.childFile('1000.sqlite').writeAsStringSync('backup');
+      await cubit.refreshListBackup();
+      await pumpScreenOnRoute(tester);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Save to File'));
+      await pumpFrames(tester);
+
+      expect(calls, [true]);
+    });
+
+    testWidgets('add a backup from a file', (tester) async {
+      final calls = <bool>[];
+      when(
+        () => filePickerUseCase.execute(
+          allowedExtensions: any(named: 'allowedExtensions'),
+        ),
+      ).thenAnswer((_) async {
+        calls.add(runOwnWindowUseCase.isOpen);
+        return null;
+      });
+      await pumpScreen(tester);
+
+      await tester.tap(find.byIcon(Icons.add));
+      await pumpFrames(tester);
+      await tester.tap(find.text('From File'));
+      await pumpFrames(tester);
+
+      expect(calls, [true]);
+    });
   });
 
   testWidgets('an import during a backup says one is already running', (

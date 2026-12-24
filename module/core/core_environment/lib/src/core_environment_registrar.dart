@@ -10,6 +10,7 @@ import 'use_case/listen_app_lock_use_case.dart';
 import 'use_case/listen_date_display_use_case.dart';
 import 'use_case/listen_locale_use_case.dart';
 import 'use_case/listen_theme_use_case.dart';
+import 'use_case/run_own_window_use_case.dart';
 import 'use_case/unlock_app_use_case.dart';
 import 'use_case/update_app_lock_use_case.dart';
 import 'use_case/update_date_display_use_case.dart';
@@ -50,6 +51,7 @@ class CoreEnvironmentRegistrar extends Registrar {
     locator.alias<ListenAppLockUseCase, AppLockManager>();
     locator.alias<UpdateAppLockUseCase, AppLockManager>();
     locator.alias<UnlockAppUseCase, AppLockManager>();
+    locator.alias<RunOwnWindowUseCase, AppLockManager>();
 
     final end = DateTime.timestamp();
 
