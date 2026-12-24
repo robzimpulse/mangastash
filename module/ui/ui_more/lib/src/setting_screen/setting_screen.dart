@@ -82,7 +82,7 @@ class SettingScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.collections_bookmark_outlined),
             title: const Text('Library'),
-            subtitle: const Text('Categories, Global Update'),
+            subtitle: const Text('Global Update'),
             onTap: () => onTapLibraryMenu?.call(),
           ),
           ListTile(

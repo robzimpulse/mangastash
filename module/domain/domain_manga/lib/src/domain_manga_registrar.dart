@@ -6,7 +6,8 @@
 // from SourceScriptDao (CoreStorageRegistrar) and RunSourceScriptUseCase
 // (CoreNetworkRegistrar) — both registrars must run before this one. It is
 // bound to the static `Sources` facade for widgets without locator access.
-// GlobalOptionsManager awaits it; [allReady] awaits both. FixPromptBuilder
+// GlobalOptionsManager awaits it, and LibraryUpdateManager awaits that one;
+// [allReady] awaits all three. FixPromptBuilder
 // (the copy-fix prompt, §10.1) is a plain factory over rootBundle.loadString.
 //
 // Usage: `await locator.registerRegistrar(DomainMangaRegistrar())` after the
@@ -22,6 +23,7 @@ import 'manager/global_options_manager.dart';
 import 'manager/history_manager.dart';
 import 'manager/job_manager.dart';
 import 'manager/library_manager.dart';
+import 'manager/library_update_manager.dart';
 import 'manager/source_registry.dart';
 import 'manager/statistic_manager.dart';
 import 'prompt/create_prompt_builder.dart';
@@ -37,8 +39,10 @@ import 'use_case/chapter/update_chapter_use_case.dart';
 import 'use_case/history/listen_read_history_use_case.dart';
 import 'use_case/history/listen_unread_history_use_case.dart';
 import 'use_case/library/add_to_library_use_case.dart';
+import 'use_case/library/listen_library_update_use_case.dart';
 import 'use_case/library/listen_manga_from_library_use_case.dart';
 import 'use_case/library/remove_from_library_use_case.dart';
+import 'use_case/library/update_library_update_use_case.dart';
 import 'use_case/manga/get_manga_from_url_use_case.dart';
 import 'use_case/manga/get_manga_use_case.dart';
 import 'use_case/manga/search_manga_use_case.dart';
@@ -105,6 +109,7 @@ class DomainMangaRegistrar extends Registrar {
       () => JobManager(
         log: locator(),
         jobDao: locator(),
+        libraryDao: locator(),
         manager: locator(),
         getChapterUseCase: () => locator(),
         getMangaUseCase: () => locator(),
@@ -119,6 +124,19 @@ class DomainMangaRegistrar extends Registrar {
     locator.alias<ListenPrefetchUseCase, JobManager>();
     locator.alias<ListenJobUseCase, JobManager>();
     locator.alias<CancelJobUseCase, JobManager>();
+
+    locator.registerLazySingletonAsync(
+      () async => LibraryUpdateManager.create(
+        storage: locator(),
+        libraryDao: locator(),
+        listenSourcesUseCase: await locator.getAsync<GlobalOptionsManager>(),
+        prefetchChapterUseCase: () => locator(),
+        log: locator(),
+      ),
+      dispose: (e) => e.dispose(),
+    );
+    locator.alias<ListenLibraryUpdateUseCase, LibraryUpdateManager>();
+    locator.alias<UpdateLibraryUpdateUseCase, LibraryUpdateManager>();
 
     locator.registerLazySingleton(
       () => HistoryManager(
@@ -314,5 +332,6 @@ class DomainMangaRegistrar extends Registrar {
   Future<void> allReady(ServiceLocator locator) async {
     await locator.isReady<SourceRegistry>();
     await locator.isReady<GlobalOptionsManager>();
+    await locator.isReady<LibraryUpdateManager>();
   }
 }

@@ -86,6 +86,38 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
         .watch();
   }
 
+  /// Library titles whose chapters were last checked at [before] or earlier,
+  /// longest ago first. The check time is `updated_at`; a new title starts
+  /// with the time when it was added (issue #299). A check time after [now]
+  /// comes from a wrong device clock, so that title is due too.
+  Future<List<MangaDrift>> dueForCheck({
+    required DateTime before,
+    required DateTime now,
+  }) {
+    final selector =
+        select(libraryTables).join([
+            innerJoin(
+              mangaTables,
+              mangaTables.id.equalsExp(libraryTables.mangaId),
+            ),
+          ])
+          ..where(
+            libraryTables.updatedAt.isSmallerOrEqualValue(before) |
+                libraryTables.updatedAt.isBiggerThanValue(now),
+          )
+          ..orderBy([OrderingTerm.asc(libraryTables.updatedAt)]);
+    return selector.map((row) => row.readTable(mangaTables)).get();
+  }
+
+  /// Records a successful chapter check [at] that time. Does nothing for a
+  /// title that is not in the library.
+  Future<void> markChecked({required String mangaId, required DateTime at}) {
+    final s = update(libraryTables)..where((f) => f.mangaId.equals(mangaId));
+    return transaction(
+      () => s.write(LibraryTablesCompanion(updatedAt: Value(at))),
+    );
+  }
+
   /// Adds a manga to the library. Does nothing when it is already there.
   Future<void> add(String mangaId) {
     final data = LibraryTablesCompanion.insert(mangaId: mangaId);

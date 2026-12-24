@@ -4,7 +4,12 @@
 // (issue #115; a job whose source no longer exists fails and is dropped).
 //
 // Each job runs once: the queue head is followed by id, so a change to the
-// head's manga or chapter rows does not start it again (issue #265).
+// head's manga or chapter rows does not start it again (issue #265). JobDao
+// puts reader jobs (a chapter, its images) before library jobs; one that comes
+// in while another job runs waits for the end of that job (issue #299).
+//
+// A finished chapter list is recorded as the last check of its library title;
+// LibraryUpdateManager reads that time (issue #299).
 //
 // Usage: resolved from the locator as PrefetchMangaUseCase,
 // PrefetchChapterUseCase, ListenPrefetchUseCase, ListenJobUseCase and
@@ -50,14 +55,21 @@ class JobManager
   final SourceRegistry _registry;
   final ImagesCacheManager _manager;
   final JobDao _jobDao;
+  final LibraryDao _libraryDao;
   final LogBox _log;
 
   final Map<String, Future> _ongoingFuture = {};
   final List<StreamSubscription> _subscriptions = [];
 
+  /// The first job of the queue, as far as known.
+  JobModel? _next;
+  bool _isRunning = false;
+  final Set<int> _startedIds = {};
+
   JobManager({
     required this._log,
     required this._jobDao,
+    required this._libraryDao,
     required this._manager,
     required this._listenSearchParameterUseCase,
     required this._registry,
@@ -70,8 +82,8 @@ class JobManager
           .distinct((a, b) => a?.id == b?.id)
           .listen(
             (job) {
-              _ongoingJob.add(job);
-              _onData(job);
+              _next = job;
+              _startNext();
             },
             onError: (Object error, StackTrace stackTrace) {
               _log.log(
@@ -89,6 +101,7 @@ class JobManager
   /// Stops the queue: no job starts after this. A job that is already running
   /// finishes on its own.
   Future<void> dispose() async {
+    _next = null;
     WidgetsBinding.instance.removeObserver(this);
     await Future.wait(_subscriptions.map((e) => e.cancel()));
     await Future.wait([_ongoingJob.close(), _upcomingJobCount.close()]);
@@ -109,9 +122,24 @@ class JobManager
     }
   }
 
-  void _onData(JobModel? job) async {
-    if (job == null) return;
+  /// Starts [_next], unless a job still runs.
+  void _startNext() {
+    if (_isRunning || _ongoingJob.isClosed) return;
+    final job = _next;
+    // The row of a finished job can still be first: its removal is not
+    // reported yet, or it failed. Ids are never used twice.
+    if (job != null && !_startedIds.add(job.id)) return;
 
+    _ongoingJob.add(job);
+    if (job == null) return;
+    _isRunning = true;
+    _onData(job).whenComplete(() {
+      _isRunning = false;
+      _startNext();
+    });
+  }
+
+  Future<void> _onData(JobModel job) async {
     try {
       switch (job.type) {
         case JobTypeEnum.prefetchManga:
@@ -130,11 +158,21 @@ class JobManager
         name: runtimeType.toString(),
       );
     } catch (error, stackTrace) {
+      // LogBoxBridge sends an entry with an error as a crash report. A lost
+      // connection is not a fault of the app, and an update fails once per
+      // title (issue #299).
+      final isConnectionError =
+          error is NetworkException ||
+          error is PageLoadException ||
+          isTransientLoadError(error);
       _log.log(
         'Failed execute job ${job.id} - ${job.type}',
-        error: error,
-        stackTrace: stackTrace,
-        extra: job.toExtra(),
+        error: isConnectionError ? null : error,
+        stackTrace: isConnectionError ? null : stackTrace,
+        extra: {
+          ...job.toExtra(),
+          if (isConnectionError) 'error': error.toString(),
+        },
         name: runtimeType.toString(),
       );
     } finally {
@@ -227,6 +265,7 @@ class JobManager
       ),
       useCache: false,
     );
+    await _libraryDao.markChecked(mangaId: mangaId, at: DateTime.timestamp());
   }
 
   Future<void> _fetchImage(JobModel job) async {
@@ -240,10 +279,21 @@ class JobManager
 
   void _ensureExecuted({required Future<void> future}) {
     final id = Uuid().v4();
-    _ongoingFuture[id] = future.whenComplete(() {
-      _ongoingFuture.remove(id);
-      _emitUpcomingJobCount();
-    });
+    _ongoingFuture[id] = future
+        .catchError((Object error, StackTrace stackTrace) {
+          // The callers do not wait for the row, so nobody else can handle
+          // this (issue #299).
+          _log.log(
+            'Failed to add a job to the queue',
+            error: error,
+            stackTrace: stackTrace,
+            name: runtimeType.toString(),
+          );
+        })
+        .whenComplete(() {
+          _ongoingFuture.remove(id);
+          _emitUpcomingJobCount();
+        });
     _emitUpcomingJobCount();
   }
 
