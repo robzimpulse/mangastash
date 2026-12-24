@@ -12,11 +12,17 @@
  * `WebView.getWebViewRenderProcess().terminate()` (API 29+) on the live
  * headless webviews; the next webview gets a fresh renderer.
  *
- * The renderer is NOT terminated while a visible (non-headless) WebView is
- * attached to the window: the visible log_box webview screens register no
- * `onRenderProcessGone`, so Android would kill the whole app with the renderer.
- * (core_network's `VisibleWebviewGuard` covers the sessions the app opens
- * itself; this scan also covers the log inspector's own webview entries.)
+ * Visible webviews (issue #306): Android kills the whole app when the renderer
+ * ends under a WebView that does not handle `onRenderProcessGone`. The
+ * activity therefore remembers every WebView it sees in the window and
+ * applies one rule before a termination:
+ *  - disposed by the plugin (`channelDelegate` is null), but maybe still
+ *    attached to the renderer: destroyed first, see `forgetClosedWebViews`;
+ *  - open and handles the event (`customSettings.useOnRenderProcessGone`, set
+ *    by the plugin when Dart registers `onRenderProcessGone`, as the log_box
+ *    webview screen does since v0.0.2): does not block, the page shows that
+ *    it was stopped;
+ *  - any other: the renderer is NOT terminated.
  *
  * Usage: core_network's `HeadlessWebviewManager` invokes `terminate` (returns
  * true when a renderer was terminated, false when none was running or the
@@ -35,10 +41,10 @@
  * (weakly) and `terminate` destroys every released webview that is no longer
  * in the map first, which detaches it from the renderer.
  *
- * Compat: `terminateRenderers` and `release` reach into
- * flutter_inappwebview_android 1.2.0-beta.3 internals
+ * Compat: `terminateRenderers`, `release` and the rule for visible webviews
+ * reach into flutter_inappwebview_android 1.2.0-beta.3 internals
  * (`headlessInAppWebViewManager.webViews`, whose values are null for disposed
- * webviews); the Dart
+ * webviews, and the two `InAppWebView` fields named above); the Dart
  * side pins `flutter_inappwebview: ^6.2.0-beta.3` (core_network/pubspec.yaml). A plugin
  * bump that moves that field makes this channel log a warning and return
  * false — runaway scripts then can no longer be terminated, so re-verify
@@ -47,6 +53,7 @@
 package com.robzimpulse.mangastash
 
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -54,6 +61,7 @@ import android.webkit.WebView
 import java.util.Collections
 import java.util.WeakHashMap
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin
+import com.pichillilorenzo.flutter_inappwebview_android.webview.in_app_webview.InAppWebView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -62,6 +70,22 @@ class MainActivity : FlutterActivity() {
     /** Headless webviews the Dart side is disposing; see the class doc. */
     private val released: MutableSet<WebView> =
         Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+
+    /** Webviews seen in the window, not yet closed; see the class doc. */
+    private val seen: MutableSet<WebView> =
+        Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // A page leaves the window as soon as it is closed, so it must be seen
+        // while it is open. Android reports the end of a renderer about 100 ms
+        // after `terminate()`; the cleanup here also covers a page that is
+        // closed in that time.
+        window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
+            rememberWebViews(window.decorView)
+            forgetClosedWebViews()
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -115,12 +139,6 @@ class MainActivity : FlutterActivity() {
             return false
         }
         var terminated = false
-        // Every headless webview is attached to the window hierarchy by the
-        // plugin (HeadlessInAppWebView.prepare adds its view to the content
-        // view), so the scan below must exempt ALL of them: exempting only
-        // the current iteration's webview makes any second live headless
-        // webview look "visible" and skips every termination (review on
-        // #194).
         val headlessViews = headlessWebViews.mapNotNull { it.flutterWebView?.webView }
         // A released webview that is still attached no longer handles
         // onRenderProcessGone: destroy it so the termination cannot take the
@@ -135,27 +153,53 @@ class MainActivity : FlutterActivity() {
         }
         for (headless in headlessWebViews) {
             val webView = headless.flutterWebView?.webView ?: continue
-            // Re-checked per webview, as late as possible: the scan is not
-            // atomic with the kill below, and a visible webview can attach in
-            // between (e.g. the user opening the log inspector while a script
-            // times out). Terminating the shared renderer under a visible
-            // webview whose screen registers no onRenderProcessGone would
-            // make Android kill the whole app (review on #194).
-            if (hasVisibleWebView(window.decorView, headlessViews)) continue
+            // Checked per webview, as late as possible: a webview can open or
+            // close until the renderer is terminated (review on #194).
+            rememberWebViews(window.decorView)
+            forgetClosedWebViews()
+            if (seen.any(::blocksTermination)) {
+                Log.w(
+                    "mangastash/WebviewRenderer",
+                    "Not terminating the renderer: an open webview does not " +
+                        "handle onRenderProcessGone",
+                )
+                break
+            }
             val renderer = webView.webViewRenderProcess ?: continue
             if (renderer.terminate()) terminated = true
         }
         return terminated
     }
 
-    /** Whether [view] contains a WebView that is not one of the [headless] ones. */
-    private fun hasVisibleWebView(view: View?, headless: List<View>): Boolean {
-        if (view is WebView) return headless.none { it === view }
+    /** Adds every WebView in [view] to [seen]. */
+    private fun rememberWebViews(view: View?) {
+        if (view is WebView) seen.add(view)
         if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                if (hasVisibleWebView(view.getChildAt(i), headless)) return true
+            for (i in 0 until view.childCount) rememberWebViews(view.getChildAt(i))
+        }
+    }
+
+    /**
+     * Destroys and forgets every webview in [seen] that the plugin disposed.
+     *
+     * The plugin replaces the client of a disposed webview, which then no
+     * longer handles `onRenderProcessGone`, and destroys the webview only when
+     * its `about:blank` load ends; a runaway script prevents that (issue #306).
+     */
+    private fun forgetClosedWebViews() {
+        for (webView in seen.toList()) {
+            if (webView is InAppWebView && webView.channelDelegate == null) {
+                webView.destroy()
+                seen.remove(webView)
             }
         }
-        return false
     }
+
+    /** Whether Android would kill the app if the renderer of [webView] ended. */
+    private fun blocksTermination(webView: WebView): Boolean =
+        if (webView is InAppWebView) {
+            webView.customSettings.useOnRenderProcessGone != true
+        } else {
+            webView.isAttachedToWindow
+        }
 }
