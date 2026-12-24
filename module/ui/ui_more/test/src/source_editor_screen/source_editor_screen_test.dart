@@ -1110,6 +1110,51 @@ void main() {
       expect(pageRuns(), 1);
     });
 
+    testWidgets('an error of the visit shows, and Test still runs', (
+      tester,
+    ) async {
+      when(
+        () => recrawl.execute(
+          context: any(named: 'context'),
+          url: any(named: 'url'),
+        ),
+      ).thenAnswer((_) async => throw StateError('cache is locked'));
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+
+      await tapText(tester, 'Open Debug Browser');
+
+      expect(find.textContaining('cache is locked'), findsOneWidget);
+      expect(pageRuns(), 2);
+    });
+
+    testWidgets('the button is hidden while Test runs', (tester) async {
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+      expect(find.text('Open Debug Browser'), findsOneWidget);
+
+      final gate = Completer<void>();
+      stubPage(error: CloudflareChallengeException(blocked), gate: gate);
+      await tapText(tester, 'Test');
+      expect(find.text('Open Debug Browser'), findsNothing);
+
+      gate.complete();
+      await pumpFrames(tester);
+      expect(find.text('Open Debug Browser'), findsOneWidget);
+    });
+
+    testWidgets('the fix prompt names the Cloudflare error', (tester) async {
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+
+      await tapText(tester, 'Copy fix prompt');
+
+      expect(copiedText, contains('Cloudflare challenge page at $blocked'));
+    });
+
     for (final error in [
       const SourceScriptException(
         function: 'search',

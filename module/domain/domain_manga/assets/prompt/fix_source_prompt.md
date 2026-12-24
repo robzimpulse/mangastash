@@ -72,11 +72,19 @@ Before you change a selector, look at the real site. The app parses the DOM afte
 
 - Web fetch or browser tool: fetch each page below and inspect the rendered markup.
 - Shell: prefer headless Chrome, `chrome --headless --dump-dom --virtual-time-budget=10000 --user-agent="{{user_agent}}" <url>`. Use `curl -A "{{user_agent}}" -s <url>` only for raw HTML, and `curl -A "{{user_agent}}" -sI <url>` only for status codes and headers.
-- Neither: ask the user for the page source of each page listed below, as in step 4 of "When a page has a human check".
+- Neither: stop and ask the user for the page source of each page listed below, as in step 4 of "When a page has a human check".
 
 Always send this User-Agent, the one the app sends: `{{user_agent}}`. Sites (and Cloudflare) decide by User-Agent, so a probe with a different one can disagree with the app.
 
-`page_html` below is exactly what the app saw and stays the primary evidence; probe the live URL to confirm it and to see what truncation cut. If `page_html` is itself a challenge, rate-limit or verification page, or `page_html` is empty and the error names a Cloudflare challenge, the script is not at fault. Say so and keep the selectors. For a check, ask the user to tap **Open Debug Browser** in the source editor, pass the check, and copy the fix prompt again. For a rate limit, suggest Retry.
+`page_html` below is exactly what the app saw and stays the primary evidence; probe the live URL to confirm it and to see what truncation cut.
+
+In these cases the script is not at fault. Say so and leave the script out of your reply:
+
+- `page_html` is empty and the error names a Cloudflare challenge: ask the user to tap **Open Debug Browser** in the source editor, pass the check and close the page. **Test** then runs again.
+- `page_html` is itself a check page: ask the user to save the script, pass the check in More → Settings → Advanced → Browser Tester, and run **Test** again.
+- `page_html` is a rate-limit page: suggest Retry later.
+
+If **Test** still fails after that, ask the user to copy the fix prompt again.
 
 ## Pages to probe
 
@@ -92,20 +100,23 @@ Probe sequentially: at most about 15 page loads, at least 2 seconds apart. On HT
 - OK: the content you need is in the DOM.
 - Cloudflare challenge: the title is `Just a moment...` or `Attention Required!`, or the page has `cf-chl` / `challenge-platform` markers.
 - Rate limited.
-- Human verification: a captcha, Turnstile, hCaptcha, age gate or login wall.
+- Human verification: a captcha, Turnstile, hCaptcha or age gate.
+- Login wall.
 - Error.
 
 ## When a page has a human check
 
 A block of your own probe does not mean that the app is blocked: the app is a real browser on the user's phone. Do not reject the site because of it. You must never solve or bypass a check yourself: only the user passes it.
 
+When you ask the user for something in the steps below, stop and wait for the answer. Do not write the reply of Rule 1 before you have it. A login wall is not a check: do not ask the user to log in, go to step 5.
+
 1. Look for a page with the same content and no check (genre, archive, latest, sitemap).
-2. If you have a visible browser that the user can also use, open the page there. Stop, ask the user to pass the check, and wait until they say that it is done. Ask before you write the reply of Rule 1. Then continue in the same browser, with its own User-Agent and within the budget above.
+2. If you have a visible browser that the user can also use, open the page there. Ask the user to pass the check there and to tell you when it is done. Then continue in the same browser, with its own User-Agent and within the budget above.
 3. If the check comes back after the user passed it, stop using that browser for this site. Do not try again in a loop, and do not hide that the browser is controlled.
 4. If you have no such browser, or it was refused, name all the pages you need in one message. Ask the user to open them in their normal browser and to paste the page source of each one (DevTools → Elements → Copy outerHTML).
 5. Draft an issue only if the user tells you that the page does not open in the app either (More → Settings → Advanced → Browser Tester), or if the site needs a login.
 
-Tell the user in your reply: the app does not share cookies with your browser. If **Test** in the source editor stops on a check, tap **Open Debug Browser** below the error, pass the check and close the page. If that button does not show, pass the check in the Browser Tester and run **Test** again.
+Tell the user in your reply: the app does not share cookies with your browser. If **Test** in the source editor stops on a check, tap **Open Debug Browser** below the error, pass the check and close the page. If that button does not show, save the script, pass the check in the Browser Tester and run **Test** again.
 
 ## Evidence
 
