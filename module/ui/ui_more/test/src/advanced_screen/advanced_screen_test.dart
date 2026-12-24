@@ -15,8 +15,6 @@ class _MockLogBox extends Mock implements LogBox {}
 class _MockHeadlessWebviewUseCase extends Mock
     implements HeadlessWebviewUseCase {}
 
-class _MockVisibleWebviewGuard extends Mock implements VisibleWebviewGuard {}
-
 void main() {
   late _MockLogBox logBox;
 
@@ -42,7 +40,6 @@ void main() {
         home: AdvancedScreen(
           logBox: logBox,
           webview: _MockHeadlessWebviewUseCase(),
-          guard: _MockVisibleWebviewGuard(),
           onTapDatabaseViewer: onTapDatabaseViewer,
           onTapDatabaseDiagnostic: onTapDatabaseDiagnostic,
         ),

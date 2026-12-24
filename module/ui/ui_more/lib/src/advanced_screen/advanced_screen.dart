@@ -1,10 +1,7 @@
 // Advanced settings screen: log inspector, database inspector/diagnostics and
 // the browser tester. Usage: `AdvancedScreen.create(locator: locator,
 // onTapDatabaseViewer: ..., onTapDatabaseDiagnostic: ...)`. The database
-// entries are plain callbacks: navigation stays in feature_more (#222). The
-// browser tester opens the visible in-app webview through the shared
-// `VisibleWebviewGuard` (`guard.track`) so the headless runner never terminates
-// the shared Android renderer under it.
+// entries are plain callbacks: navigation stays in feature_more (#222).
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:service_locator/service_locator.dart';
@@ -13,7 +10,6 @@ import 'package:ui_common/ui_common.dart';
 class AdvancedScreen extends StatelessWidget {
   final LogBox logBox;
   final HeadlessWebviewUseCase webview;
-  final VisibleWebviewGuard guard;
   final VoidCallback? onTapDatabaseViewer;
   final VoidCallback? onTapDatabaseDiagnostic;
 
@@ -21,7 +17,6 @@ class AdvancedScreen extends StatelessWidget {
     super.key,
     required this.logBox,
     required this.webview,
-    required this.guard,
     this.onTapDatabaseViewer,
     this.onTapDatabaseDiagnostic,
   });
@@ -34,7 +29,6 @@ class AdvancedScreen extends StatelessWidget {
     return AdvancedScreen(
       logBox: locator(),
       webview: locator(),
-      guard: locator(),
       onTapDatabaseViewer: onTapDatabaseViewer,
       onTapDatabaseDiagnostic: onTapDatabaseDiagnostic,
     );
@@ -87,9 +81,7 @@ class AdvancedScreen extends StatelessWidget {
                   onSubmitted: (text) async {
                     final uri = Uri.tryParse(text);
                     if (uri == null) return;
-                    await guard.track(
-                      () => logBox.webview(context: context, uri: uri),
-                    );
+                    await logBox.webview(context: context, uri: uri);
                   },
                 ),
                 leading: const Icon(Icons.web_asset),
@@ -103,9 +95,7 @@ class AdvancedScreen extends StatelessWidget {
                     'https://www.scrapingcourse.com/cloudflare-challenge',
                   );
                   if (uri == null) return;
-                  await guard.track(
-                    () => logBox.webview(context: context, uri: uri),
-                  );
+                  await logBox.webview(context: context, uri: uri);
                 },
               ),
             ],

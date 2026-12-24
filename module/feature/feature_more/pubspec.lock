@@ -669,11 +669,11 @@ packages:
     dependency: transitive
     description:
       path: "."
-      ref: "v0.0.1"
-      resolved-ref: "5610b6ce8dc80a7575aad7cb3b243fc32d16779f"
+      ref: "v0.0.2"
+      resolved-ref: "57375400a738b14dbae141febf7af07937361fb1"
       url: "https://github.com/robzimpulse/log_box_in_app_webview_logger.git"
     source: git
-    version: "0.0.1"
+    version: "0.0.2"
   log_box_navigation_logger:
     dependency: transitive
     description:

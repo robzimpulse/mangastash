@@ -17,9 +17,8 @@
 /// `evict` drops a URL's cached script results. On Android all webviews share
 /// one renderer process, so a script run that times out (or a warm blank page
 /// that never loads) first terminates that renderer through
-/// `MainActivity`'s `webview_renderer` channel (`_terminateRenderer`; skipped
-/// while a `VisibleWebviewGuard` session is open, because the visible
-/// log_box webview screens would take the whole app down with the renderer),
+/// `MainActivity`'s `webview_renderer` channel (`_terminateRenderer`; that
+/// side refuses while an open webview could not survive it, issue #306),
 /// and every webview built here handles `onRenderProcessGone` (a dead renderer
 /// fails every pending script call and every in-flight script-run page load at
 /// once; the warm blank webview is discarded and its creation retried once)
@@ -71,7 +70,6 @@ import '../usecase/run_source_script_use_case.dart';
 import 'cloudflare_detector.dart';
 import 'script_wrapper.dart';
 import 'user_agent_manager.dart';
-import 'visible_webview_guard.dart';
 
 class _Key extends Equatable {
   final String url;
@@ -391,7 +389,6 @@ class HeadlessWebviewManager
   final UserAgentManager? _userAgentManager;
   final HeadlessWebviewFactory _webviewFactory;
   final Future<String> Function() _loadSourceCtx;
-  final VisibleWebviewGuard _visibleWebviewGuard;
 
   bool _uaDiscoveryStarted = false;
 
@@ -434,8 +431,7 @@ class HeadlessWebviewManager
     this._userAgentManager,
     this._webviewFactory = HeadlessInAppWebView.new,
     this._loadSourceCtx = _loadBundledSourceCtx,
-    VisibleWebviewGuard? visibleWebviewGuard,
-  }) : _visibleWebviewGuard = visibleWebviewGuard ?? VisibleWebviewGuard();
+  });
 
   Future<void> dispose() async {
     _blankWebview = null;
@@ -1416,17 +1412,6 @@ class HeadlessWebviewManager
   /// process, so disposing is enough there.
   Future<void> _terminateRenderer() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
-    // A visible webview (debug browser, Cloudflare tester) shares the
-    // renderer but registers no onRenderProcessGone, so terminating it would
-    // kill the whole app. The runaway script may keep spinning until that
-    // webview is closed; the failed call still disposes its own webview.
-    if (_visibleWebviewGuard.isOpen) {
-      _log.log(
-        'Not terminating the WebView renderer: a visible webview is open',
-        name: 'HeadlessWebviewManager',
-      );
-      return;
-    }
     // Set before the call: the report can arrive before it returns.
     final gone = _rendererGone ??= Completer<void>();
     _rendererGoneWaiters++;
