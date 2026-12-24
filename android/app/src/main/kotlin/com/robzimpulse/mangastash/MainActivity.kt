@@ -9,7 +9,7 @@
  *
  * `com.robzimpulse.mangastash/preview` has the method `setHidden` (bool):
  * core_environment's `AppLockManager` hides the app in the app switcher with it
- * while the app lock is on, see `setPreviewHidden`.
+ * while the app lock is on, see `setPreviewHidden` and `updateCover`.
  *
  * `com.robzimpulse.mangastash/webview_renderer` has the methods `terminate`
  * and `release`. Every WebView of an Android app shares ONE renderer process, so
@@ -94,6 +94,14 @@ class MainActivity : FlutterFragmentActivity() {
             Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
     }
 
+    /** Whether the app lock is on, see `setPreviewHidden`. */
+    private var isPreviewHidden = false
+
+    /** The launch screen, which looks like the lock page. */
+    private val cover by lazy {
+        View(this).apply { setBackgroundResource(R.drawable.launch_background) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A page leaves the window as soon as it is closed, so it must be seen
@@ -136,11 +144,39 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        updateCover(hasFocus)
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        updateCover()
+    }
+
     /**
-     * Shows an empty card instead of the app in the app switcher. Before
-     * Android 13 only `FLAG_SECURE` can do this; it also blocks screenshots.
+     * Covers the app while another window has the focus. The app switcher needs
+     * it: opened straight from the app, it shows the running app and not a
+     * stored picture. Not in split screen, where the app stays visible while
+     * the user works in the other one.
+     */
+    private fun updateCover(hasFocus: Boolean = hasWindowFocus()) {
+        val window = window.decorView as ViewGroup
+        if (!isPreviewHidden || hasFocus || isInMultiWindowMode) {
+            window.removeView(cover)
+        } else if (cover.parent == null) {
+            window.addView(cover)
+        }
+    }
+
+    /**
+     * Shows an empty card instead of the stored picture of the app in the app
+     * switcher. Before Android 13 only `FLAG_SECURE` can do this; it also
+     * blocks screenshots.
      */
     private fun setPreviewHidden(isHidden: Boolean) {
+        isPreviewHidden = isHidden
+        updateCover()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(!isHidden)
         } else if (isHidden) {
