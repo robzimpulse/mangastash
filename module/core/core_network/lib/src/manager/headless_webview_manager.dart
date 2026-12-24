@@ -33,7 +33,10 @@
 /// heavy page that is merely slow to load never does. Every webview — page
 /// fetch, script page, warm blank — is built by
 /// [HeadlessWebviewManager._createWebview],
-/// the single choke point for settings and (later) `hosts` enforcement.
+/// the single choke point for settings. A script's declared `hosts` are not
+/// enforced (issue #195): a page can already navigate only within its own
+/// scheme+host (and to Cloudflare's challenge host), and blocking other hosts
+/// would break pages that load their files from them.
 /// Script runs register only the `sourceResult`/`sourceError` JS handlers.
 /// Usage: resolve via the locator (`HeadlessWebviewUseCase` /
 /// `RunSourceScriptUseCase`, both aliased by `CoreNetworkRegistrar`). Tests
@@ -1064,8 +1067,8 @@ class HeadlessWebviewManager
 
   /// The single construction path for every headless webview (page fetches,
   /// script pages, the warm blank page) and therefore the choke point where
-  /// webview settings — and, in a later phase, a script's declared `hosts` —
-  /// are enforced. Registers exactly [handlers] on the controller, reports
+  /// webview settings are enforced (a script's declared `hosts` are not, see
+  /// the library doc). Registers exactly [handlers] on the controller, reports
   /// lifecycle events to [delegate] when given, kicks off platform UA
   /// discovery, and tracks the instance for [dispose]. Pages loaded from
   /// [initialUrlRequest] may only navigate within its scheme+host (Cloudflare

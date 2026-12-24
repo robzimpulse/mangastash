@@ -31,7 +31,7 @@ describe('identity', () => {
     assert.equal(meta.name, 'Manga Katana');
     assert.equal(meta.baseUrl, 'https://mangakatana.com');
     assert.equal(meta.iconUrl, 'https://mangakatana.com/favicon.ico');
-    assert.equal(meta.version, 2);
+    assert.equal(meta.version, 3);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['mangakatana.com', 'mkcdn.mangakatana.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
@@ -179,7 +179,15 @@ describe('manga (detail)', () => {
     assert.equal(manga.description, 'A cool girl story.');
   });
 
-  test('cover prefers data-src, then src, of the wrap_img image', async () => {
+  // Live 2026-12: every div.wrap_img of a series page belongs to a related
+  // manga and its <img> carries a 1x1 data: placeholder in `src` (issue #195).
+  test('cover comes from div.cover, not from a related card', async () => {
+    const manga = await page('manga', 'detail-cover');
+    assert.equal(manga.title, 'Absolute Regression');
+    assert.equal(manga.coverUrl, 'https://mangakatana.com/imgs/cover/09c/25/9fe60.jpg');
+  });
+
+  test('without div.cover the cover prefers data-src, then src, of the wrap_img image', async () => {
     const withData =
       '<div class="wrap_img"><img data-src="https://mkcdn.mangakatana.com/c.jpg" src="/x.jpg"></div>';
     assert.equal(

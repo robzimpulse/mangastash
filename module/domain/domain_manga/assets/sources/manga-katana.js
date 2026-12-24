@@ -4,7 +4,7 @@
 //   "name": "Manga Katana",
 //   "baseUrl": "https://mangakatana.com",
 //   "iconUrl": "https://mangakatana.com/favicon.ico",
-//   "version": 2,
+//   "version": 3,
 //   "contract": 1,
 //   "hosts": ["mangakatana.com", "mkcdn.mangakatana.com"],
 //   "timeouts": { "images": 30000 }
@@ -92,7 +92,9 @@ const source = {
       }
       return null;
     };
-    const cover = doc.querySelector('div.wrap_img img');
+    // div.wrap_img holds the related-manga cards, whose <img src> is a 1x1 data:
+    // placeholder (issue #195); it stays as the fallback for older markup.
+    const cover = doc.querySelector('div.cover img') ?? doc.querySelector('div.wrap_img img');
 
     return {
       title: doc.querySelector('h1')?.textContent.trim() ?? null,

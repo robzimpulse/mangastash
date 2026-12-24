@@ -1311,6 +1311,30 @@ void main() {
       expect(cubit.state.isLoadingChapters, isFalse);
     });
 
+    test('a similar manga that a later page repeats stays once (#195)', () async {
+      final pages = [
+        const [Manga(id: 'slider'), Manga(id: 'p1')],
+        const [Manga(id: 'slider', author: 'Author'), Manga(id: 'p2')],
+      ];
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination(data: pages.removeAt(0), page: 1, hasNextPage: true),
+        ),
+      );
+      cubit = build();
+      addTearDown(cubit.close);
+
+      await cubit.initSimilarManga();
+      await cubit.nextSimilarManga();
+
+      expect(cubit.state.similarManga.map((e) => e.id), ['slider', 'p1', 'p2']);
+    });
+
     test('a superseded similar page is dropped (#216)', () async {
       final gate = Completer<Result<Pagination<Manga>>>();
       var call = 0;

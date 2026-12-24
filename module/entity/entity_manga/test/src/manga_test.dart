@@ -5,6 +5,7 @@
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
+import 'package:manga_service_drift/manga_service_drift.dart';
 
 void main() {
   test('Manga.from maps author and artist relationships separately (#131)', () {
@@ -56,5 +57,20 @@ void main() {
     final manga = Manga.from(data: data);
 
     expect(manga.artist, isNull);
+  });
+
+  // Issue #195: a source script once saved a 1x1 placeholder as the cover.
+  test('Manga.fromDrift reads a data: cover as no cover (#195)', () {
+    MangaDrift row(String? coverUrl) => MangaDrift(
+      id: 'm1',
+      coverUrl: coverUrl,
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
+    const cover = 'https://example.com/cover.jpg';
+    expect(Manga.fromDrift(row('data:image/gif;base64,R0lGOD')).coverUrl, null);
+    expect(Manga.fromDrift(row(cover)).coverUrl, cover);
+    expect(Manga.fromDrift(row(null)).coverUrl, null);
   });
 }

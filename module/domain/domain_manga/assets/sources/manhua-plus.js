@@ -4,7 +4,7 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 5,
+//   "version": 6,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com", "cdn.manhuaplus.com"],
 //   "timeouts": { "chapters": 60000, "images": 30000 }
@@ -55,7 +55,8 @@ const source = {
   // params = SearchMangaParameter.toJson(); absent fields arrive as null.
   // Browse (empty title) must hit the homepage: `?s=` renders WordPress's "You
   // searched for" page with zero cards, while the homepage (and /page/N/) lists
-  // manga in div.page-item-detail / div.slider__item cards.
+  // manga in div.page-item-detail / div.slider__item cards. A query needs
+  // post_type=wp-manga: without it the page shows widgets, no matches (#195).
   searchUrl(params, ctx) {
     // Same output as Dart's Uri.encodeQueryComponent: everything except
     // A-Z a-z 0-9 - . _ ~ is percent-encoded, a space becomes '+'.
@@ -67,13 +68,14 @@ const source = {
       return page > 1 ? `https://manhuaplus.com/page/${page}/` : 'https://manhuaplus.com/';
     }
     return page > 1
-      ? `https://manhuaplus.com/page/${page}/?s=${q}`
-      : `https://manhuaplus.com/?s=${q}`;
+      ? `https://manhuaplus.com/page/${page}/?s=${q}&post_type=wp-manga`
+      : `https://manhuaplus.com/?s=${q}&post_type=wp-manga`;
   },
 
-  // Two card templates, deduped by raw href (first wins): slider cards
-  // (div.slider__item > div.item__wrap) and archive cards (div.page-item-detail,
-  // which has no `.manga` class on this theme).
+  // Three card templates, deduped by raw href (first wins): slider cards
+  // (div.slider__item > div.item__wrap), archive cards (div.page-item-detail,
+  // which has no `.manga` class on this theme) and search result rows
+  // (div.c-tabs-item__content).
   search(doc, ctx) {
     const items = [];
     const seen = new Set();
@@ -109,8 +111,24 @@ const source = {
       });
     }
 
-    // Madara pagination: a wp-pagenavi `.next` link, or `a.next.page-numbers`.
+    for (const item of doc.querySelectorAll('div.c-tabs-item__content')) {
+      const link = item.querySelector('div.post-title a');
+      if (link === null) continue;
+      const href = link.getAttribute('href');
+      if (href === null || seen.has(href)) continue;
+      seen.add(href);
+      const cover = item.querySelector('div.tab-thumb img');
+      items.push({
+        title: link.textContent.trim(),
+        coverUrl: ctx.absUrl(source.firstFilled(cover)),
+        webUrl: ctx.absUrl(href),
+      });
+    }
+
+    // Madara pagination: the wp-pagenavi `a.nextpostslink` the site renders
+    // (issue #195), a `.next` link, or `a.next.page-numbers`.
     const hasNextPage =
+      doc.querySelector('a.nextpostslink') !== null ||
       doc.querySelector('a.next.page-numbers') !== null ||
       doc.querySelector('.wp-pagenavi .next') !== null;
     return { items, hasNextPage };

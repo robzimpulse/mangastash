@@ -35,7 +35,7 @@ describe('identity', () => {
       meta.iconUrl,
       'https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg',
     );
-    assert.equal(meta.version, 5);
+    assert.equal(meta.version, 6);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com', 'cdn.manhuaplus.com']);
     assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
@@ -51,18 +51,18 @@ describe('searchUrl', () => {
   test('maps title to Madara query', async () => {
     assert.equal(
       await runBlank(SCRIPT, 'searchUrl', { title: 'One Piece' }),
-      'https://manhuaplus.com/?s=One+Piece',
+      'https://manhuaplus.com/?s=One+Piece&post_type=wp-manga',
     );
     assert.equal(
       await runBlank(SCRIPT, 'searchUrl', { title: 'One Piece', page: 1 }),
-      'https://manhuaplus.com/?s=One+Piece',
+      'https://manhuaplus.com/?s=One+Piece&post_type=wp-manga',
     );
   });
 
   test('maps page 2 to paginated search path', async () => {
     assert.equal(
       await runBlank(SCRIPT, 'searchUrl', { title: 'One Piece', page: 2 }),
-      'https://manhuaplus.com/page/2/?s=One+Piece',
+      'https://manhuaplus.com/page/2/?s=One+Piece&post_type=wp-manga',
     );
   });
 
@@ -83,7 +83,7 @@ describe('searchUrl', () => {
   test('query is percent-encoded like Uri.encodeQueryComponent', async () => {
     assert.equal(
       await runBlank(SCRIPT, 'searchUrl', { title: "Tom & Jerry's (1+1)*!", page: 2 }),
-      'https://manhuaplus.com/page/2/?s=Tom+%26+Jerry%27s+%281%2B1%29%2A%21',
+      'https://manhuaplus.com/page/2/?s=Tom+%26+Jerry%27s+%281%2B1%29%2A%21&post_type=wp-manga',
     );
   });
 });
@@ -108,6 +108,39 @@ describe('search', () => {
     assert.equal(
       items[0].coverUrl,
       'https://manhuaplus.com/wp-content/uploads/2024/01/3-1-175x238.jpg',
+    );
+  });
+
+  // `/?s=<text>` renders widgets only; with post_type=wp-manga the site lists
+  // the matches as c-tabs-item__content rows (issue #195, live 2026-12).
+  test('parses search result rows', async () => {
+    const { items } = await page('search', 'search-results');
+    assert.deepEqual(items, [
+      {
+        title: 'Martial God Chat Group',
+        coverUrl: 'https://manhuaplus.com/wp-content/uploads/2022/03/Chat_grp-193x278.jpg',
+        webUrl: 'https://manhuaplus.com/manga/martial-god-chat-group/',
+      },
+      {
+        title: 'True Martial World',
+        coverUrl: 'https://manhuaplus.com/wp-content/uploads/2022/02/zhenwushijie-yuewenmanhua-193x278.jpg',
+        webUrl: 'https://manhuaplus.com/manga/true-martial-world/',
+      },
+    ]);
+  });
+
+  test('a search without a match gives an empty list', async () => {
+    assert.deepEqual(await page('search', 'search-no-match'), { items: [], hasNextPage: false });
+  });
+
+  test('a result row that is also a widget card is listed once', async () => {
+    const card = `<div class="slider__item"><div class="item__wrap"><div class="post-title">
+      <h4><a href="https://manhuaplus.com/manga/true-martial-world/">True Martial World</a></h4>
+      </div></div></div>`;
+    const { items } = await runPage(SCRIPT, 'search', card + fixture('search-results'));
+    assert.deepEqual(
+      items.map((i) => i.title),
+      ['True Martial World', 'Martial God Chat Group'],
     );
   });
 
@@ -158,6 +191,11 @@ describe('search', () => {
   test('hasNextPage true for a wp-pagenavi .next link', async () => {
     const html = '<div class="wp-pagenavi"><a class="nextpostslink next" href="/page/2/">Next</a></div>';
     assert.equal((await runPage(SCRIPT, 'search', html)).hasNextPage, true);
+  });
+
+  test('hasNextPage follows a.nextpostslink, the link the site renders', async () => {
+    assert.equal((await page('search', 'search-results')).hasNextPage, true);
+    assert.equal((await page('search', 'search-results-last-page')).hasNextPage, false);
   });
 });
 

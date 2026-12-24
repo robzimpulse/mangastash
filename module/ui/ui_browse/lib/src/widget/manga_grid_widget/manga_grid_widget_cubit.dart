@@ -14,6 +14,7 @@ import 'package:safe_bloc/safe_bloc.dart';
 
 import '../../search_manga_screen/search_manga_screen_cubit.dart';
 import '../../util/library_failure.dart';
+import '../../util/manga_pages.dart';
 import 'manga_grid_widget_state.dart';
 
 class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
@@ -144,7 +145,8 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
         final mangas = result.data.data ?? [];
         final hasNextPage = result.data.hasNextPage;
 
-        final allMangas = [...state.mangas, ...mangas].distinct();
+        final newMangas = state.mangas.newFrom(mangas);
+        final allMangas = [...state.mangas, ...newMangas];
 
         emit(
           state.copyWith(
@@ -159,7 +161,7 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
           ),
         );
 
-        final mangasInLibrary = mangas.where(
+        final mangasInLibrary = newMangas.where(
           (e) => state.libraryMangaIds.contains(e.id),
         );
         for (final manga in mangasInLibrary) {

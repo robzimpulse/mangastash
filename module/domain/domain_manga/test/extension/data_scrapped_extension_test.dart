@@ -1,4 +1,5 @@
-// Tests for ChapterScrappedExtension.convert date parsing (issue #251).
+// Tests for ChapterScrappedExtension.convert date parsing (issue #251) and
+// MangaScrappedExtension.convert placeholder covers (issue #195).
 //
 // Run with: fvm flutter test test/extension/data_scrapped_extension_test.dart
 import 'package:core_analytics/core_analytics.dart' as analytics;
@@ -10,6 +11,23 @@ import 'package:mocktail/mocktail.dart';
 class MockLogBox extends Mock implements analytics.LogBox {}
 
 void main() {
+  test('MangaScrapped.convert drops a data: cover, so a saved one stays', () async {
+    final logBox = MockLogBox();
+
+    final placeholder = await const MangaScrapped(
+      title: 'One Piece',
+      coverUrl: 'data:image/gif;base64,R0lGOD',
+    ).convert(logbox: logBox);
+    expect(placeholder.coverUrl, null);
+    expect(placeholder.toDrift.coverUrl.present, false);
+
+    final real = await const MangaScrapped(
+      title: 'One Piece',
+      coverUrl: 'https://example.com/cover.jpg',
+    ).convert(logbox: logBox);
+    expect(real.coverUrl, 'https://example.com/cover.jpg');
+  });
+
   group('ChapterScrappedExtension', () {
     late MockLogBox logBox;
 
