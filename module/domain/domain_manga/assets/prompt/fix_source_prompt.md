@@ -72,11 +72,11 @@ Before you change a selector, look at the real site. The app parses the DOM afte
 
 - Web fetch or browser tool: fetch each page below and inspect the rendered markup.
 - Shell: prefer headless Chrome, `chrome --headless --dump-dom --virtual-time-budget=10000 --user-agent="{{user_agent}}" <url>`. Use `curl -A "{{user_agent}}" -s <url>` only for raw HTML, and `curl -A "{{user_agent}}" -sI <url>` only for status codes and headers.
-- Neither: stop and ask the user to paste the page source (rendered DOM from DevTools → Elements → Copy outerHTML) of each page listed below.
+- Neither: ask the user for the page source of each page listed below, as in step 4 of "When a page has a human check".
 
 Always send this User-Agent, the one the app sends: `{{user_agent}}`. Sites (and Cloudflare) decide by User-Agent, so a probe with a different one can disagree with the app.
 
-`page_html` below is exactly what the app saw and stays the primary evidence; probe the live URL to confirm it and to see what truncation cut. If `page_html` is itself a challenge, rate-limit or verification page, the script is not at fault: say so in the Probe report, keep the selectors, and suggest Retry or an Issue draft.
+`page_html` below is exactly what the app saw and stays the primary evidence; probe the live URL to confirm it and to see what truncation cut. If `page_html` is itself a challenge, rate-limit or verification page, or `page_html` is empty and the error names a Cloudflare challenge, the script is not at fault. Say so and keep the selectors. For a check, ask the user to tap **Open Debug Browser** in the source editor, pass the check, and copy the fix prompt again. For a rate limit, suggest Retry.
 
 ## Pages to probe
 
@@ -95,9 +95,17 @@ Probe sequentially: at most about 15 page loads, at least 2 seconds apart. On HT
 - Human verification: a captcha, Turnstile, hCaptcha, age gate or login wall.
 - Error.
 
-Cloudflare: the app retries challenge pages by reloading, but it cannot solve them. Look for unchallenged listings (genre, archive, latest, sitemap). If the failing page is not reachable, keep the selectors, say so in the Probe report and draft an issue.
+## When a page has a human check
 
-Human verification: never solve or bypass it. Check whether the content is reachable without it; if not, keep the selectors and draft an issue.
+A block of your own probe does not mean that the app is blocked: the app is a real browser on the user's phone. Do not reject the site because of it. You must never solve or bypass a check yourself: only the user passes it.
+
+1. Look for a page with the same content and no check (genre, archive, latest, sitemap).
+2. If you have a visible browser that the user can also use, open the page there. Stop, ask the user to pass the check, and wait until they say that it is done. Ask before you write the reply of Rule 1. Then continue in the same browser, with its own User-Agent and within the budget above.
+3. If the check comes back after the user passed it, stop using that browser for this site. Do not try again in a loop, and do not hide that the browser is controlled.
+4. If you have no such browser, or it was refused, name all the pages you need in one message. Ask the user to open them in their normal browser and to paste the page source of each one (DevTools → Elements → Copy outerHTML).
+5. Draft an issue only if the user tells you that the page does not open in the app either (More → Settings → Advanced → Browser Tester), or if the site needs a login.
+
+Tell the user in your reply: the app does not share cookies with your browser. If **Test** in the source editor stops on a check, tap **Open Debug Browser** below the error, pass the check and close the page. If that button does not show, pass the check in the Browser Tester and run **Test** again.
 
 ## Evidence
 
@@ -105,7 +113,7 @@ Every selector you write must match markup you saw. Content rendered after DOMCo
 
 ## Issue draft
 
-Draft a GitHub issue when the site needs something the script contract cannot do: an XHR/JSON API the DOM does not expose, cookies or a login, a human check the user must solve in a visible webview, a new `ctx` helper, request pacing the app does not do, or anything else outside the contract.
+Draft a GitHub issue when the site needs something the script contract cannot do: an XHR/JSON API the DOM does not expose, a login, a new `ctx` helper, request pacing the app does not do, or anything else outside the contract.
 
 The draft is plain markdown (never a code block) with: title, site, affected pages/functions, what blocks you, the capability you need, and the probe evidence. Give the user a prefilled link, URL-encoded, with a short body:
 

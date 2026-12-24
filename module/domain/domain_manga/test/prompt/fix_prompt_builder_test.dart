@@ -438,6 +438,27 @@ void main() {
       expect(prompt, contains('<stack>\n\n</stack>'));
     });
 
+    test('real template asks the user to pass a human check (#310)', () {
+      for (final needle in const [
+        '## When a page has a human check',
+        'does not mean that the app is blocked',
+        'must never solve or bypass',
+        'do not hide',
+        'Open Debug Browser',
+        'Browser Tester',
+        'outerHTML',
+        '`page_html` is empty',
+      ]) {
+        expect(template, contains(needle), reason: needle);
+      }
+      for (final old in const [
+        'cannot solve them',
+        'a human check the user must solve',
+      ]) {
+        expect(template, isNot(contains(old)), reason: old);
+      }
+    });
+
     test('real template states the contract and the rules', () {
       for (final needle in const [
         '==MangaStashSource==',
