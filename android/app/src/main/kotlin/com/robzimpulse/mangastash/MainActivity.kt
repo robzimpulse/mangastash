@@ -45,10 +45,13 @@
  * reach into flutter_inappwebview_android 1.2.0-beta.3 internals
  * (`headlessInAppWebViewManager.webViews`, whose values are null for disposed
  * webviews, and the two `InAppWebView` fields named above); the Dart
- * side pins `flutter_inappwebview: ^6.2.0-beta.3` (core_network/pubspec.yaml). A plugin
- * bump that moves that field makes this channel log a warning and return
- * false — runaway scripts then can no longer be terminated, so re-verify
- * this channel on every plugin upgrade.
+ * side pins `flutter_inappwebview: ^6.2.0-beta.3` (core_network/pubspec.yaml). A
+ * renamed member is a compile error, and a missing `webViews` map logs a
+ * warning and returns false — runaway scripts then can no longer be
+ * terminated. A changed MEANING is silent: if `InAppWebView.dispose()` stops
+ * clearing `channelDelegate`, a closed page counts as open and the app can be
+ * killed again. Re-read that method and re-verify this channel on every
+ * plugin upgrade.
  */
 package com.robzimpulse.mangastash
 
@@ -67,20 +70,27 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    /** Headless webviews the Dart side is disposing; see the class doc. */
-    private val released: MutableSet<WebView> =
-        Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+    /**
+     * Process-wide, like the renderer: webviews of a finished activity can
+     * still be attached to it. Both sets hold their webviews weakly.
+     */
+    private companion object {
+        /** Headless webviews the Dart side is disposing; see the class doc. */
+        val released: MutableSet<WebView> =
+            Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
 
-    /** Webviews seen in the window, not yet closed; see the class doc. */
-    private val seen: MutableSet<WebView> =
-        Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+        /** Webviews seen in the window, not yet closed; see the class doc. */
+        val seen: MutableSet<WebView> =
+            Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A page leaves the window as soon as it is closed, so it must be seen
-        // while it is open. Android reports the end of a renderer about 100 ms
-        // after `terminate()`; the cleanup here also covers a page that is
-        // closed in that time.
+        // while it is open (a page closed before its first frame is not).
+        // Android reports the end of a renderer about 100 ms after
+        // `terminate()`; the cleanup here makes the risk for a page that is
+        // closed in that time smaller, it does not remove it.
         window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
             rememberWebViews(window.decorView)
             forgetClosedWebViews()
