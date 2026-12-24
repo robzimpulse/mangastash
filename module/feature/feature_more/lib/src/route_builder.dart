@@ -260,12 +260,13 @@ class MoreRouteBuilder extends BaseRouteBuilder {
         name: MoreRoutePath.reader,
         builder: (context, state) => ReaderScreen.create(locator: locator),
       ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: MoreRoutePath.security,
-        name: MoreRoutePath.security,
-        builder: (context, state) => SecurityScreen.create(locator: locator),
-      ),
+      if (AppLock.isSupported)
+        GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
+          path: MoreRoutePath.security,
+          name: MoreRoutePath.security,
+          builder: (context, state) => SecurityScreen.create(locator: locator),
+        ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: MoreRoutePath.statistic,
