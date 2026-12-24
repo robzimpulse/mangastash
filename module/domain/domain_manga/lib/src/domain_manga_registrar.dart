@@ -105,6 +105,7 @@ class DomainMangaRegistrar extends Registrar {
       () => JobManager(
         log: locator(),
         jobDao: locator(),
+        libraryDao: locator(),
         manager: locator(),
         getChapterUseCase: () => locator(),
         getMangaUseCase: () => locator(),

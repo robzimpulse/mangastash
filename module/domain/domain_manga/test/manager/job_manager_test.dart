@@ -1,6 +1,7 @@
 // Tests for JobManager: the job row records the source NAME (issue #220),
 // and the queue runs each job once, in order, safely across dispose (issue
-// #265), reader jobs first and never two at a time (issue #299). A job is pinned mid-execution by a GetAllChapterUseCase future the
+// #265), reader jobs first and never two at a time, and a finished chapter list
+// counts as a check of its library title (issue #299). A job is pinned mid-execution by a GetAllChapterUseCase future the
 // test controls (once the job completes, the manager's finally drains the row).
 //
 // Run: fvm flutter test test/manager/job_manager_test.dart
@@ -8,7 +9,15 @@ import 'dart:async';
 
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_analytics/core_analytics.dart' as analytics;
-import 'package:core_network/core_network.dart' show Result, Success;
+import 'package:core_network/core_network.dart'
+    show
+        DioException,
+        NetworkException,
+        PageLoadException,
+        RequestOptions,
+        Result,
+        SourceScriptException,
+        Success;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/src/manager/job_manager.dart';
 import 'package:domain_manga/src/use_case/chapter/get_all_chapter_use_case.dart';
@@ -52,6 +61,7 @@ void main() {
   late AppDatabase db;
   late JobDao jobDao;
   late MangaDao mangaDao;
+  late LibraryDao libraryDao;
   late MockGetAllChapterUseCase getAllChapterUseCase;
   late MockGetChapterUseCase getChapterUseCase;
   late MockImagesCacheManager imagesCacheManager;
@@ -68,6 +78,7 @@ void main() {
     db = AppDatabase(executor: MemoryExecutor());
     jobDao = JobDao(db);
     mangaDao = MangaDao(db);
+    libraryDao = LibraryDao(db);
 
     // _fetchAllChapter resolves the source from the JOINED manga row; seed
     // it so the job reaches the use case instead of failing early and
@@ -110,6 +121,7 @@ void main() {
     buildManager = () => JobManager(
       log: logBox,
       jobDao: jobDao,
+      libraryDao: libraryDao,
       manager: imagesCacheManager,
       listenSearchParameterUseCase: listenParameter,
       registry: registry,
@@ -300,6 +312,98 @@ void main() {
 
     expect(calls, ['m-1']);
   });
+
+  group('check time of a library title (#299)', () {
+    final source = mockScrapedSource(name: 'Asura Scans');
+    final lastCheck = DateTime.utc(2026);
+
+    setUp(() async {
+      await libraryDao.add('m-1');
+      await libraryDao.markChecked(mangaId: 'm-1', at: lastCheck);
+    });
+
+    Future<DateTime> checkedAt() async {
+      return (await db.select(db.libraryTables).getSingle()).updatedAt;
+    }
+
+    test('a finished chapter list counts as a check', () async {
+      final completers = holdJobs();
+      manager.prefetchChapters(mangaId: 'm-1', source: source);
+      await pump();
+      expect((await checkedAt()).isAtSameMomentAs(lastCheck), isTrue);
+
+      completers.first.complete(const []);
+      await pump();
+
+      expect((await checkedAt()).isAfter(lastCheck), isTrue);
+    });
+
+    test('a failed chapter list does not', () async {
+      final completers = holdJobs();
+      manager.prefetchChapters(mangaId: 'm-1', source: source);
+      await pump();
+
+      completers.first.completeError(Exception('page 1 failed'));
+      await pump();
+
+      expect(logMessages(), contains(startsWith('Failed execute job')));
+      expect((await checkedAt()).isAtSameMomentAs(lastCheck), isTrue);
+    });
+
+    test('a title removed during its job is not added again', () async {
+      final completers = holdJobs();
+      manager.prefetchChapters(mangaId: 'm-1', source: source);
+      await pump();
+
+      await libraryDao.remove('m-1');
+      completers.first.complete(const []);
+      await pump();
+
+      expect(await db.select(db.libraryTables).get(), isEmpty);
+      expect(logMessages(), contains(startsWith('Success execute job')));
+    });
+  });
+
+  // LogBoxBridge sends each log entry with an `error` as a crash report.
+  for (final (name, error, isReported) in [
+    (
+      'no connection',
+      NetworkException(cause: DioException(requestOptions: RequestOptions())),
+      false,
+    ),
+    (
+      'a page that did not load',
+      PageLoadException('https://a.b', 'offline'),
+      false,
+    ),
+    (
+      'a script page that did not load',
+      const SourceScriptException(
+        function: 'chapters',
+        message: 'offline',
+        loadFailed: true,
+      ),
+      false,
+    ),
+    ('another failure', Exception('page 1 failed'), true),
+  ]) {
+    test('$name: crash report $isReported (#299)', () async {
+      final completers = holdJobs();
+      manager.prefetchChapters(
+        mangaId: 'm-1',
+        source: mockScrapedSource(name: 'Asura Scans'),
+      );
+      await pump();
+      completers.first.completeError(error);
+      await pump();
+
+      final entry = logBox.storage.liveStorage.data
+          .whereType<analytics.LogEntryModel>()
+          .singleWhere((e) => e.message.startsWith('Failed execute job'));
+      expect(entry.error, isReported ? '$error' : isNull);
+      expect(entry.extra?['error'], isReported ? isNull : '$error');
+    });
+  }
 
   test('a manga update during a job runs it once (#265)', () async {
     final ids = <String>[];

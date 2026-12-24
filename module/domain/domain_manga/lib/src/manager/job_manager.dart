@@ -8,6 +8,9 @@
 // puts reader jobs (a chapter, its images) before library jobs; one that comes
 // in while another job runs waits for the end of that job (issue #299).
 //
+// A finished chapter list is recorded as the last check of its library title;
+// LibraryUpdateManager reads that time (issue #299).
+//
 // Usage: resolved from the locator as PrefetchMangaUseCase,
 // PrefetchChapterUseCase, ListenPrefetchUseCase, ListenJobUseCase and
 // CancelJobUseCase; `dispose()` on teardown.
@@ -52,6 +55,7 @@ class JobManager
   final SourceRegistry _registry;
   final ImagesCacheManager _manager;
   final JobDao _jobDao;
+  final LibraryDao _libraryDao;
   final LogBox _log;
 
   final Map<String, Future> _ongoingFuture = {};
@@ -65,6 +69,7 @@ class JobManager
   JobManager({
     required this._log,
     required this._jobDao,
+    required this._libraryDao,
     required this._manager,
     required this._listenSearchParameterUseCase,
     required this._registry,
@@ -153,11 +158,21 @@ class JobManager
         name: runtimeType.toString(),
       );
     } catch (error, stackTrace) {
+      // LogBoxBridge sends an entry with an error as a crash report. A lost
+      // connection is not a fault of the app, and an update fails once per
+      // title (issue #299).
+      final isConnectionError =
+          error is NetworkException ||
+          error is PageLoadException ||
+          isTransientLoadError(error);
       _log.log(
         'Failed execute job ${job.id} - ${job.type}',
-        error: error,
-        stackTrace: stackTrace,
-        extra: job.toExtra(),
+        error: isConnectionError ? null : error,
+        stackTrace: isConnectionError ? null : stackTrace,
+        extra: {
+          ...job.toExtra(),
+          if (isConnectionError) 'error': error.toString(),
+        },
         name: runtimeType.toString(),
       );
     } finally {
@@ -250,6 +265,7 @@ class JobManager
       ),
       useCache: false,
     );
+    await _libraryDao.markChecked(mangaId: mangaId, at: DateTime.timestamp());
   }
 
   Future<void> _fetchImage(JobModel job) async {

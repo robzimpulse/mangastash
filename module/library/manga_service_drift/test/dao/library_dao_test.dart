@@ -66,6 +66,57 @@ void main() {
       expect(rows.where((e) => e.mangaId == id), hasLength(1));
     });
 
+    group('chapter check (#299)', () {
+      setUp(() async {
+        await libraryDao.remove('manga_6');
+        await libraryDao.remove('manga_8');
+        for (final (id, hour) in [
+          ('manga_0', 10),
+          ('manga_2', 8),
+          ('manga_4', 12),
+        ]) {
+          await libraryDao.markChecked(
+            mangaId: id,
+            at: DateTime.utc(2026, 12, 25, hour),
+          );
+        }
+      });
+
+      test('due titles, longest ago first', () async {
+        final due = await libraryDao.dueForCheck(
+          before: DateTime.utc(2026, 12, 25, 10),
+        );
+
+        expect(due.map((e) => e.id), ['manga_2', 'manga_0']);
+      });
+
+      test('a title outside the library is not added', () async {
+        final rows = await db.select(db.libraryTables).get();
+
+        await libraryDao.markChecked(
+          mangaId: 'manga_1',
+          at: DateTime.utc(2026, 12, 25, 13),
+        );
+
+        expect(await db.select(db.libraryTables).get(), rows);
+      });
+
+      test('a check keeps the time when the title was added', () async {
+        Future<DateTime> createdAt() async {
+          final rows = await db.select(db.libraryTables).get();
+          return rows.firstWhere((e) => e.mangaId == 'manga_0').createdAt;
+        }
+
+        final before = await createdAt();
+        await libraryDao.markChecked(
+          mangaId: 'manga_0',
+          at: DateTime.utc(2027),
+        );
+
+        expect(await createdAt(), before);
+      });
+    });
+
     group('Get Library', () {
       test('With Non Empty Tags', () async {
         for (final manga in mangas) {
