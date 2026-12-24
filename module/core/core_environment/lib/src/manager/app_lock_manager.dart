@@ -139,7 +139,7 @@ class AppLockManager
   void _lock() {
     _add(isLocked: true);
     // The passcode page of older Android is a leave during the question. Only
-    // an answer of `systemCanceled` shows that the user really left.
+    // the answer shows whether the user really left, see `unlockApp`.
     if (_isAsking) {
       _hasLeftWhileAsking = true;
     } else {
@@ -172,6 +172,8 @@ class AppLockManager
   Future<void> updateAppLock({required bool isEnabled}) async {
     if (isEnabled == _appLock.value.isEnabled || _isAsking) return;
     if (isEnabled && await _ask('Turn on the app lock') != null) return;
+    // One that never reported its end must not cover the first leave.
+    _ownWindows.clear();
     // Publish before the write, so that leaving the app now already locks it.
     _add(isEnabled: isEnabled);
     _updatePreview();
@@ -188,9 +190,12 @@ class AppLockManager
       // Without a passcode nobody can answer, and the phone is open anyway.
       case null || LocalAuthExceptionCode.noCredentialsSet:
         _add(isLocked: false);
-      case LocalAuthExceptionCode.userCanceled:
+      // Android also reports the display going off as a cancel of the user, who
+      // cannot cancel while the app is away.
+      case LocalAuthExceptionCode.userCanceled when !_isAway:
         break;
-      case LocalAuthExceptionCode.systemCanceled:
+      case LocalAuthExceptionCode.userCanceled ||
+          LocalAuthExceptionCode.systemCanceled:
         if (!_hasLeftWhileAsking) return;
         _hasAsked = false;
         if (_state == AppLifecycleState.resumed) _askOnce();
@@ -201,6 +206,9 @@ class AppLockManager
         _add(failure: () => AppLockFailure.other);
     }
   }
+
+  bool get _isAway =>
+      _state == AppLifecycleState.hidden || _state == AppLifecycleState.paused;
 
   /// Asks when this start or return did not ask yet.
   void _askOnce() {

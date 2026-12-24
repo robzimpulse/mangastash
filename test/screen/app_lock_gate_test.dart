@@ -152,6 +152,26 @@ void main() {
     semantics.dispose();
   });
 
+  for (final isBefore in [true, false]) {
+    testWidgets('a message from ${isBefore ? 'before' : 'after'} the lock is '
+        'not on the lock page', (tester) async {
+      await pumpApp(tester);
+      void show() => tester
+          .element(find.text('First page', skipOffstage: false))
+          .showSnackBar(message: 'Failed to add a title');
+
+      if (isBefore) show();
+      await tester.pump();
+      await change(tester, locked);
+      if (!isBefore) show();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(title, findsOneWidget);
+      expect(find.text('Failed to add a title'), findsNothing);
+    });
+  }
+
   testWidgets('covered shows the icon alone and keeps the focus', (
     tester,
   ) async {

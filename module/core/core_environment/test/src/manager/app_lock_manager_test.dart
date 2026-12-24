@@ -392,6 +392,21 @@ void main() {
       expect(manager.appLockStream.value.isLocked, true);
     });
 
+    test('a window from before the lock was on covers nothing', () async {
+      final manager = await create();
+      unawaited(manager.runOwnWindow(() => window.future));
+      await send(AppLifecycleState.paused);
+      await send(AppLifecycleState.resumed);
+      final change = manager.updateAppLock(isEnabled: true);
+      await pumpEventQueue();
+      await authentication.answer(true);
+      await change;
+
+      await send(AppLifecycleState.paused);
+
+      expect(manager.appLockStream.value.isLocked, true);
+    });
+
     test('a clock that goes back locks', () async {
       final manager = await createUnlocked();
       unawaited(manager.runOwnWindow(() => window.future));
@@ -506,7 +521,9 @@ void main() {
     test('a cancel on the passcode page does not ask again', () async {
       final manager = await create(isEnabled: true);
 
+      // Android 7 gives the answer of its passcode page on the way back.
       await send(AppLifecycleState.paused);
+      await send(AppLifecycleState.inactive);
       await authentication.failWith(LocalAuthExceptionCode.userCanceled);
       await send(AppLifecycleState.resumed);
 
@@ -514,17 +531,24 @@ void main() {
       expect(authentication.questions, [unlock]);
     });
 
-    test('leaving during the question asks again after the return', () async {
-      final manager = await create(isEnabled: true);
+    // Android calls it a cancel of the user when the display goes off.
+    for (final code in [
+      LocalAuthExceptionCode.systemCanceled,
+      LocalAuthExceptionCode.userCanceled,
+    ]) {
+      test('leaving during the question asks again after the return, '
+          '${code.name}', () async {
+        final manager = await create(isEnabled: true);
 
-      await send(AppLifecycleState.paused);
-      await authentication.failWith(LocalAuthExceptionCode.systemCanceled);
-      expect(authentication.questions, [unlock]);
-      await send(AppLifecycleState.resumed);
+        await send(AppLifecycleState.paused);
+        await authentication.failWith(code);
+        expect(authentication.questions, [unlock]);
+        await send(AppLifecycleState.resumed);
 
-      expect(manager.appLockStream.value.isLocked, true);
-      expect(authentication.questions, [unlock, unlock]);
-    });
+        expect(manager.appLockStream.value.isLocked, true);
+        expect(authentication.questions, [unlock, unlock]);
+      });
+    }
 
     test('the same when the answer arrives after the return', () async {
       await create(isEnabled: true);

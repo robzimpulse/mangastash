@@ -99,26 +99,30 @@ class _LockPage extends StatelessWidget {
       data: _theme,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: Scaffold(
-          backgroundColor: BrandColors.navy,
-          resizeToAvoidBottomInset: false,
-          body: Center(
-            child: Column(
-              children: [
-                const Spacer(),
-                const Image(
-                  image: AssetImage('assets/branding/splash_mark.png'),
-                  width: _markSize,
-                  height: _markSize,
-                ),
-                Expanded(
-                  // A Builder, or the texts get the theme of the app, which
-                  // is dark text in light mode.
-                  child: appLock.isLocked
-                      ? Builder(builder: _texts)
-                      : const SizedBox.shrink(),
-                ),
-              ],
+        // Without its own messenger, the Scaffold shows the messages of the app,
+        // and they can name a title.
+        child: ScaffoldMessenger(
+          child: Scaffold(
+            backgroundColor: BrandColors.navy,
+            resizeToAvoidBottomInset: false,
+            body: Center(
+              child: Column(
+                children: [
+                  const Spacer(),
+                  const Image(
+                    image: AssetImage('assets/branding/splash_mark.png'),
+                    width: _markSize,
+                    height: _markSize,
+                  ),
+                  Expanded(
+                    // A Builder, or the texts get the theme of the app, which
+                    // is dark text in light mode.
+                    child: appLock.isLocked
+                        ? Builder(builder: _texts)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
