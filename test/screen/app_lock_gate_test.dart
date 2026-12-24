@@ -35,10 +35,16 @@ void main() {
   late GoRouter router;
   late int presses;
 
-  Future<void> pumpApp(WidgetTester tester, {AppLock value = unlocked}) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    AppLock value = unlocked,
+    ThemeMode themeMode = ThemeMode.light,
+  }) async {
     appLock.subject.add(value);
     await tester.pumpWidget(
       MaterialApp.router(
+        darkTheme: appDarkTheme(),
+        themeMode: themeMode,
         routerConfig: router,
         builder: (_, child) => AppLockGate(
           listenAppLockUseCase: appLock,
@@ -305,6 +311,26 @@ void main() {
       await tester.tap(unlock);
       expect(appLock.unlocks, 1);
       expect(tester.getCenter(title).dx, size.width / 2);
+    });
+  }
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('the texts can be read, app theme ${mode.name}', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(
+        tester,
+        value: const AppLock(
+          isEnabled: true,
+          isLocked: true,
+          failure: AppLockFailure.other,
+        ),
+        themeMode: mode,
+      );
+
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
     });
   }
 

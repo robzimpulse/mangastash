@@ -112,8 +112,10 @@ class _LockPage extends StatelessWidget {
                   height: _markSize,
                 ),
                 Expanded(
+                  // A Builder, or the texts get the theme of the app, which
+                  // is dark text in light mode.
                   child: appLock.isLocked
-                      ? _texts(context)
+                      ? Builder(builder: _texts)
                       : const SizedBox.shrink(),
                 ),
               ],
