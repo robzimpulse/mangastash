@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
 import '../util/library_failure.dart';
+import '../util/manga_pages.dart';
 import 'browse_manga_screen_state.dart';
 
 class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
@@ -191,7 +192,8 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
         final mangas = result.data.data ?? [];
         final hasNextPage = result.data.hasNextPage;
 
-        final allMangas = [...state.mangas, ...mangas].distinct();
+        final newMangas = state.mangas.newFrom(mangas);
+        final allMangas = [...state.mangas, ...newMangas];
 
         emit(
           state.copyWith(
@@ -206,7 +208,7 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
           ),
         );
 
-        final mangasInLibrary = mangas.where(
+        final mangasInLibrary = newMangas.where(
           (e) => state.libraryMangaIds.contains(e.id),
         );
         for (final manga in mangasInLibrary) {

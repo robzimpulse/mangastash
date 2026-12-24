@@ -276,10 +276,12 @@ void main() {
 
   group('MangaGridWidgetCubit.init/next (issues #122 & #123)', () {
     late MockSearchMangaUseCase searchMangaUseCase;
+    late MockPrefetchChapterUseCase prefetchChapterUseCase;
     late MangaGridWidgetCubit cubit;
 
     setUp(() {
       searchMangaUseCase = MockSearchMangaUseCase();
+      prefetchChapterUseCase = MockPrefetchChapterUseCase();
       when(
         () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
       ).thenAnswer((_) async {});
@@ -301,7 +303,7 @@ void main() {
         searchMangaUseCase: searchMangaUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
-        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        prefetchChapterUseCase: prefetchChapterUseCase,
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         addToLibraryUseCase: MockAddToLibraryUseCase(),
       );
@@ -324,6 +326,36 @@ void main() {
         expect(cubit.state.error, isA<Exception>());
       },
     );
+
+    test('a manga that a later page repeats stays once (#195)', () async {
+      final pages = [
+        const [Manga(id: 'slider'), Manga(id: 'p1')],
+        const [Manga(id: 'slider', author: 'Author'), Manga(id: 'p2')],
+      ];
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination(data: pages.removeAt(0), page: 1, hasNextPage: true),
+        ),
+      );
+      cubit.emit(cubit.state.copyWith(libraryMangaIds: {'slider'}));
+
+      await cubit.init();
+      await cubit.next();
+
+      expect(cubit.state.mangas.map((e) => e.id), ['slider', 'p1', 'p2']);
+      // One set of chapter jobs, not one for each page.
+      verify(
+        () => prefetchChapterUseCase.prefetchChapters(
+          mangaId: 'slider',
+          source: any(named: 'source'),
+        ),
+      ).called(1);
+    });
 
     test('next resets isPagingNextPage when the fetch throws (#122)', () async {
       cubit.emit(cubit.state.copyWith(hasNextPage: true));

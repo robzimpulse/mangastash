@@ -35,8 +35,8 @@
 /// [HeadlessWebviewManager._createWebview],
 /// the single choke point for settings. A script's declared `hosts` are not
 /// enforced (issue #195): a page can already navigate only within its own
-/// scheme+host, and blocking other hosts would break pages that load their
-/// files from them.
+/// scheme+host (and to Cloudflare's challenge host), and blocking other hosts
+/// would break pages that load their files from them.
 /// Script runs register only the `sourceResult`/`sourceError` JS handlers.
 /// Usage: resolve via the locator (`HeadlessWebviewUseCase` /
 /// `RunSourceScriptUseCase`, both aliased by `CoreNetworkRegistrar`). Tests
