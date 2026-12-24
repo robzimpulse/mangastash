@@ -1,7 +1,8 @@
 /// Widget tests for SourceEditorScreen (issue #115, spec §10/§10.1): the
 /// editor field's smart-punctuation settings, Test (script errors with their
 /// line, validation failures, header parse errors), Copy fix prompt (runs a
-/// capturing Test first when there is no page HTML yet), Paste answer, Save
+/// capturing Test first when there is no page HTML yet), Open Debug Browser
+/// after a Cloudflare page (issue #310), Paste answer, Save
 /// (rejections as a banner, failing-test confirmation), Reset to built-in and
 /// the missing-source error state.
 ///
@@ -26,6 +27,10 @@ class _MockSourceRegistry extends Mock implements SourceRegistry {}
 
 class _MockRunner extends Mock implements RunSourceScriptUseCase {}
 
+class _MockRecrawl extends Mock implements RecrawlUseCase {}
+
+class _FakeContext extends Fake implements BuildContext {}
+
 /// Counts editor-to-cubit pushes and throws past [limit]: a feedback loop
 /// between the text controller and the cubit (the iOS freeze) then fails the
 /// test with an error instead of spinning the microtask queue forever.
@@ -37,6 +42,7 @@ class _CountingCubit extends SourceEditorScreenCubit {
     required super.registry,
     required super.runner,
     required super.promptBuilder,
+    required super.recrawlUseCase,
   });
 
   static const int limit = 500;
@@ -91,15 +97,19 @@ const Map<String, Object> _oneCard = {
 void main() {
   late _MockSourceRegistry registry;
   late _MockRunner runner;
+  late _MockRecrawl recrawl;
   late BehaviorSubject<List<SourceEntry>> entries;
   late List<String> calls;
   late String? clipboardText;
   late String? copiedText;
   SourceEditorScreenCubit? cubit;
 
+  setUpAll(() => registerFallbackValue(_FakeContext()));
+
   setUp(() {
     registry = _MockSourceRegistry();
     runner = _MockRunner();
+    recrawl = _MockRecrawl();
     entries = BehaviorSubject.seeded([_entry(SourceStatus.modified)]);
     calls = [];
     clipboardText = null;
@@ -198,6 +208,7 @@ void main() {
                 'FN={{function}} ERR={{error}} STACK={{stack}} URL={{url}}',
         userAgent: () => 'UA',
       ),
+      recrawlUseCase: recrawl,
     );
     cubit = created;
     await tester.pumpWidget(
@@ -1008,5 +1019,116 @@ void main() {
 
     expect(calls, ['runOnPage']);
     expect(find.textContaining('no text'), findsOneWidget);
+  });
+
+  group('a Cloudflare page (#310)', () {
+    const blocked = 'https://asurascans.com/browse';
+
+    /// Makes the visible page stay open until [gate] completes.
+    void stubVisit([Completer<void>? gate]) {
+      when(
+        () => recrawl.execute(
+          context: any(named: 'context'),
+          url: any(named: 'url'),
+        ),
+      ).thenAnswer((_) async => gate?.future);
+    }
+
+    int pageRuns() => calls.where((call) => call == 'runOnPage').length;
+
+    testWidgets('offers Open Debug Browser with the blocked URL', (
+      tester,
+    ) async {
+      stubVisit();
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+
+      await tapText(tester, 'Test');
+      expect(find.textContaining('Cloudflare challenge page'), findsOneWidget);
+      await tapText(tester, 'Open Debug Browser');
+
+      verify(
+        () => recrawl.execute(context: any(named: 'context'), url: blocked),
+      ).called(1);
+    });
+
+    testWidgets('runs Test once, with the current text, after the visit', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final edited = _code(body: 'const source = { edited: true };');
+      stubVisit(gate);
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+
+      await tapText(tester, 'Open Debug Browser');
+      editorField(tester).controller!.text = edited;
+      await pumpFrames(tester);
+      expect(pageRuns(), 1);
+
+      gate.complete();
+      await pumpFrames(tester);
+
+      expect(pageRuns(), 2);
+      expect(cubit!.state.lastRun!.code, edited);
+      // Still blocked: the user decides again, nothing loops.
+      expect(find.text('Open Debug Browser'), findsOneWidget);
+    });
+
+    testWidgets('a passed check shows the result', (tester) async {
+      final gate = Completer<void>();
+      stubVisit(gate);
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+      await tapText(tester, 'Open Debug Browser');
+
+      stubPage(value: _oneCard);
+      gate.complete();
+      await pumpFrames(tester);
+
+      expect(find.text('Valid — 1 item'), findsOneWidget);
+      expect(find.text('Open Debug Browser'), findsNothing);
+    });
+
+    testWidgets('no Test runs when the screen closed during the visit', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      stubVisit(gate);
+      stubPage(error: CloudflareChallengeException(blocked));
+      await pumpScreen(tester);
+      await tapText(tester, 'Test');
+      await tapText(tester, 'Open Debug Browser');
+
+      // The subject lives outside the test's fake clock, so must the close.
+      await tester.runAsync(() => cubit!.close());
+      gate.complete();
+      await pumpFrames(tester);
+
+      expect(pageRuns(), 1);
+    });
+
+    for (final error in [
+      const SourceScriptException(
+        function: 'search',
+        message: 'x is null',
+        url: blocked,
+      ),
+      FailedParsingHtmlException(blocked),
+    ]) {
+      testWidgets('${error.runtimeType} does not offer the browser', (
+        tester,
+      ) async {
+        stubPage(error: error);
+        await pumpScreen(tester);
+
+        await tapText(tester, 'Test');
+
+        expect(cubit!.state.lastRun!.failed, isTrue);
+        expect(find.text('Open Debug Browser'), findsNothing);
+      });
+    }
   });
 }

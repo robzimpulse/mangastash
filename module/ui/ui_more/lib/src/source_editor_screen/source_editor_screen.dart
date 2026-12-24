@@ -1,8 +1,9 @@
 // SourceEditorScreen: edits one JavaScript source (issue #115, spec §10/§10.1).
 // Shows the locked source name read-only, a Test bar (function + search term
 // or URL input), the toolbar (Test, Copy fix prompt, Paste answer), the last
-// Test result and a plain monospace editor (no syntax highlighting, so long
-// scripts stay fast). Save lives in the app bar and asks
+// Test result (with `Open Debug Browser` when a Cloudflare check stopped it)
+// and a plain monospace editor (no syntax highlighting, so long scripts stay
+// fast). Save lives in the app bar and asks
 // `Test is failing. Save anyway?` after a failing Test; save errors show as a
 // banner above the editor. The overflow menu offers `Reset to built-in` for
 // modified / update-available sources and `View new version` (read-only
@@ -59,6 +60,7 @@ class SourceEditorScreen extends StatefulWidget {
           registry: locator(),
           runner: locator(),
           promptBuilder: locator(),
+          recrawlUseCase: locator(),
         );
       },
       child: const SourceEditorScreen(),
@@ -244,7 +246,13 @@ class _SourceEditorScreenState extends State<SourceEditorScreen> {
           ],
           if (lastRun != null) ...[
             const SizedBox(height: 12),
-            TestResultPanel(run: lastRun),
+            TestResultPanel(
+              run: lastRun,
+              onOpenBrowser:
+                  state.isRunning
+                      ? null
+                      : (url) => _cubit.passCheck(context: context, url: url),
+            ),
           ],
           if (saveError != null) ...[
             const SizedBox(height: 12),
