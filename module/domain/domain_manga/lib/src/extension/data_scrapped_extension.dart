@@ -8,7 +8,7 @@ extension MangaScrappedExtension on MangaScrapped {
     return Manga(
       id: id,
       title: title,
-      coverUrl: coverUrl,
+      coverUrl: Manga.coverOrNull(coverUrl),
       author: author,
       status: status,
       description: description,

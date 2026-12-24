@@ -79,11 +79,20 @@ class Manga extends Equatable {
     );
   }
 
+  /// [url] when it can be a real cover, null for a `data:` placeholder.
+  ///
+  /// Lazy-loading sites put a 1x1 `data:` image in `src`; saved as a cover it
+  /// hides the real one (issue #195). Use it wherever a cover comes from a
+  /// source script or from a stored row.
+  static String? coverOrNull(String? url) {
+    return url != null && url.startsWith('data:') ? null : url;
+  }
+
   factory Manga.fromDrift(MangaDrift manga, {List<TagDrift> tags = const []}) {
     return Manga(
       id: manga.id,
       title: manga.title,
-      coverUrl: manga.coverUrl,
+      coverUrl: coverOrNull(manga.coverUrl),
       author: manga.author,
       artist: manga.artist,
       status: manga.status,

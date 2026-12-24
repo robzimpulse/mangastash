@@ -133,6 +133,71 @@ void main() {
     ).called(1);
   });
 
+  // Issue #195: a saved 1x1 placeholder made the manga look complete, so its
+  // detail page was never read again and the blank cover stayed.
+  group('saved placeholder cover', () {
+    setUp(() {
+      when(() => mangaDao.search(ids: any(named: 'ids'))).thenAnswer(
+        (_) async => [
+          MangaModel(
+            manga: MangaDrift(
+              id: _mangaId,
+              title: 'One Piece',
+              author: 'Oda',
+              description: 'Pirates',
+              coverUrl: 'data:image/gif;base64,R0lGOD',
+              webUrl: _mangaUrl,
+              source: 'Manga Katana',
+              createdAt: DateTime(2026),
+              updatedAt: DateTime(2026),
+            ),
+            tags: [
+              TagDrift(
+                id: 1,
+                name: 'Action',
+                createdAt: DateTime(2026),
+                updatedAt: DateTime(2026),
+              ),
+            ],
+          ),
+        ],
+      );
+    });
+
+    test('reads the detail page again and saves the real cover', () async {
+      when(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer(
+        (_) async => const MangaScrapped(
+          title: 'One Piece',
+          coverUrl: 'https://scraped.example.com/cover.jpg',
+        ),
+      );
+
+      await useCase.execute(source: source, mangaId: _mangaId);
+
+      final saved =
+          verify(
+                () => mangaDao.adds(values: captureAny(named: 'values')),
+              ).captured.single
+              as Map<MangaTablesCompanion, List<String>>;
+      expect(
+        saved.keys.single.coverUrl.value,
+        'https://scraped.example.com/cover.jpg',
+      );
+    });
+
+    test('gives an error, not a crash, when the page does not load', () async {
+      when(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async => throw Exception('offline'));
+
+      final result = await useCase.execute(source: source, mangaId: _mangaId);
+
+      expect(result, isA<Error<Manga>>());
+    });
+  });
+
   // Issue #206: a manga whose stored webUrl lives on a host the source no
   // longer serves is frozen — only stored data is served and nothing scrapes.
   group('moved source', () {
