@@ -88,8 +88,12 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
 
   /// Library titles whose chapters were last checked at [before] or earlier,
   /// longest ago first. The check time is `updated_at`; a new title starts
-  /// with the time when it was added (issue #299).
-  Future<List<MangaDrift>> dueForCheck({required DateTime before}) {
+  /// with the time when it was added (issue #299). A check time after [now]
+  /// comes from a wrong device clock, so that title is due too.
+  Future<List<MangaDrift>> dueForCheck({
+    required DateTime before,
+    required DateTime now,
+  }) {
     final selector =
         select(libraryTables).join([
             innerJoin(
@@ -97,7 +101,10 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
               mangaTables.id.equalsExp(libraryTables.mangaId),
             ),
           ])
-          ..where(libraryTables.updatedAt.isSmallerOrEqualValue(before))
+          ..where(
+            libraryTables.updatedAt.isSmallerOrEqualValue(before) |
+                libraryTables.updatedAt.isBiggerThanValue(now),
+          )
           ..orderBy([OrderingTerm.asc(libraryTables.updatedAt)]);
     return selector.map((row) => row.readTable(mangaTables)).get();
   }

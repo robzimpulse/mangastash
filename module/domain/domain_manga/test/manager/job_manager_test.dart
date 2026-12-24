@@ -1,8 +1,9 @@
 // Tests for JobManager: the job row records the source NAME (issue #220),
 // and the queue runs each job once, in order, safely across dispose (issue
 // #265), reader jobs first and never two at a time, and a finished chapter list
-// counts as a check of its library title (issue #299). A job is pinned mid-execution by a GetAllChapterUseCase future the
-// test controls (once the job completes, the manager's finally drains the row).
+// counts as a check of its library title (issue #299). A job is pinned
+// mid-execution by a GetAllChapterUseCase future the test controls (once the
+// job completes, the manager's finally drains the row).
 //
 // Run: fvm flutter test test/manager/job_manager_test.dart
 import 'dart:async';
@@ -53,6 +54,16 @@ class _StuckJobDao extends JobDao {
 
   @override
   Future<void> remove(int id) => Future.error(StateError('cannot remove'));
+}
+
+/// A queue that cannot store a job, for example because the disk is full.
+class _FullJobDao extends JobDao {
+  _FullJobDao(super.db);
+
+  @override
+  Future<void> add(JobTablesCompanion value) {
+    return Future.error(StateError('disk full'));
+  }
 }
 
 void main() {
@@ -279,6 +290,23 @@ void main() {
     await pump();
 
     expect(calls, ['m-1', 'c-1']);
+  });
+
+  // An unhandled error is a fatal crash report, one for each title of an
+  // update that nobody started by hand.
+  test('a job that cannot be stored is logged (#299)', () async {
+    await manager.dispose();
+    jobDao = _FullJobDao(db);
+    manager = buildManager();
+
+    manager.prefetchChapters(
+      mangaId: 'm-1',
+      source: mockScrapedSource(name: 'Asura Scans'),
+    );
+    await pump();
+
+    expect(logMessages(), ['Failed to add a job to the queue']);
+    expect(await manager.upcomingJobLength.first, 0);
   });
 
   test('a job added while the last one ends runs (#299)', () async {

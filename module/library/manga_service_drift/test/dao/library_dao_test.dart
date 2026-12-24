@@ -85,9 +85,21 @@ void main() {
       test('due titles, longest ago first', () async {
         final due = await libraryDao.dueForCheck(
           before: DateTime.utc(2026, 12, 25, 10),
+          now: DateTime.utc(2026, 12, 25, 12),
         );
 
         expect(due.map((e) => e.id), ['manga_2', 'manga_0']);
+      });
+
+      // The device clock was ahead during the check. Without this rule the
+      // title waits until the real time passes that check.
+      test('a title with a check time in the future is due', () async {
+        final due = await libraryDao.dueForCheck(
+          before: DateTime.utc(2026, 12, 25, 6),
+          now: DateTime.utc(2026, 12, 25, 11),
+        );
+
+        expect(due.map((e) => e.id), ['manga_4']);
       });
 
       test('a title outside the library is not added', () async {

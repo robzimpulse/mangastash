@@ -133,6 +133,7 @@ class LibraryUpdateManager
     try {
       final titles = await _libraryDao.dueForCheck(
         before: now.subtract(_setting.value.interval.duration),
+        now: now,
       );
       if (_isOff) return;
 

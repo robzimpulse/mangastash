@@ -279,10 +279,21 @@ class JobManager
 
   void _ensureExecuted({required Future<void> future}) {
     final id = Uuid().v4();
-    _ongoingFuture[id] = future.whenComplete(() {
-      _ongoingFuture.remove(id);
-      _emitUpcomingJobCount();
-    });
+    _ongoingFuture[id] = future
+        .catchError((Object error, StackTrace stackTrace) {
+          // The callers do not wait for the row, so nobody else can handle
+          // this (issue #299).
+          _log.log(
+            'Failed to add a job to the queue',
+            error: error,
+            stackTrace: stackTrace,
+            name: runtimeType.toString(),
+          );
+        })
+        .whenComplete(() {
+          _ongoingFuture.remove(id);
+          _emitUpcomingJobCount();
+        });
     _emitUpcomingJobCount();
   }
 

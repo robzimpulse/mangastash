@@ -68,7 +68,10 @@ class _BrokenLibraryDao extends LibraryDao {
   _BrokenLibraryDao(super.db);
 
   @override
-  Future<List<MangaDrift>> dueForCheck({required DateTime before}) async {
+  Future<List<MangaDrift>> dueForCheck({
+    required DateTime before,
+    required DateTime now,
+  }) async {
     throw StateError('database closed');
   }
 }
