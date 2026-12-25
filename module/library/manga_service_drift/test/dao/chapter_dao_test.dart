@@ -910,6 +910,18 @@ void main() {
       expect(await neighbours('x', previous, 1), isEmpty);
     });
 
+    test('the lowest id is used when the group lacks a number', () async {
+      await seed(const [('en1c', '1', 'en', 'C')]);
+
+      expect(await neighbours('en1c', next, 1), ['en2a']);
+    });
+
+    test('a chapter without a group stays without a group', () async {
+      await seed(const [('en1n', '1', 'en', null)]);
+
+      expect(await neighbours('en1n', next, 1), ['en2c']);
+    });
+
     test('a version suffix keeps the number of its chapter', () async {
       await seed(
         const [
