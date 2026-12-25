@@ -96,6 +96,13 @@ void testScreen(
       },
     );
 
+    /// Native side of the app lock (#301). Without an answer the lock logs an
+    /// error after the test ended.
+    methodChannel.addChannel(
+      channel: MethodChannel('com.robzimpulse.mangastash/preview'),
+      handler: (method) async => null,
+    );
+
     /// set initial values for shared preferences
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();

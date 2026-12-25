@@ -31,6 +31,7 @@ class MangaDetailScreen extends StatefulWidget {
     this.onTapFixSource,
     required this.imagesCacheManager,
     required this.logBox,
+    required this.runOwnWindowUseCase,
   });
 
   final ValueSetter<Tag>? onTapTag;
@@ -48,6 +49,9 @@ class MangaDetailScreen extends StatefulWidget {
   final ImagesCacheManager imagesCacheManager;
 
   final LogBox logBox;
+
+  /// For the share window, so that it does not lock the app (#301).
+  final RunOwnWindowUseCase runOwnWindowUseCase;
 
   static Widget create({
     required ServiceLocator locator,
@@ -95,6 +99,7 @@ class MangaDetailScreen extends StatefulWidget {
         onTapTag: onTapTag,
         onTapFixSource: onTapFixSource,
         logBox: locator(),
+        runOwnWindowUseCase: locator(),
       ),
     );
   }
@@ -472,8 +477,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
         .findRenderObject()
         .castOrNull<RenderBox>()
         .let((box) => box.localToGlobal(Offset.zero) & box.size);
-    SharePlus.instance.share(
-      ShareParams(uri: uri, sharePositionOrigin: sharePositionOrigin),
+    widget.runOwnWindowUseCase.runOwnWindow(
+      () => SharePlus.instance.share(
+        ShareParams(uri: uri, sharePositionOrigin: sharePositionOrigin),
+      ),
     );
   }
 

@@ -1,8 +1,17 @@
 /**
  * Android entry activity of Manga Stash.
  *
- * Purpose: besides hosting the Flutter engine it exposes one platform channel,
- * `com.robzimpulse.mangastash/webview_renderer`, with the methods `terminate`
+ * It is a `FlutterFragmentActivity`, because the system question for
+ * fingerprint, face or passcode (local_auth, issue #301) needs one; that also
+ * needs an AppCompat parent of `LaunchTheme`, or Android before 9 crashes.
+ *
+ * Besides hosting the Flutter engine it exposes two platform channels.
+ *
+ * `com.robzimpulse.mangastash/preview` has the method `setHidden` (bool):
+ * core_environment's `AppLockManager` hides the app in the app switcher with it
+ * while the app lock is on, see `setPreviewHidden` and `updateCover`.
+ *
+ * `com.robzimpulse.mangastash/webview_renderer` has the methods `terminate`
  * and `release`. Every WebView of an Android app shares ONE renderer process, so
  * a JS source script that never returns (`while(true){}`) keeps spinning after
  * its headless webview is disposed and every later webview call times out
@@ -60,16 +69,17 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebView
 import java.util.Collections
 import java.util.WeakHashMap
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin
 import com.pichillilorenzo.flutter_inappwebview_android.webview.in_app_webview.InAppWebView
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     /**
      * Process-wide, like the renderer: webviews of a finished activity can
      * still be attached to it. Both sets hold their webviews weakly.
@@ -82,6 +92,14 @@ class MainActivity : FlutterActivity() {
         /** Webviews seen in the window, not yet closed; see the class doc. */
         val seen: MutableSet<WebView> =
             Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+    }
+
+    /** Whether the app lock is on, see `setPreviewHidden`. */
+    private var isPreviewHidden = false
+
+    /** The launch screen, which looks like the lock page. */
+    private val cover by lazy {
+        View(this).apply { setBackgroundResource(R.drawable.launch_background) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,6 +129,60 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.robzimpulse.mangastash/preview",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setHidden" -> {
+                    setPreviewHidden(call.arguments == true)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        updateCover(hasFocus)
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        updateCover()
+    }
+
+    /**
+     * Covers the app while another window has the focus. The app switcher needs
+     * it: opened straight from the app, it shows the running app and not a
+     * stored picture. Not in split screen, where the app stays visible while
+     * the user works in the other one.
+     */
+    private fun updateCover(hasFocus: Boolean = hasWindowFocus()) {
+        val window = window.decorView as ViewGroup
+        if (!isPreviewHidden || hasFocus || isInMultiWindowMode) {
+            window.removeView(cover)
+        } else if (cover.parent == null) {
+            window.addView(cover)
+        }
+    }
+
+    /**
+     * Shows an empty card instead of the stored picture of the app in the app
+     * switcher. Before Android 13 only `FLAG_SECURE` can do this; it also
+     * blocks screenshots.
+     */
+    private fun setPreviewHidden(isHidden: Boolean) {
+        isPreviewHidden = isHidden
+        updateCover()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!isHidden)
+        } else if (isHidden) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

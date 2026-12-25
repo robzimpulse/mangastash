@@ -18,6 +18,7 @@ class DataStorageScreen extends StatelessWidget {
     required this.imageCacheManager,
     required this.fileSaverUseCase,
     required this.filePickerUseCase,
+    required this.runOwnWindowUseCase,
     required this.getImageStorageSizeUseCase,
     required this.syncImageStorageUseCase,
     required this.clearImageStorageUseCase,
@@ -33,6 +34,9 @@ class DataStorageScreen extends StatelessWidget {
   final FileSaverUseCase fileSaverUseCase;
 
   final FilePickerUseCase filePickerUseCase;
+
+  /// For the share and file windows, so that they do not lock the app (#301).
+  final RunOwnWindowUseCase runOwnWindowUseCase;
 
   final GetImageStorageSizeUseCase getImageStorageSizeUseCase;
 
@@ -72,6 +76,7 @@ class DataStorageScreen extends StatelessWidget {
         clearImageStorageUseCase: locator(),
         fileSaverUseCase: locator(),
         filePickerUseCase: locator(),
+        runOwnWindowUseCase: locator(),
         imageCacheManager: locator(),
         onUpdateRootPathConfirmation: onUpdateRootPathConfirmation,
         onRestoreBackupConfirmation: onRestoreBackupConfirmation,
@@ -370,20 +375,21 @@ class DataStorageScreen extends StatelessWidget {
 
     final ShareResult result;
     try {
-      result = await SharePlus.instance.share(
-        ShareParams(
-          sharePositionOrigin: sharePositionOrigin,
-          files: [
-            XFile.fromData(
-              await file.readAsBytes(),
-              name: file.name,
-              mimeType: 'text/plain',
-              path: file.path,
-              length: await file.length(),
-              lastModified: await file.lastModified(),
-            ),
-          ],
-        ),
+      final params = ShareParams(
+        sharePositionOrigin: sharePositionOrigin,
+        files: [
+          XFile.fromData(
+            await file.readAsBytes(),
+            name: file.name,
+            mimeType: 'text/plain',
+            path: file.path,
+            length: await file.length(),
+            lastModified: await file.lastModified(),
+          ),
+        ],
+      );
+      result = await runOwnWindowUseCase.runOwnWindow(
+        () => SharePlus.instance.share(params),
       );
     } catch (error) {
       log('share backup failed', error: error);
@@ -406,9 +412,9 @@ class DataStorageScreen extends StatelessWidget {
   void _onTapSaveBackup(BuildContext context, File file) async {
     final bool saved;
     try {
-      saved = await fileSaverUseCase.execute(
-        filename: file.filename,
-        data: await file.readAsBytes(),
+      final data = await file.readAsBytes();
+      saved = await runOwnWindowUseCase.runOwnWindow(
+        () => fileSaverUseCase.execute(filename: file.filename, data: data),
       );
     } catch (error) {
       log('save backup failed', error: error);
@@ -455,8 +461,8 @@ class DataStorageScreen extends StatelessWidget {
   /// snackbar instead of leaving a stuck loading state.
   void _onTapAddBackupFromExternal(BuildContext context) async {
     try {
-      final data = await filePickerUseCase.execute(
-        allowedExtensions: ['sqlite'],
+      final data = await runOwnWindowUseCase.runOwnWindow(
+        () => filePickerUseCase.execute(allowedExtensions: ['sqlite']),
       );
       if (!context.mounted || data == null) return;
       final added = await _cubit(context)?.addBackupFromData(data: data);

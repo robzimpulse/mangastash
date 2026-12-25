@@ -9,6 +9,7 @@ import 'package:ui_common/ui_common.dart';
 import '../app_theme.dart';
 import '../main_path.dart';
 import '../main_route.dart';
+import 'app_lock_gate.dart';
 
 class AppsScreen extends StatefulWidget {
   final ServiceLocator locator;
@@ -111,23 +112,27 @@ class _AppsScreenState extends State<AppsScreen> {
           darkTheme: _darkTheme,
           themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
           builder: (context, child) {
-            return StreamBuilder<DateDisplay>(
-              stream: _listenDateDisplayUseCase.dateDisplayStream,
-              initialData: _listenDateDisplayUseCase.dateDisplayStream.value,
-              builder: (context, snapshot) {
-                return DateDisplayScope(
-                  display: snapshot.data ?? const DateDisplay(),
-                  child: ResponsiveBreakpoints.builder(
-                    breakpoints: const [
-                      Breakpoint(start: 0, end: 450, name: MOBILE),
-                      Breakpoint(start: 451, end: 800, name: TABLET),
-                      Breakpoint(start: 801, end: 1280, name: DESKTOP),
-                      Breakpoint(start: 1281, end: double.infinity, name: '4K'),
-                    ],
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                );
-              },
+            return AppLockGate(
+              listenAppLockUseCase: widget.locator(),
+              unlockAppUseCase: widget.locator(),
+              child: StreamBuilder<DateDisplay>(
+                stream: _listenDateDisplayUseCase.dateDisplayStream,
+                initialData: _listenDateDisplayUseCase.dateDisplayStream.value,
+                builder: (context, snapshot) {
+                  return DateDisplayScope(
+                    display: snapshot.data ?? const DateDisplay(),
+                    child: ResponsiveBreakpoints.builder(
+                      breakpoints: const [
+                        Breakpoint(start: 0, end: 450, name: MOBILE),
+                        Breakpoint(start: 451, end: 800, name: TABLET),
+                        Breakpoint(start: 801, end: 1280, name: DESKTOP),
+                        Breakpoint(start: 1281, end: double.infinity, name: '4K'),
+                      ],
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  );
+                },
+              ),
             );
           },
         );

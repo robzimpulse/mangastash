@@ -1,3 +1,4 @@
+import 'package:core_environment/core_environment.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
@@ -109,12 +110,13 @@ class SettingScreen extends StatelessWidget {
             subtitle: const Text('Manual/Automatic Backup & Storage Usage'),
             onTap: () => onTapDataStorageMenu?.call(),
           ),
-          ListTile(
-            leading: const Icon(Icons.security_outlined),
-            title: const Text('Security'),
-            subtitle: const Text('App Lock, Secure Screen'),
-            onTap: () => onTapSecurityMenu?.call(),
-          ),
+          if (AppLock.isSupported)
+            ListTile(
+              leading: const Icon(Icons.security_outlined),
+              title: const Text('Security'),
+              subtitle: const Text('App Lock'),
+              onTap: () => onTapSecurityMenu?.call(),
+            ),
           ListTile(
             leading: const Icon(Icons.code_outlined),
             title: const Text('Advanced'),
