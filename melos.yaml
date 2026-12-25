@@ -124,7 +124,7 @@ scripts:
       melos exec --file-exists=test/all_tests.dart -- flutter test --no-pub --coverage test/all_tests.dart
       result=$?
       dart tool/ci_tests.dart clean
-      dart tool/ci_tests.dart merge
+      dart tool/ci_tests.dart merge || exit 1
       exit $result
 
   coverage:merged:open:

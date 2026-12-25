@@ -11,8 +11,9 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Fake time after which a test counts as hung.
-const _limit = Duration(minutes: 1);
+/// Fake time after which a test counts as hung. Shorter than the 30 s that
+/// some tests use as a time limit that must never be reached.
+const _limit = Duration(seconds: 20);
 
 /// Declares the test [description] and runs [body] on a fake clock, which
 /// moves on until [body] ends. Fails if that takes more than [_limit].

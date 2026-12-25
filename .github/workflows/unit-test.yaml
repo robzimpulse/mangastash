@@ -13,7 +13,7 @@ concurrency:
   # A new push cancels the older run of the same pull request. Each commit on
   # master has its own group, so its run always ends: pull requests read its
   # coverage-baseline.
-  group: unit-test-coverage-${{ github.head_ref || github.sha }}
+  group: unit-test-coverage-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -170,6 +170,8 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/merged.lcov.info
+          # Else it also uploads the report of each module, with generated code.
+          disable_search: true
 
       - name: 'Extract Percentage'
         id: calc

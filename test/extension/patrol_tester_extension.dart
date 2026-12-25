@@ -50,12 +50,14 @@ void testScreen(
   double dpi = 2.625,
   double textScaleFactor = 1.1,
 }) {
-  ServiceLocatorInitiator.setServiceLocatorFactory(
-    () => GetItServiceLocator()..setAllowReassignment(true),
-  );
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   patrolWidgetTest(description, ($) async {
+    // Set in each test, not when the test is declared: a test of another file
+    // that ran before can have set its own factory (tool/ci_tests.dart).
+    ServiceLocatorInitiator.setServiceLocatorFactory(
+      () => GetItServiceLocator()..setAllowReassignment(true),
+    );
     $.tester.view.physicalSize = Size(width * dpi, height * dpi);
     await $.tester.binding.setSurfaceSize(Size(width * dpi, height * dpi));
     $.tester.view.devicePixelRatio = dpi;

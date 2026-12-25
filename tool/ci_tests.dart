@@ -9,7 +9,8 @@
 ///   module with tests
 /// - `dart tool/ci_tests.dart clean`: deletes these files again
 /// - `dart tool/ci_tests.dart merge`: joins the reports of all modules in
-///   `coverage/merged.lcov.info`, without generated code
+///   `coverage/merged.lcov.info`, without generated code. Fails when the
+///   report of a module is missing
 library;
 
 import 'dart:io';
@@ -52,6 +53,11 @@ void main(List<String> args) {
         ..createSync(recursive: true)
         ..writeAsStringSync(mergeCoverage(reports));
       stdout.writeln('Merged ${reports.length} of ${modules.length} reports.');
+      final missing = modules.where((e) => !reports.containsKey(e));
+      if (missing.isNotEmpty) {
+        stderr.writeln('No coverage report of: ${missing.join(', ')}');
+        exitCode = 1;
+      }
     default:
       stderr.writeln('Usage: dart tool/ci_tests.dart combine|clean|merge');
       exitCode = 64;
