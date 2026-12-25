@@ -48,6 +48,22 @@ void main() {
       expect(result, isA<HttpStatusException>());
       expect((result as HttpStatusException).statusCode, equals(200));
     });
+    test('a stream body gives no body text (#205)', () {
+      final requestOptions = RequestOptions(path: 'https://a.b/1.png');
+      final dio = DioException(
+        requestOptions: requestOptions,
+        response: Response(
+          requestOptions: requestOptions,
+          statusCode: 404,
+          data: ResponseBody(const Stream.empty(), 404),
+        ),
+      );
+      final result = mapDioError(dio);
+      expect(result, isA<HttpStatusException>());
+      expect((result as HttpStatusException).bodySnippet, isNull);
+      expect(result.toString(), 'HttpStatusException : 404');
+    });
+
     test('429 + integer Retry-After → RateLimitException', () {
       final dio = DioException(
         requestOptions: RequestOptions(),

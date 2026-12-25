@@ -27,7 +27,9 @@ Exception mapDioError(Object error) {
         }
         final status = response.statusCode;
         if (status != null) {
-          final raw = response.data?.toString();
+          // A stream has no text to show (issue #205).
+          final data = response.data;
+          final raw = data is ResponseBody ? null : data?.toString();
           final bodySnippet = raw == null || raw.isEmpty
               ? null
               : raw.substring(0, raw.length > 200 ? 200 : raw.length);

@@ -1,7 +1,7 @@
 /// Unit tests for [MangaDexEdgeInterceptor].
 ///
-/// Verifies stripping User-Agent headers for MangaDex edge hosts (including custom casing),
-/// preserving User-Agent for non-MangaDex hosts and chapter CDNs, and rejecting
+/// Verifies stripping User-Agent headers for MangaDex hosts (custom casing and
+/// the image servers included), preserving it for all other hosts, and rejecting
 /// responses redirected to the POWBlock bot challenge page.
 ///
 /// Usage:
@@ -66,6 +66,22 @@ void main() {
     expect(hasUserAgent(adapter.lastOptions!.headers), isFalse);
   });
 
+  test('strips UA for the image servers (#205)', () async {
+    // They answer a browser UA with an empty 404 for each uncached page.
+    const urls = [
+      'https://cmdxd98sb0x3yprd.mangadex.network/data/1.jpg',
+      'https://mangadex.network/data/1.jpg',
+    ];
+    for (final url in urls) {
+      await dio.get<Object>(url);
+      expect(
+        hasUserAgent(adapter.lastOptions!.headers),
+        isFalse,
+        reason: 'UA should be stripped for $url',
+      );
+    }
+  });
+
   test('strips caller-supplied User-Agent with other casing', () async {
     await dio.get<Object>(
       'https://api.mangadex.org/ping',
@@ -113,8 +129,9 @@ void main() {
 
   test('keeps UA for other hosts', () async {
     const hosts = [
-      'https://cmdx.mangadex.network/data/1.jpg',
       'https://asurascans.com/manga',
+      'https://notmangadex.network/data/1.jpg',
+      'https://mangadex.network.example.com/a',
       'https://notmangadex.org/a',
       'https://mangadex.org.example.com/a',
     ];

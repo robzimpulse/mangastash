@@ -51,8 +51,9 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
 
   /// Builds the image cache's [Config]. The given [fileService] is always
   /// wrapped with [CustomFileService.withRejectHtml], so an HTML body (a bot
-  /// challenge or Cloudflare page) falls back to the webview instead of being
-  /// cached as an image, whatever service the caller hands in (issue #207).
+  /// challenge or Cloudflare page) falls back to the webview (or fails, for
+  /// MangaDex) instead of being cached as an image, whatever service the caller
+  /// hands in (issues #207, #205).
   ///
   /// Config's named params are non-nullable in its factory signature, so a
   /// nullable override must be forwarded by omission, not by passing null.

@@ -3,6 +3,9 @@
 /// Fetches files using Dio stream responses, optionally rejecting `text/html` responses
 /// (such as bot challenge or Cloudflare interstitials) when [rejectHtml] is true so that
 /// the request falls back to [HeadlessWebviewUseCase.image] rather than caching HTML as images.
+/// A MangaDex image has no fallback: its servers accept Dio's User-Agent, but on Android they
+/// refuse the webview's browser one, so the error is thrown as a typed exception of
+/// `mapDioError` (issue #205).
 ///
 /// Usage:
 /// Instantiate with Dio and HeadlessWebviewUseCase getters, optionally setting [rejectHtml] to true
@@ -48,10 +51,15 @@ class CustomFileService extends FileService {
     String url, {
     Map<String, String>? headers,
   }) async {
-    return _getUsingDio(
-      url,
-      headers: headers,
-    ).onError((_, __) => _getUsingBrowser(url, headers: headers));
+    try {
+      return await _getUsingDio(url, headers: headers);
+    } catch (error) {
+      // On Android the webview is refused, and its error hides this one.
+      if (MangaDexEdgeInterceptor.isEdgeHost(Uri.parse(url).host)) {
+        throw mapDioError(error);
+      }
+      return _getUsingBrowser(url, headers: headers);
+    }
   }
 
   Future<FileServiceResponse> _getUsingDio(
