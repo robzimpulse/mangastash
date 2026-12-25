@@ -410,8 +410,10 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
   /// holds one chapter for each number. The group of the open chapter comes
   /// first; if it lacks a number, the chapter with the lowest id of another
   /// group is used. The number is the chapter text as SQLite casts it to a
-  /// number (`10v2` is 10). A chapter without a number or a manga has no
-  /// neighbour. Usage: `await getNeighbourChapters(chapterId: id, count: 1)`.
+  /// number (`10v2` is 10). An open chapter without a number counts as 0, but
+  /// the result never holds a chapter without a number. A chapter without a
+  /// manga has no neighbour.
+  /// Usage: `await getNeighbourChapters(chapterId: id, count: 1)`.
   Future<List<ChapterModel>> getNeighbourChapters({
     required String chapterId,
     required int count,
@@ -423,10 +425,10 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
       ..where(chapterTables.id.equals(chapterId));
     final open = await a.getSingle();
     final current = open.readTable(chapterTables);
-    final value = open.read(number);
+    final value = open.read(number) ?? 0;
     final mId = current.mangaId;
 
-    if (mId == null || value == null) return [];
+    if (mId == null) return [];
 
     final isNext = direction == NextChapterDirection.next;
     final ids = <String>[];

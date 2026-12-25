@@ -905,8 +905,8 @@ void main() {
       });
     }
 
-    test('a chapter without a number has no neighbour', () async {
-      expect(await neighbours('x', next, 1), isEmpty);
+    test('a chapter without a number counts as 0', () async {
+      expect(await neighbours('x', next, 1), ['en1']);
       expect(await neighbours('x', previous, 1), isEmpty);
     });
 
