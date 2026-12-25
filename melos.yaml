@@ -31,12 +31,11 @@ scripts:
       orderDependents: true
 
   analyze:
-    description: flutter analyze for all packages.
+    description: >
+      flutter analyze for all packages, in one run from the root. Call it with
+      `melos run analyze`: `melos analyze` is a command of Melos itself, which
+      checks the packages one after another.
     run: flutter analyze
-    exec:
-      concurrency: 5
-      failFast: true
-      orderDependents: true
 
   get:
     description: Get dependencies for all packages.
@@ -115,6 +114,18 @@ scripts:
       && cobertura convert -i coverage/src/merged.lcov.info -o coverage/merged.cobertura.xml
       && cp coverage/src/merged.lcov.info coverage/html/lcov.info
       && rm -rf coverage/src
+
+  coverage:ci:
+    description: >
+      Merged code coverage for CI, in coverage/merged.lcov.info. Runs the tests of
+      each module as one file (see tool/ci_tests.dart); needs no installed tools.
+    run: |
+      dart tool/ci_tests.dart combine || exit 1
+      melos exec --file-exists=test/all_tests.dart -- flutter test --no-pub --coverage test/all_tests.dart
+      result=$?
+      dart tool/ci_tests.dart clean
+      dart tool/ci_tests.dart merge || exit 1
+      exit $result
 
   coverage:merged:open:
     description: Open generated merged code coverage.

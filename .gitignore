@@ -34,6 +34,8 @@ migrate_working_dir/
 .pub/
 /build/
 coverage/
+# Combined tests of a module (tool/ci_tests.dart)
+**/test/all_tests.dart
 pubspec_overrides.yaml
 
 # Agent/index artifacts

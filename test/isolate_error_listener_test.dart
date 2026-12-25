@@ -28,8 +28,11 @@ void main() {
       commands.send('boom');
       await probe.first;
       isolate.removeErrorListener(probe.sendPort);
-      // Lets the reports to the other ports arrive.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // The isolate answers after its reports to the other ports, so these
+      // have arrived when the answer does.
+      final answer = ReceivePort();
+      isolate.ping(answer.sendPort);
+      await answer.first;
     }
 
     final first = <Object>[];

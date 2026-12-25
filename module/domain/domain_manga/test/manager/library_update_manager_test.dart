@@ -108,10 +108,6 @@ void main() {
     await db.close();
   });
 
-  Future<void> pump() {
-    return Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-
   /// Creates the manager, like an app start, and lets its first check end.
   Future<LibraryUpdateManager> create() async {
     final created = await LibraryUpdateManager.create(
@@ -123,14 +119,14 @@ void main() {
       clock: () => now,
     );
     manager = created;
-    await pump();
+    await pumpEventQueue();
     return created;
   }
 
   Future<void> resume() async {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await pump();
+    await pumpEventQueue();
   }
 
   List<analytics.LogEntryModel> logs() {
@@ -353,7 +349,7 @@ void main() {
       );
       final off = manager.updateLibraryUpdate(isEnabled: false);
       await Future.wait([on, off]);
-      await pump();
+      await pumpEventQueue();
 
       expect(prefetch.ids, isEmpty);
     });
@@ -367,7 +363,7 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await manager.dispose();
-      await pump();
+      await pumpEventQueue();
       await resume();
 
       expect(prefetch.ids, isEmpty);

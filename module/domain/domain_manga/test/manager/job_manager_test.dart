@@ -155,7 +155,7 @@ void main() {
     );
 
     // Let the queue stream emit and the manager pin the job mid-execution.
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await pumpEventQueue();
 
     final rows = await db.select(db.jobTables).get();
     expect(rows, hasLength(1));
@@ -172,10 +172,6 @@ void main() {
       ),
     ).called(1);
   });
-
-  Future<void> pump() {
-    return Future<void>.delayed(const Duration(milliseconds: 50));
-  }
 
   /// Holds each job inside the use case; returns one completer per call, and
   /// records the manga id of each call in [ids].
@@ -252,21 +248,21 @@ void main() {
     final source = mockScrapedSource(name: 'Asura Scans');
     manager.prefetchChapters(mangaId: 'm-1', source: source);
     manager.prefetchChapters(mangaId: 'm-2', source: source);
-    await pump();
+    await pumpEventQueue();
     manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
-    await pump();
+    await pumpEventQueue();
     expect(calls, ['m-1']);
 
     completers.first.complete(const []);
-    await pump();
+    await pumpEventQueue();
     expect(calls, ['m-1', 'c-1']);
 
     chapter.complete(Success(const Chapter(id: 'c-1', images: ['i-1'])));
-    await pump();
+    await pumpEventQueue();
     expect(calls, ['m-1', 'c-1', 'i-1', 'm-2']);
 
     completers.last.complete(const []);
-    await pump();
+    await pumpEventQueue();
     expect(await db.select(db.jobTables).get(), isEmpty);
     expect(await manager.ongoingJobId.first, isNull);
   });
@@ -281,13 +277,13 @@ void main() {
 
     final source = mockScrapedSource(name: 'Asura Scans');
     manager.prefetchChapters(mangaId: 'm-1', source: source);
-    await pump();
+    await pumpEventQueue();
     completers.first.complete(const []);
-    await pump();
+    await pumpEventQueue();
     manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
-    await pump();
+    await pumpEventQueue();
     chapter.complete(Success(const Chapter(id: 'c-1')));
-    await pump();
+    await pumpEventQueue();
 
     expect(calls, ['m-1', 'c-1']);
   });
@@ -303,7 +299,7 @@ void main() {
       mangaId: 'm-1',
       source: mockScrapedSource(name: 'Asura Scans'),
     );
-    await pump();
+    await pumpEventQueue();
 
     expect(logMessages(), ['Failed to add a job to the queue']);
     expect(await manager.upcomingJobLength.first, 0);
@@ -316,10 +312,10 @@ void main() {
 
     final source = mockScrapedSource(name: 'Asura Scans');
     manager.prefetchChapters(mangaId: 'm-1', source: source);
-    await pump();
+    await pumpEventQueue();
     completers.first.complete(const []);
     manager.prefetchChapters(mangaId: 'm-2', source: source);
-    await pump();
+    await pumpEventQueue();
 
     expect(calls, ['m-1', 'm-2']);
   });
@@ -331,12 +327,12 @@ void main() {
 
     final source = mockScrapedSource(name: 'Asura Scans');
     manager.prefetchChapters(mangaId: 'm-1', source: source);
-    await pump();
+    await pumpEventQueue();
     manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
-    await pump();
+    await pumpEventQueue();
     completers.first.complete(const []);
     await manager.dispose();
-    await pump();
+    await pumpEventQueue();
 
     expect(calls, ['m-1']);
   });
@@ -357,11 +353,11 @@ void main() {
     test('a finished chapter list counts as a check', () async {
       final completers = holdJobs();
       manager.prefetchChapters(mangaId: 'm-1', source: source);
-      await pump();
+      await pumpEventQueue();
       expect((await checkedAt()).isAtSameMomentAs(lastCheck), isTrue);
 
       completers.first.complete(const []);
-      await pump();
+      await pumpEventQueue();
 
       expect((await checkedAt()).isAfter(lastCheck), isTrue);
     });
@@ -369,10 +365,10 @@ void main() {
     test('a failed chapter list does not', () async {
       final completers = holdJobs();
       manager.prefetchChapters(mangaId: 'm-1', source: source);
-      await pump();
+      await pumpEventQueue();
 
       completers.first.completeError(Exception('page 1 failed'));
-      await pump();
+      await pumpEventQueue();
 
       expect(logMessages(), contains(startsWith('Failed execute job')));
       expect((await checkedAt()).isAtSameMomentAs(lastCheck), isTrue);
@@ -381,11 +377,11 @@ void main() {
     test('a title removed during its job is not added again', () async {
       final completers = holdJobs();
       manager.prefetchChapters(mangaId: 'm-1', source: source);
-      await pump();
+      await pumpEventQueue();
 
       await libraryDao.remove('m-1');
       completers.first.complete(const []);
-      await pump();
+      await pumpEventQueue();
 
       expect(await db.select(db.libraryTables).get(), isEmpty);
       expect(logMessages(), contains(startsWith('Success execute job')));
@@ -421,9 +417,9 @@ void main() {
         mangaId: 'm-1',
         source: mockScrapedSource(name: 'Asura Scans'),
       );
-      await pump();
+      await pumpEventQueue();
       completers.first.completeError(error);
-      await pump();
+      await pumpEventQueue();
 
       final entry = logBox.storage.liveStorage.data
           .whereType<analytics.LogEntryModel>()
@@ -441,7 +437,7 @@ void main() {
       mangaId: 'm-1',
       source: mockScrapedSource(name: 'Asura Scans'),
     );
-    await pump();
+    await pumpEventQueue();
 
     await mangaDao.adds(values: {
       const MangaTablesCompanion(
@@ -450,7 +446,7 @@ void main() {
         source: Value('Asura Scans'),
       ): const [],
     });
-    await pump();
+    await pumpEventQueue();
 
     expect(ids, ['m-1']);
   });
@@ -469,19 +465,19 @@ void main() {
     final source = mockScrapedSource(name: 'Asura Scans');
     manager.prefetchChapters(mangaId: 'm-1', source: source);
     manager.prefetchChapters(mangaId: 'm-2', source: source);
-    await pump();
+    await pumpEventQueue();
     expect(ids, ['m-1']);
 
     completers.first.complete(const []);
-    await pump();
+    await pumpEventQueue();
     expect(ids, ['m-1', 'm-2']);
 
     // Drain the queue, then queue again: the empty queue in between must not
     // stop the next job.
     completers.last.complete(const []);
-    await pump();
+    await pumpEventQueue();
     manager.prefetchChapters(mangaId: 'm-1', source: source);
-    await pump();
+    await pumpEventQueue();
     expect(ids, ['m-1', 'm-2', 'm-1']);
   });
 
@@ -497,7 +493,7 @@ void main() {
         mangaId: const Value('m-1'),
       ),
     );
-    await pump();
+    await pumpEventQueue();
 
     expect(ids, isEmpty);
   });
@@ -512,15 +508,15 @@ void main() {
       manager = buildManager();
       final source = mockScrapedSource(name: 'Asura Scans');
       manager.prefetchChapters(mangaId: 'm-1', source: source);
-      await pump();
+      await pumpEventQueue();
 
       // Still being written when the manager is disposed.
       manager.prefetchChapters(mangaId: 'm-2', source: source);
       await manager.dispose();
-      await pump();
+      await pumpEventQueue();
       await db.close();
       completers.first.complete(const []);
-      await pump();
+      await pumpEventQueue();
     }, (error, _) => errors.add(error));
 
     expect(completers, hasLength(1));
@@ -533,7 +529,7 @@ void main() {
       mangaId: 'm-1',
       source: mockScrapedSource(name: 'Asura Scans'),
     );
-    await pump();
+    await pumpEventQueue();
 
     final parameter =
         verify(
@@ -564,7 +560,7 @@ void main() {
       mangaId: 'm-1',
       source: mockScrapedSource(name: 'Asura Scans'),
     );
-    await pump();
+    await pumpEventQueue();
 
     expect(logMessages(), contains(startsWith('Failed execute job')));
     expect(logMessages(), isNot(contains(startsWith('Success execute job'))));
@@ -581,7 +577,7 @@ void main() {
 
     await runZonedGuarded(() async {
       manager = buildManager();
-      await pump();
+      await pumpEventQueue();
     }, (error, _) => errors.add(error));
 
     expect(errors, isEmpty);

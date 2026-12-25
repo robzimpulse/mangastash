@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:core_analytics/core_analytics.dart' as analytics;
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/script/source_script_exception.dart';
@@ -27,14 +28,22 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../mock/fake_time.dart';
 import '../mock/fake_webview_factory.dart';
 
 class MockLogBox extends Mock implements analytics.LogBox {}
 
 class MockHtmlCacheManager extends Mock implements HtmlCacheManager {}
 
+/// Channel on which the manager releases webviews and stops the renderer of
+/// Android (`MainActivity.kt`).
+const _rendererChannel = MethodChannel(
+  'com.robzimpulse.mangastash/webview_renderer',
+);
+
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   late MockLogBox log;
   late MockHtmlCacheManager cache;
   late FakeWebviewFactory factory;
@@ -48,6 +57,11 @@ void main() {
   });
 
   setUp(() {
+    // Without an answer, each dispose waits out its limit on the fake clock.
+    messenger.setMockMethodCallHandler(_rendererChannel, (_) async => null);
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(_rendererChannel, null),
+    );
     log = MockLogBox();
     // LogBox.log and inAppWebviewObserver are extensions that write to
     // storage, so a real in-memory Storage is required (see CLAUDE.md).
@@ -114,7 +128,7 @@ void main() {
   });
 
   group('runOnPage cache', () {
-    test('a cache hit returns the decoded value without a webview', () async {
+    testInFakeTime('a cache hit returns the decoded value without a webview', () async {
       const code = 'const source = {search: () => ({items: []})};';
       final key = sourceScriptCacheKey(
         url: 'https://x/p',
@@ -145,7 +159,7 @@ void main() {
       expect(factory.calls, 0);
     });
 
-    test('captureHtml never reads the cache', () async {
+    testInFakeTime('captureHtml never reads the cache', () async {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
 
       // The fake page never answers the script, so the run times out; only
@@ -187,7 +201,7 @@ void main() {
       ).thenAnswer((_) async => MemoryCacheSystem().createFile('put.json'));
     });
 
-    test('decodes the result, caches it as json and disposes', () async {
+    testInFakeTime('decodes the result, caches it as json and disposes', () async {
       factory.reply =
           () => (handler: 'sourceResult', payload: {'value': '{"items":[1]}'});
       const code = 'const source = {};';
@@ -221,7 +235,7 @@ void main() {
       verify(() => factory.created.single.dispose()).called(1);
     });
 
-    test('captureHtml attaches the page html and skips the cache', () async {
+    testInFakeTime('captureHtml attaches the page html and skips the cache', () async {
       factory.reply = () => (handler: 'sourceResult', payload: {'value': '[]'});
 
       final result = await manager.runOnPage(
@@ -244,7 +258,7 @@ void main() {
       );
     });
 
-    test('sourceError maps message and script line, disposes', () async {
+    testInFakeTime('sourceError maps message and script line, disposes', () async {
       factory.reply =
           () => (
             handler: 'sourceError',
@@ -296,7 +310,7 @@ void main() {
       return error as SourceScriptException;
     }
 
-    test('a stack without a location falls back to the posted line', () async {
+    testInFakeTime('a stack without a location falls back to the posted line', () async {
       final error = await failWith({
         'message': "Can't find variable: notDefinedFn",
         'stack': 'search@\nglobal code@',
@@ -308,7 +322,7 @@ void main() {
       expect(error.column, 17);
     });
 
-    test('a numeric double from the bridge is accepted', () async {
+    testInFakeTime('a numeric double from the bridge is accepted', () async {
       final error = await failWith({
         'message': 'boom',
         'stack': '',
@@ -323,7 +337,7 @@ void main() {
       expect(error.stack, isNull);
     });
 
-    test('the stack location wins over the posted line', () async {
+    testInFakeTime('the stack location wins over the posted line', () async {
       final error = await failWith({
         'message': 'boom',
         'stack': 'search@mangastash-source.js:3:7',
@@ -335,7 +349,7 @@ void main() {
       expect(error.column, 7);
     });
 
-    test('a fromHarness error reports no line, even with a stack frame', () async {
+    testInFakeTime('a fromHarness error reports no line, even with a stack frame', () async {
       // Chromium keeps the async awaiting script frame in the stack of a
       // ctx-helper error (waitFor timeout); iOS has none. The flag makes
       // both platforms agree: no script line for harness-raised errors.
@@ -354,7 +368,7 @@ void main() {
       expect(error.column, isNull);
     });
 
-    test('fromHarness: false keeps the stack location', () async {
+    testInFakeTime('fromHarness: false keeps the stack location', () async {
       final error = await failWith({
         'message': 'boom',
         'stack': 'search@mangastash-source.js:3:7',
@@ -365,7 +379,7 @@ void main() {
       expect(error.column, 7);
     });
 
-    test('no location anywhere leaves the line empty', () async {
+    testInFakeTime('no location anywhere leaves the line empty', () async {
       final error = await failWith({'message': 'boom', 'stack': ''});
 
       expect(error.line, isNull);
@@ -374,7 +388,7 @@ void main() {
   });
 
   group('runOnPage timeout', () {
-    test('throws a timed-out SourceScriptException and disposes', () async {
+    testInFakeTime('throws a timed-out SourceScriptException and disposes', () async {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
 
       final error = await manager
@@ -411,7 +425,7 @@ void main() {
     // A slow first load used to surface as a raw TimeoutException without the
     // function or URL, so the Fix source / recrawl logic and the error UI had
     // nothing to work with.
-    test('a page that never finishes loading is a timed-out '
+    testInFakeTime('a page that never finishes loading is a timed-out '
         'SourceScriptException naming function and url', () async {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
       factory.loadHangs = true;
@@ -459,7 +473,7 @@ void main() {
           () => (handler: 'sourceResult', payload: {'value': '[1]'});
     });
 
-    test('runs the script once the DOM is ready, without the load '
+    testInFakeTime('runs the script once the DOM is ready, without the load '
         'event', () async {
       factory.loadStopNever = true;
       factory.domReady = true;
@@ -476,7 +490,7 @@ void main() {
       expect(factory.domProbes, greaterThan(0));
     });
 
-    test('a DOM that never becomes ready times out as a load '
+    testInFakeTime('a DOM that never becomes ready times out as a load '
         'failure', () async {
       factory.loadStopNever = true;
       factory.domReady = false;
@@ -505,7 +519,7 @@ void main() {
       expect(factory.domProbes, greaterThan(0));
     });
 
-    test('the load event still releases the gate', () async {
+    testInFakeTime('the load event still releases the gate', () async {
       factory.domReady = false;
 
       final result = await manager.runOnPage(
@@ -551,7 +565,7 @@ void main() {
       timeout: timeout,
     );
 
-    test('a subresource error does not start the script before the DOM is '
+    testInFakeTime('a subresource error does not start the script before the DOM is '
         'parsed', () async {
       factory.loadErrors = [false];
 
@@ -574,7 +588,7 @@ void main() {
     });
 
     Future<void> expectLoadFailure() async {
-      final stopwatch = Stopwatch()..start();
+      final stopwatch = clock.stopwatch()..start();
 
       final error = await run(
         timeout: const Duration(seconds: 5),
@@ -607,13 +621,13 @@ void main() {
       );
     }
 
-    test('a main-frame load error fails the load', () async {
+    testInFakeTime('a main-frame load error fails the load', () async {
       factory.loadErrors = [true];
 
       await expectLoadFailure();
     });
 
-    test('a load error with unknown frame fails the load', () async {
+    testInFakeTime('a load error with unknown frame fails the load', () async {
       factory.loadErrors = [null];
 
       await expectLoadFailure();
@@ -624,7 +638,7 @@ void main() {
       WebResourceErrorType.CANCELLED,
       WebResourceErrorType.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE,
     ]) {
-      test('$type is ignored', () async {
+      testInFakeTime('$type is ignored', () async {
         factory.loadErrors = [true];
         factory.loadErrorType = type;
         factory.domReady = true;
@@ -654,7 +668,7 @@ void main() {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
     });
 
-    test('call ids are unguessable (secure random, not a counter)', () async {
+    testInFakeTime('call ids are unguessable (secure random, not a counter)', () async {
       for (var i = 0; i < 2; i++) {
         await expectLater(
           manager.runOnBlank(
@@ -674,7 +688,7 @@ void main() {
       }
     });
 
-    test('a webview cannot settle a call another webview owns', () async {
+    testInFakeTime('a webview cannot settle a call another webview owns', () async {
       final blank = manager
           .runOnBlank(
             code: 'const source = {};',
@@ -716,7 +730,7 @@ void main() {
   });
 
   group('runOnPage captureHtml after a timeout', () {
-    test('does not wait for a second budget to snapshot a spinning page',
+    testInFakeTime('does not wait for a second budget to snapshot a spinning page',
         () async {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
 
@@ -739,7 +753,7 @@ void main() {
   });
 
   group('evict', () {
-    test('removes only the keys for the given url', () async {
+    testInFakeTime('removes only the keys for the given url', () async {
       when(() => cache.keys).thenAnswer(
         (_) async => {
           'script|https://x/p|search|a',
@@ -758,7 +772,7 @@ void main() {
   });
 
   group('runOnBlank', () {
-    test('a timed-out warm webview is replaced on the next call', () async {
+    testInFakeTime('a timed-out warm webview is replaced on the next call', () async {
       Future<Object?> run() => manager.runOnBlank(
         code: 'const source = {};',
         function: 'searchUrl',
@@ -780,7 +794,7 @@ void main() {
       expect(factory.calls, 2);
     });
 
-    test('rebuilds the blank webview after every call, throw or not', () async {
+    testInFakeTime('rebuilds the blank webview after every call, throw or not', () async {
       Future<Object?> run() => manager.runOnBlank(
         code: 'const source = {};',
         function: 'searchUrl',
@@ -826,7 +840,7 @@ void main() {
       verify(() => factory.created[2].dispose()).called(1);
     });
 
-    test('registers only the sourceResult/sourceError handlers', () async {
+    testInFakeTime('registers only the sourceResult/sourceError handlers', () async {
       await expectLater(
         manager.runOnBlank(
           code: 'const source = {};',
@@ -849,7 +863,7 @@ void main() {
       expect(names, unorderedEquals(['sourceResult', 'sourceError']));
     });
 
-    test('loads the source ctx asset only once', () async {
+    testInFakeTime('loads the source ctx asset only once', () async {
       var loads = 0;
       final counting = HeadlessWebviewManager(
         log: log,
@@ -891,7 +905,7 @@ void main() {
 
     // Without a listener on the call's completer, an early sourceError is an
     // uncaught async error (fatal in the app); flutter_test fails the test.
-    test('an early sourceError on a blank run is a normal failure', () async {
+    testInFakeTime('an early sourceError on a blank run is a normal failure', () async {
       factory.reply =
           () => (
             handler: 'sourceError',
@@ -913,7 +927,7 @@ void main() {
       );
     });
 
-    test('an early sourceError on a page run is a normal failure', () async {
+    testInFakeTime('an early sourceError on a page run is a normal failure', () async {
       factory.reply =
           () => (
             handler: 'sourceError',
@@ -930,7 +944,7 @@ void main() {
       );
     });
 
-    test('an early sourceResult is still returned', () async {
+    testInFakeTime('an early sourceResult is still returned', () async {
       factory.reply =
           () => (handler: 'sourceResult', payload: {'value': '"https://x/a"'});
       expect(
@@ -956,7 +970,7 @@ void main() {
           () => (handler: 'sourceResult', payload: {'value': '"https://x/a"'});
     });
 
-    test('cancels every navigation except the initial blank load', () async {
+    testInFakeTime('cancels every navigation except the initial blank load', () async {
       await run();
 
       final policy = factory.policies.single;
@@ -980,7 +994,7 @@ void main() {
       expect(await decide('https://x/a'), NavigationActionPolicy.CANCEL);
     });
 
-    test('a webview that left the blank page is still discarded', () async {
+    testInFakeTime('a webview that left the blank page is still discarded', () async {
       // Discarding is now unconditional (no page survives a script call, see
       // runOnBlank), so a navigated-away webview is disposed like any other;
       // this pins the navigated case end-to-end.
@@ -994,7 +1008,7 @@ void main() {
       verify(() => factory.created.last.dispose()).called(1);
     });
 
-    test('a page load timeout is a timed-out SourceScriptException', () async {
+    testInFakeTime('a page load timeout is a timed-out SourceScriptException', () async {
       factory.loadHangs = true;
       await expectLater(
         manager.runOnBlank(
@@ -1044,7 +1058,7 @@ void main() {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
     });
 
-    test('the warm blank webview registers both callbacks', () async {
+    testInFakeTime('the warm blank webview registers both callbacks', () async {
       await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
 
       final callbacks = factory.renderProcess.single;
@@ -1052,7 +1066,7 @@ void main() {
       expect(callbacks.gone, isNotNull);
     });
 
-    test('a replacement created after a timeout has the callbacks too', () async {
+    testInFakeTime('a replacement created after a timeout has the callbacks too', () async {
       await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
       await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
 
@@ -1063,7 +1077,7 @@ void main() {
       }
     });
 
-    test('an unresponsive blank renderer is terminated', () async {
+    testInFakeTime('an unresponsive blank renderer is terminated', () async {
       final run = blankRun(timeout: const Duration(seconds: 5));
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
@@ -1087,7 +1101,7 @@ void main() {
       );
     });
 
-    test('a page run is terminated only once its script is running', () async {
+    testInFakeTime('a page run is terminated only once its script is running', () async {
       final run = manager
           .runOnPage(
             url: 'https://x/p',
@@ -1107,7 +1121,7 @@ void main() {
       expect(await run, isA<SourceScriptException>());
     });
 
-    test('a page still loading is never terminated (heavy pages)', () async {
+    testInFakeTime('a page still loading is never terminated (heavy pages)', () async {
       factory.loadHangs = true;
       final run = manager
           .runOnPage(
@@ -1124,7 +1138,7 @@ void main() {
       await run;
     });
 
-    test('a renderer that dies discards the warm blank webview', () async {
+    testInFakeTime('a renderer that dies discards the warm blank webview', () async {
       factory.reply = () => (handler: 'sourceResult', payload: {'value': '1'});
       expect(await blankRun(), 1);
       expect(factory.calls, 1);
@@ -1140,7 +1154,7 @@ void main() {
       verify(() => factory.created[0].dispose()).called(1);
     });
 
-    test('a renderer that dies while the blank page loads is retried '
+    testInFakeTime('a renderer that dies while the blank page loads is retried '
         'once on a fresh webview', () async {
       factory.reply = () => (handler: 'sourceResult', payload: {'value': '1'});
       factory.goneOnRun = true;
@@ -1160,9 +1174,6 @@ void main() {
     // .terminate() on a platform channel and the manager calls it whenever a
     // script run times out.
     group('explicit renderer termination (Android)', () {
-      const channel = MethodChannel(
-        'com.robzimpulse.mangastash/webview_renderer',
-      );
       var terminateFails = false;
       var releaseFails = false;
       // A real terminate makes Chromium report onRenderProcessGone to every
@@ -1197,37 +1208,36 @@ void main() {
         terminateKillsNothing = false;
         releaseGate = null;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, (call) async {
-              if (call.method == 'release') {
-                final id = (call.arguments as Map)['id'];
-                factory.events.add('release:$id');
-                if (releaseFails) throw PlatformException(code: 'boom');
-                await releaseGate?.future;
-                return null;
+        messenger.setMockMethodCallHandler(_rendererChannel, (call) async {
+          if (call.method == 'release') {
+            final id = (call.arguments as Map)['id'];
+            factory.events.add('release:$id');
+            if (releaseFails) throw PlatformException(code: 'boom');
+            await releaseGate?.future;
+            return null;
+          }
+          factory.events.add(call.method);
+          if (terminateFails) throw PlatformException(code: 'boom');
+          terminates++;
+          if (onlyFirstTerminateKills && terminates > 1) return false;
+          if (goneOnTerminate && !terminateKillsNothing) {
+            final events = factory.events;
+            final callbacksList = factory.renderProcess;
+            goneTimers.add(Timer(goneDelay, () {
+              events.add('gone');
+              for (var i = 0; i < callbacksList.length; i++) {
+                if (events.contains('dispose:$i')) continue;
+                final callbacks = callbacksList[i];
+                callbacks.gone?.call(
+                  callbacks.controller,
+                  RenderProcessGoneDetail(didCrash: false),
+                );
               }
-              factory.events.add(call.method);
-              if (terminateFails) throw PlatformException(code: 'boom');
-              terminates++;
-              if (onlyFirstTerminateKills && terminates > 1) return false;
-              if (goneOnTerminate && !terminateKillsNothing) {
-                final events = factory.events;
-                final callbacksList = factory.renderProcess;
-                goneTimers.add(Timer(goneDelay, () {
-                  events.add('gone');
-                  for (var i = 0; i < callbacksList.length; i++) {
-                    if (events.contains('dispose:$i')) continue;
-                    final callbacks = callbacksList[i];
-                    callbacks.gone?.call(
-                      callbacks.controller,
-                      RenderProcessGoneDetail(didCrash: false),
-                    );
-                  }
-                }));
-              }
-              await Future<void>.delayed(terminateDelay);
-              return !terminateKillsNothing;
-            });
+            }));
+          }
+          await Future<void>.delayed(terminateDelay);
+          return !terminateKillsNothing;
+        });
       });
       tearDown(() {
         for (final timer in goneTimers) {
@@ -1235,11 +1245,9 @@ void main() {
         }
         goneTimers.clear();
         debugDefaultTargetPlatformOverride = null;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, null);
       });
 
-      test('a timed-out blank call terminates the renderer, then disposes',
+      testInFakeTime('a timed-out blank call terminates the renderer, then disposes',
           () async {
         await expectLater(
           blankRun(),
@@ -1258,7 +1266,7 @@ void main() {
         );
       });
 
-      test('a timed-out page script terminates the renderer', () async {
+      testInFakeTime('a timed-out page script terminates the renderer', () async {
         await expectLater(
           manager.runOnPage(
             url: 'https://x/p',
@@ -1276,7 +1284,7 @@ void main() {
         );
       });
 
-      test('a slow page load never terminates the renderer (heavy pages)',
+      testInFakeTime('a slow page load never terminates the renderer (heavy pages)',
           () async {
         factory.loadHangs = true;
 
@@ -1300,10 +1308,10 @@ void main() {
         expect(factory.events, ['release:wv0', 'dispose:0']);
       });
 
-      test('a termination fails every in-flight page load at once, and the '
+      testInFakeTime('a termination fails every in-flight page load at once, and the '
           'failed load does not terminate the new renderer again', () async {
         factory.loadHangsAt.add(0);
-        final stopwatch = Stopwatch()..start();
+        final stopwatch = clock.stopwatch()..start();
         final pageRun = manager
             .runOnPage(
               url: 'https://x/p',
@@ -1336,7 +1344,7 @@ void main() {
         );
       });
 
-      test('a blank page that never loads terminates the renderer too',
+      testInFakeTime('a blank page that never loads terminates the renderer too',
           () async {
         factory.loadHangs = true;
 
@@ -1348,7 +1356,7 @@ void main() {
         );
       });
 
-      test('a script that merely threw leaves the renderer alone', () async {
+      testInFakeTime('a script that merely threw leaves the renderer alone', () async {
         factory.reply =
             () => (handler: 'sourceError', payload: {'message': 'boom'});
 
@@ -1357,7 +1365,7 @@ void main() {
         expect(factory.events, isNot(contains('terminate')));
       });
 
-      test('a failing termination never masks the timeout', () async {
+      testInFakeTime('a failing termination never masks the timeout', () async {
         terminateFails = true;
 
         await expectLater(
@@ -1373,7 +1381,7 @@ void main() {
         expect(factory.events, ['terminate', 'release:wv0', 'dispose:0']);
       });
 
-      test('iOS never asks to terminate', () async {
+      testInFakeTime('iOS never asks to terminate', () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
@@ -1384,7 +1392,7 @@ void main() {
       // Issue #241: a webview disposed before Chromium reports the renderer
       // gone gets a plain WebViewClient that does not handle the event, and
       // Android then kills the whole app.
-      test('the timed-out webview is disposed only after the gone event',
+      testInFakeTime('the timed-out webview is disposed only after the gone event',
           () async {
         await expectLater(
           manager.runOnPage(
@@ -1403,7 +1411,7 @@ void main() {
         );
       });
 
-      test('without a gone event the terminate falls back after '
+      testInFakeTime('without a gone event the terminate falls back after '
           'disposeTimeout and still fails pending calls', () async {
         goneOnTerminate = false;
         factory.loadHangsAt.add(0);
@@ -1417,7 +1425,7 @@ void main() {
             )
             .then<Object?>((_) => null, onError: (Object e) => e);
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        final stopwatch = Stopwatch()..start();
+        final stopwatch = clock.stopwatch()..start();
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
         final error = await pageRun.timeout(const Duration(seconds: 2));
@@ -1436,7 +1444,7 @@ void main() {
         expect(factory.events, contains('dispose:1'));
       });
 
-      test('overlapping terminations share one gone report: no call waits '
+      testInFakeTime('overlapping terminations share one gone report: no call waits '
           'out disposeTimeout', () async {
         onlyFirstTerminateKills = true;
         Future<Object?> pageRun() => manager
@@ -1448,7 +1456,7 @@ void main() {
               timeout: const Duration(milliseconds: 50),
             )
             .then<Object?>((_) => null, onError: (Object e) => e);
-        final stopwatch = Stopwatch()..start();
+        final stopwatch = clock.stopwatch()..start();
 
         final errors = await Future.wait([pageRun(), pageRun()]);
 
@@ -1457,7 +1465,7 @@ void main() {
         expect(stopwatch.elapsed, lessThan(HeadlessWebviewManager.disposeTimeout));
       });
 
-      test('a webview disposed while a termination waits for its gone report '
+      testInFakeTime('a webview disposed while a termination waits for its gone report '
           'is disposed only after it', () async {
         goneDelay = const Duration(milliseconds: 300);
         // Call 0 waits for a page that never loads; its load times out
@@ -1500,7 +1508,7 @@ void main() {
         }
       }
 
-      test('a termination that starts during release still delays dispose',
+      testInFakeTime('a termination that starts during release still delays dispose',
           () async {
         goneDelay = const Duration(milliseconds: 300);
         final gate = releaseGate = Completer<void>();
@@ -1522,12 +1530,12 @@ void main() {
         );
       });
 
-      test('a termination that kills nothing frees the waiting dispose',
+      testInFakeTime('a termination that kills nothing frees the waiting dispose',
           () async {
         terminateKillsNothing = true;
         terminateDelay = const Duration(milliseconds: 300);
         factory.loadHangsAt.add(0);
-        final stopwatch = Stopwatch()..start();
+        final stopwatch = clock.stopwatch()..start();
         final pageRun = failingPageRun(const Duration(milliseconds: 200));
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
@@ -1540,13 +1548,13 @@ void main() {
         );
       });
 
-      test('a termination that outlives its gone report frees the dispose of '
+      testInFakeTime('a termination that outlives its gone report frees the dispose of '
           'a later one', () async {
         // Termination 1 is reported gone before its call returns; meanwhile
         // termination 2 starts, finds no renderer and gets no report.
         onlyFirstTerminateKills = true;
         terminateDelay = const Duration(milliseconds: 400);
-        final stopwatch = Stopwatch()..start();
+        final stopwatch = clock.stopwatch()..start();
         final first = expectLater(
           blankRun(),
           throwsA(isA<SourceScriptException>()),
@@ -1565,7 +1573,7 @@ void main() {
         );
       });
 
-      test('dispose() goes through the bounded path', () async {
+      testInFakeTime('dispose() goes through the bounded path', () async {
         factory.loadHangs = true;
         factory.disposeHangs = true;
         final runs = [
@@ -1591,7 +1599,7 @@ void main() {
         await Future.wait(runs);
       });
 
-      test('a failing release call never blocks dispose', () async {
+      testInFakeTime('a failing release call never blocks dispose', () async {
         releaseFails = true;
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
@@ -1602,7 +1610,7 @@ void main() {
         );
       });
 
-      test('release is not sent off Android', () async {
+      testInFakeTime('release is not sent off Android', () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
 
         await expectLater(blankRun(), throwsA(isA<SourceScriptException>()));
@@ -1611,7 +1619,7 @@ void main() {
       });
     });
 
-    test('a renderer that keeps dying fails the call, no endless retry', () async {
+    testInFakeTime('a renderer that keeps dying fails the call, no endless retry', () async {
       factory.goneOnRun = true;
       factory.goneOnRunCount = 10;
 
@@ -1640,7 +1648,7 @@ void main() {
       baseUrl: 'https://x',
     );
 
-    test('a failing cache read is a miss', () async {
+    testInFakeTime('a failing cache read is a miss', () async {
       when(() => cache.getFileFromCache(any())).thenThrow(Exception('io'));
       when(
         () => cache.putFile(
@@ -1656,7 +1664,7 @@ void main() {
       expect(result.fromCache, isFalse);
     });
 
-    test('a corrupt cached value is a miss', () async {
+    testInFakeTime('a corrupt cached value is a miss', () async {
       final file = await MemoryCacheSystem().createFile('bad.json');
       await file.writeAsString('{not json');
       when(() => cache.getFileFromCache(any())).thenAnswer(
@@ -1682,7 +1690,7 @@ void main() {
       expect(factory.calls, 1);
     });
 
-    test('a failing cache write does not fail the run', () async {
+    testInFakeTime('a failing cache write does not fail the run', () async {
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
       when(
         () => cache.putFile(
@@ -1697,7 +1705,7 @@ void main() {
       expect(result.value, {'items': []});
     });
 
-    test('non-JSON args fail as a SourceScriptException future', () async {
+    testInFakeTime('non-JSON args fail as a SourceScriptException future', () async {
       await expectLater(
         manager.runOnBlank(
           code: 'const source = {};',
@@ -1716,7 +1724,7 @@ void main() {
       expect(factory.calls, 0);
     });
 
-    test('a hung dispose cannot wedge the warm blank mutex', () async {
+    testInFakeTime('a hung dispose cannot wedge the warm blank mutex', () async {
       factory.reply = null;
       factory.disposeHangs = true;
       Future<Object?> run() => manager.runOnBlank(
@@ -1731,7 +1739,7 @@ void main() {
       expect(factory.calls, 2);
     });
 
-    test('a hung dispose cannot wedge a page run', () async {
+    testInFakeTime('a hung dispose cannot wedge a page run', () async {
       factory.disposeHangs = true;
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
       when(
@@ -1746,7 +1754,7 @@ void main() {
       expect((await runPage()).value, {'items': []});
     });
 
-    test('a failed source ctx load is retried on the next call', () async {
+    testInFakeTime('a failed source ctx load is retried on the next call', () async {
       var loads = 0;
       final retrying = HeadlessWebviewManager(
         log: log,

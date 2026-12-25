@@ -21,6 +21,7 @@ import 'package:mocktail/mocktail.dart';
 
 // The shared headless-webview fake (see test/mock/fake_webview_factory.dart)
 // is also used by the manager's image-path suite (issue #217 review).
+import '../mock/fake_time.dart';
 import '../mock/fake_webview_factory.dart';
 
 class FakeLogBox extends Mock implements LogBox {}
@@ -180,7 +181,7 @@ void main() {
   });
 
   group('HeadlessWebviewManager.image', () {
-    test('never reads the HTML cache for bridge-signalled fetches', () async {
+    testInFakeTime('never reads the HTML cache for bridge-signalled fetches', () async {
       final cache = FakeHtmlCacheManager();
       when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
       final manager = HeadlessWebviewManager(
@@ -213,9 +214,8 @@ void main() {
       return cache;
     }
 
-    test(
+    testInFakeTime(
       'a hung native dispose is bounded and cannot poison the image key',
-      timeout: const Timeout(Duration(seconds: 12)),
       () async {
         final factory = FakeWebviewFactory()..disposeHangs = true;
         final manager = HeadlessWebviewManager(
@@ -242,7 +242,7 @@ void main() {
       },
     );
 
-    test('wires renderer-loss into the image page load (#217)', () async {
+    testInFakeTime('wires renderer-loss into the image page load (#217)', () async {
       final factory = FakeWebviewFactory()..loadHangs = true;
       final manager = HeadlessWebviewManager(
         log: log,
@@ -269,7 +269,7 @@ void main() {
       await manager.dispose();
     });
 
-    test('dispose() clears the tracked webview map (#217)', () async {
+    testInFakeTime('dispose() clears the tracked webview map (#217)', () async {
       final factory = FakeWebviewFactory();
       final manager = HeadlessWebviewManager(
         log: log,
@@ -316,7 +316,7 @@ void main() {
       );
     }
 
-    test('a main-frame load error fails the fetch', () async {
+    testInFakeTime('a main-frame load error fails the fetch', () async {
       factory
         ..loadErrors = [true]
         ..loadStopNever = true;
@@ -336,7 +336,7 @@ void main() {
       expect(factory.events, ['dispose:0']);
     });
 
-    test('a rejected image that also times out leaves no unhandled '
+    testInFakeTime('a rejected image that also times out leaves no unhandled '
         'error', () async {
       final unhandled = <Object>[];
       Object? error;
@@ -353,7 +353,7 @@ void main() {
       expect(unhandled, isEmpty);
     });
 
-    test('a Cloudflare page is retried before the image script '
+    testInFakeTime('a Cloudflare page is retried before the image script '
         'runs', () async {
       factory.titles = ['Just a moment...', 'Page'];
 
@@ -441,7 +441,7 @@ void main() {
   });
 
   group('publishDiscoveredUserAgent', () {
-    test('publishes a non-empty UA and reports true', () async {
+    testInFakeTime('publishes a non-empty UA and reports true', () async {
       final manager = UserAgentManager(log: log);
 
       final published = await publishDiscoveredUserAgent(
@@ -454,7 +454,7 @@ void main() {
       expect(manager.current, 'RealPlatform/UA');
     });
 
-    test('does not publish an empty UA and reports false', () async {
+    testInFakeTime('does not publish an empty UA and reports false', () async {
       final manager = UserAgentManager(log: log);
 
       final published = await publishDiscoveredUserAgent(
@@ -467,7 +467,7 @@ void main() {
       expect(manager.current, UserAgentMixin.staticUserAgent);
     });
 
-    test('does not publish a null UA and reports false', () async {
+    testInFakeTime('does not publish a null UA and reports false', () async {
       final manager = UserAgentManager(log: log);
 
       final published = await publishDiscoveredUserAgent(
@@ -480,7 +480,7 @@ void main() {
       expect(manager.current, UserAgentMixin.staticUserAgent);
     });
 
-    test('swallows getUA errors and reports false', () async {
+    testInFakeTime('swallows getUA errors and reports false', () async {
       final manager = UserAgentManager(log: log);
 
       final published = await publishDiscoveredUserAgent(
