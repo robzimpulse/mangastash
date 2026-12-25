@@ -1,9 +1,11 @@
 // GridWidget: paged sliver grid with shimmer loading, an error state and an
-// empty state. A recrawlable error offers "Open Debug Browser"
-// (`onTapRecrawl`), and a script failure naming its source also offers
-// "Fix source" (`onTapFixSource`, issue #115). A page that never loaded
-// (`isTransientLoadError`: the script never ran) offers "Retry"
-// (`onRefresh`) instead of "Fix source".
+// empty state. An error without items replaces the grid; after a failed next
+// page the items stay and the error shows under them (issue #322), where
+// "Retry" asks for the page again (`onLoadNextPage`). A recrawlable error
+// offers "Open Debug Browser" (`onTapRecrawl`), and a script failure naming
+// its source also offers "Fix source" (`onTapFixSource`, issue #115). Without
+// items, a page that never loaded (`isTransientLoadError`: the script never
+// ran) offers "Retry" (`onRefresh`) instead of "Fix source".
 //
 // Usage: `GridWidget<T>(itemBuilder: ..., data: ..., error: ...,
 // onTapRecrawl: ..., onTapFixSource: ...)`.
@@ -15,6 +17,7 @@ import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
 import 'absorber_offset_mixin.dart';
+import 'error_actions_widget.dart';
 import 'next_page_notification_widget.dart';
 import 'shimmer_loading_widget.dart';
 
@@ -116,48 +119,20 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
                     );
                   },
                 )
-              else if (error != null)
+              else if (error != null && widget.data.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Center(
-                      child: Column(
-                        children: [
-                          Text(error.toString(), textAlign: TextAlign.center),
-                          if (isRecrawlableError(error)) ...[
-                            const SizedBox(height: 16),
-                            OutlinedButton(
-                              onPressed: () {
-                                widget.onTapRecrawl?.call(
-                                  recrawlUrlOf(error)!,
-                                );
-                              },
-                              child: const Text('Open Debug Browser'),
-                            ),
-                          ],
-                          // A page that never loaded is transient (issue
-                          // #115): the script never ran, so offer Retry, not
-                          // Fix source.
-                          if (isTransientLoadError(error) &&
-                              onRefresh != null) ...[
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: onRefresh,
-                              child: const Text('Retry'),
-                            ),
-                          ],
-                          if (fixSourceTargetOf(error) case final target?)
-                            if (widget.onTapFixSource != null) ...[
-                              const SizedBox(height: 8),
-                              OutlinedButton(
-                                onPressed: () {
-                                  widget.onTapFixSource?.call(target);
-                                },
-                                child: const Text('Fix source'),
-                              ),
-                            ],
-                        ],
+                      child: ErrorActionsWidget(
+                        error: error,
+                        // A page that never loaded is transient (issue
+                        // #115): the script never ran, so offer Retry, not
+                        // Fix source.
+                        onRetry: isTransientLoadError(error) ? onRefresh : null,
+                        onTapRecrawl: widget.onTapRecrawl,
+                        onTapFixSource: widget.onTapFixSource,
                       ),
                     ),
                   ),
@@ -201,7 +176,21 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
                     return widget.itemBuilder.call(context, value);
                   },
                 ),
-                if (widget.hasNext)
+                if (error != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      // The next page failed: keep the items and ask for the
+                      // same page again (issue #322).
+                      child: ErrorActionsWidget(
+                        error: error,
+                        onRetry: widget.hasNext ? widget.onLoadNextPage : null,
+                        onTapRecrawl: widget.onTapRecrawl,
+                        onTapFixSource: widget.onTapFixSource,
+                      ),
+                    ),
+                  )
+                else if (widget.hasNext)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
