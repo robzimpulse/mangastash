@@ -15,6 +15,8 @@
 //     completes, the downloads throw so the screen can say why.
 //   - reload (#268) — a late first load changes nothing, a failed cache clear
 //     ends in an error, and a refresh empties the similar list.
+//   - genre ids (#325) — a scraped manga gets its genre ids from the genre
+//     list of the source before Similar loads.
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_cubit_test.dart
 import 'dart:async';
@@ -22,6 +24,7 @@ import 'dart:async';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -82,6 +85,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
+        getTagsUseCase: MockGetTagsUseCase(),
         listenDownloadedChapterUseCase: MockListenDownloadedChapterUseCase(),
       );
       addTearDown(cubit.close);
@@ -157,6 +161,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: MockGetAllChapterUseCase(),
       recrawlUseCase: recrawlUseCase,
+      getTagsUseCase: MockGetTagsUseCase(),
       listenDownloadedChapterUseCase: MockListenDownloadedChapterUseCase(),
     );
     addTearDown(cubit.close);
@@ -199,6 +204,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: MockGetAllChapterUseCase(),
       recrawlUseCase: recrawlUseCase,
+      getTagsUseCase: MockGetTagsUseCase(),
       listenDownloadedChapterUseCase: MockListenDownloadedChapterUseCase(),
     );
     addTearDown(cubit.close);
@@ -253,6 +259,7 @@ void main() {
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
           recrawlUseCase: MockRecrawlUseCase(),
+          getTagsUseCase: MockGetTagsUseCase(),
           listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
         );
         addTearDown(cubit.close);
@@ -302,6 +309,7 @@ void main() {
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
           recrawlUseCase: MockRecrawlUseCase(),
+          getTagsUseCase: MockGetTagsUseCase(),
           listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
         );
         addTearDown(cubit.close);
@@ -382,6 +390,7 @@ void main() {
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
           recrawlUseCase: MockRecrawlUseCase(),
+          getTagsUseCase: MockGetTagsUseCase(),
           listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
         );
         addTearDown(cubit.close);
@@ -426,6 +435,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: getAllChapterUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
+        getTagsUseCase: MockGetTagsUseCase(),
         listenDownloadedChapterUseCase: MockListenDownloadedChapterUseCase(),
       );
     }
@@ -589,6 +599,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
         recrawlUseCase: recrawlUseCase,
+        getTagsUseCase: MockGetTagsUseCase(),
         listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
       );
       addTearDown(cubit.close);
@@ -669,6 +680,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: getAllChapterUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
+        getTagsUseCase: MockGetTagsUseCase(),
         listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
       );
       // The constructor registers four stream subscriptions plus, when the
@@ -1226,6 +1238,7 @@ void main() {
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
+        getTagsUseCase: MockGetTagsUseCase(),
         listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
       );
     }
@@ -1706,6 +1719,229 @@ void main() {
       await cubit.initSimilarManga(refresh: true);
 
       expect(cubit.state.similarManga, const [Manga(id: 's-3')]);
+    });
+  });
+
+  group('genre ids (#325)', () {
+    const unnamed = [Tag(name: 'Action'), Tag(name: 'Isekai')];
+    const genreList = [
+      Tag(id: 'action', name: 'ACTION '),
+      Tag(id: 'isekai', name: 'Isekai'),
+    ];
+
+    late MockGetMangaUseCase getMangaUseCase;
+    late MockSearchChapterUseCase searchChapterUseCase;
+    late MockSearchMangaUseCase searchMangaUseCase;
+    late MockGetTagsUseCase getTagsUseCase;
+
+    /// The subject for a manga that has the genres [tags] on [source].
+    MangaDetailScreenCubit build({
+      List<Tag> tags = unnamed,
+      SourceExternal? source,
+    }) {
+      final listenDownloadedChapterUseCase = MockListenDownloadedChapterUseCase();
+      when(
+        () => listenDownloadedChapterUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+        ),
+      ).thenAnswer((_) => const Stream.empty());
+      final cubit = MangaDetailScreenCubit(
+        initialState: MangaDetailScreenState(
+          source: source ?? FakeScrapedSourceExternal(),
+          mangaId: 'm-1',
+          manga: Manga(id: 'm-1', tags: tags),
+          similarMangaParameter: const SearchMangaParameter(),
+        ),
+        getMangaUseCase: getMangaUseCase,
+        searchMangaUseCase: searchMangaUseCase,
+        searchChapterUseCase: searchChapterUseCase,
+        addToLibraryUseCase: MockAddToLibraryUseCase(),
+        removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+        listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+        listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
+        listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+        getAllChapterUseCase: MockGetAllChapterUseCase(),
+        recrawlUseCase: MockRecrawlUseCase(),
+        getTagsUseCase: getTagsUseCase,
+        listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
+      );
+      addTearDown(cubit.close);
+      return cubit;
+    }
+
+    void stubGenreList(Future<Result<List<Tag>>> Function() answer) {
+      when(
+        () => getTagsUseCase.execute(
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    /// The genres of each Similar search, in call order.
+    List<List<String>?> searchedGenres() {
+      final verification = verify(
+        () => searchMangaUseCase.execute(
+          parameter: captureAny(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      );
+      return [
+        for (final e in verification.captured)
+          (e as SourceSearchMangaParameter).parameter.includedTags,
+      ];
+    }
+
+    List<String?> genreIds(MangaDetailScreenCubit cubit) {
+      return [...?cubit.state.manga?.tags?.map((e) => e.id)];
+    }
+
+    setUp(() {
+      getMangaUseCase = MockGetMangaUseCase();
+      searchChapterUseCase = MockSearchChapterUseCase();
+      searchMangaUseCase = MockSearchMangaUseCase();
+      getTagsUseCase = MockGetTagsUseCase();
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            Success(Pagination<Manga>(data: const [], hasNextPage: false)),
+      );
+    });
+
+    test('genre ids come from the genre list by name', () async {
+      stubGenreList(() async => Success(genreList));
+      final cubit = build();
+
+      await cubit.initSimilarManga();
+
+      expect(searchedGenres(), [
+        ['action', 'isekai'],
+      ]);
+      expect(genreIds(cubit), ['action', 'isekai']);
+    });
+
+    group('the genre list is not loaded', () {
+      Future<void> expectNoGenreList(MangaDetailScreenCubit cubit) async {
+        await cubit.initSimilarManga();
+
+        verifyNever(
+          () => getTagsUseCase.execute(
+            source: any(named: 'source'),
+            useCache: any(named: 'useCache'),
+          ),
+        );
+      }
+
+      test('when every genre has an id', () async {
+        final cubit = build(tags: const [Tag(id: 'action', name: 'Action')]);
+
+        await expectNoGenreList(cubit);
+
+        expect(searchedGenres(), [
+          ['action'],
+        ]);
+      });
+
+      test('when the manga has no genres', () async {
+        final cubit = build(tags: const []);
+
+        await expectNoGenreList(cubit);
+
+        expect(searchedGenres(), [isEmpty]);
+      });
+
+      test('for Manga Dex', () async {
+        final cubit = build(source: MangaDexSourceExternal());
+
+        await expectNoGenreList(cubit);
+
+        expect(searchedGenres(), [isEmpty]);
+      });
+    });
+
+    test('a failed genre list still loads Similar', () async {
+      stubGenreList(() async => Error<List<Tag>>(Exception('no genre list')));
+      final cubit = build();
+
+      await cubit.initSimilarManga();
+
+      expect(searchedGenres(), [isEmpty]);
+      expect(cubit.state.errorSimilarManga, isNull);
+      expect(genreIds(cubit), [null, null]);
+      verify(
+        () => getTagsUseCase.execute(
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).called(1);
+    });
+
+    test('chapters do not wait for the genre list', () async {
+      final gate = Completer<Result<List<Tag>>>();
+      stubGenreList(() => gate.future);
+      when(
+        () => getMangaUseCase.execute(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(const Manga(id: 'm-1', tags: unnamed)),
+      );
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          Pagination<Chapter>(
+            data: const [Chapter(id: 'c-1')],
+            hasNextPage: false,
+          ),
+        ),
+      );
+      final cubit = build();
+
+      final done = cubit.init();
+      await pumpEventQueue();
+
+      expect(cubit.state.chapters, const [Chapter(id: 'c-1')]);
+      expect(cubit.state.isLoadingChapters, isFalse);
+      expect(cubit.state.isLoadingSimilarManga, isTrue);
+
+      gate.complete(Success(genreList));
+      await done;
+
+      expect(cubit.state.isLoadingSimilarManga, isFalse);
+    });
+
+    test('a late genre list starts no old search', () async {
+      final gates = [
+        Completer<Result<List<Tag>>>(),
+        Completer<Result<List<Tag>>>(),
+      ];
+      var call = 0;
+      stubGenreList(() => gates[call++].future);
+      final cubit = build();
+
+      final first = cubit.initSimilarManga();
+      final second = cubit.initSimilarManga();
+      gates[1].complete(Success(genreList));
+      await second;
+      gates[0].complete(Success(genreList));
+      await first;
+
+      expect(searchedGenres(), [
+        ['action', 'isekai'],
+      ]);
+      expect(cubit.state.isLoadingSimilarManga, isFalse);
     });
   });
 }

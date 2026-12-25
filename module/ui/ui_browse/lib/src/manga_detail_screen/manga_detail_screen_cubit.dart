@@ -28,6 +28,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final GetAllChapterUseCase _getAllChapterUseCase;
   final SearchMangaUseCase _searchMangaUseCase;
   final RecrawlUseCase _recrawlUseCase;
+  final GetTagsUseCase _getTagsUseCase;
 
   // Request epochs (the same _requestSeq pattern as BrowseMangaScreenCubit,
   // issue #216): a newer init/initChapter/initSimilarManga bumps its lane's
@@ -52,6 +53,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     required ListenSearchParameterUseCase listenSearchParameterUseCase,
     required this._getAllChapterUseCase,
     required this._recrawlUseCase,
+    required this._getTagsUseCase,
     required ListenDownloadedChapterUseCase listenDownloadedChapterUseCase,
   }) : super(
          initialState.copyWith(
@@ -211,17 +213,25 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
         isLoadingSimilarManga: true,
         isPagingNextPageSimilarManga: false,
         errorSimilarManga: () => null,
-        similarMangaParameter: state.similarMangaParameter?.copyWith(
-          offset: 0,
-          page: 1,
-          limit: 20,
-          includedTags: [...?state.manga?.tags?.map((e) => e.id).nonNulls],
-          excludedTags: [],
-        ),
       ),
     );
 
     try {
+      await _loadGenreIds();
+      if (seq != _similarSeq) return;
+
+      emit(
+        state.copyWith(
+          similarMangaParameter: state.similarMangaParameter?.copyWith(
+            offset: 0,
+            page: 1,
+            limit: 20,
+            includedTags: [...?state.manga?.tags?.map((e) => e.id).nonNulls],
+            excludedTags: [],
+          ),
+        ),
+      );
+
       if (refresh) await _clearSimilarMangaCache();
       if (seq != _similarSeq) return;
 
@@ -260,6 +270,39 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
 
     emit(state.copyWith(isLoadingManga: false));
+  }
+
+  /// Gives the genres of a scraped manga their ids, by name, from the genre
+  /// list of the source (#325). The detail page of a source gives only names,
+  /// and the source filters by id. Does nothing when no id is missing. A
+  /// genre list that cannot be loaded leaves the ids empty.
+  Future<void> _loadGenreIds() async {
+    final source = state.source;
+    final missing = state.manga?.tags?.any((e) => e.id == null) ?? false;
+    if (source == null || source.builtIn || !missing) return;
+
+    final result = await _getTagsUseCase.execute(source: source);
+    if (result is! Success<List<Tag>>) return;
+
+    final ids = {
+      for (final tag in result.data) tag.name?.trim().toLowerCase(): tag.id,
+    };
+
+    // The manga of now: the detail request can end during the wait.
+    final manga = state.manga;
+    emit(
+      state.copyWith(
+        manga: manga?.copyWith(
+          tags: manga.tags
+              ?.map(
+                (e) => e.id != null
+                    ? e
+                    : e.copyWith(id: ids[e.name?.trim().toLowerCase()]),
+              )
+              .toList(),
+        ),
+      ),
+    );
   }
 
   Future<void> _clearSimilarMangaCache() async {

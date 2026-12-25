@@ -87,6 +87,7 @@ class MangaDetailScreen extends StatefulWidget {
           getAllChapterUseCase: locator(),
           searchMangaUseCase: locator(),
           recrawlUseCase: locator(),
+          getTagsUseCase: locator(),
           listenDownloadedChapterUseCase: locator(),
         )..init();
       },
@@ -196,6 +197,18 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
     if (enqueued == 0) {
       context.showSnackBar(message: 'Nothing to download');
     }
+  }
+
+  /// Reports a tap on [tag]. A genre without an id cannot filter the list, so
+  /// this shows a message instead of the unfiltered list (#325).
+  void _onTapTag({required BuildContext context, required Tag tag}) {
+    if (tag.id == null) {
+      context.showSnackBar(
+        message: 'Could not find this genre. Try again later.',
+      );
+      return;
+    }
+    widget.onTapTag?.call(tag);
   }
 
   void _onTapFilter({
@@ -720,7 +733,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               isLoading: state.isLoadingManga,
               tags: [...?state.manga?.tags],
               description: state.manga?.description,
-              onTapTag: widget.onTapTag,
+              onTapTag: (tag) => _onTapTag(context: context, tag: tag),
             );
           },
         ),
