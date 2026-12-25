@@ -22,7 +22,7 @@ android {
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
-    lintOptions {
+    lint {
         checkReleaseBuilds false
     }
 
@@ -43,18 +43,28 @@ android {
         }
     }
 
-    buildTypes {
+    // The release key exists only in the Android release pipeline, which sets both
+    // variables. Without ANDROID_KEYSTORE_PATH a release build uses the debug key.
+    def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+
+    signingConfigs {
         release {
-            signingConfig signingConfigs.debug
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'mangastash'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
         }
     }
-    namespace 'com.robzimpulse.mangastash'
+
+    buildTypes {
+        release {
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
 }
 
 flutter {
     source '../..'
-}
-
-dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
 }

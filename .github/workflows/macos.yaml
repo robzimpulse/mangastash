@@ -50,7 +50,11 @@ jobs:
           perl -0pi -e 's/\.macOS\("10\.14"\)/.macOS("10.15")/' "$PACKAGE"
           grep -Fn '.macOS("10.15")' "$PACKAGE"
       - name: 'Build Application'
-        run: flutter build macos --release
+        # A separate assignment: inside the flutter command a failed script
+        # would not stop the step.
+        run: |
+          BUILD_NUMBER="$(bash scripts/build_number.sh pubspec.yaml)"
+          flutter build macos --release --build-number "$BUILD_NUMBER"
       - name: 'Create Installer'
         run: |
           create-dmg \
