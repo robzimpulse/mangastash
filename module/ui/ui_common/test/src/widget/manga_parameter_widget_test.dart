@@ -77,6 +77,58 @@ void main() {
     }
   });
 
+  testWidgets('without filters all options of a section are shown', (
+    tester,
+  ) async {
+    await pumpWidget(
+      tester,
+      initial: const SearchMangaParameter(status: [MangaStatus.ongoing]),
+    );
+    await tap(tester, find.text('Order'));
+    await tap(tester, find.text('Status'));
+    await tap(tester, find.text('Tags'));
+
+    expect(find.byType(DropdownButton<OrderDirections>), findsOneWidget);
+    expect(find.text('Included Tags Mode'), findsOneWidget);
+    expect(find.text('Excluded Tags Mode'), findsOneWidget);
+    await tap(
+      tester,
+      find.widgetWithText(CheckboxListTile, MangaStatus.completed.label),
+    );
+    expect(parameter.status, [MangaStatus.ongoing, MangaStatus.completed]);
+  });
+
+  testWidgets('the summary shows the direction only when the source reads '
+      'it', (tester) async {
+    const initial = SearchMangaParameter(
+      orders: {SearchOrders.title: OrderDirections.descending},
+    );
+    final title = SearchOrders.title.label;
+    final direction = OrderDirections.descending.label;
+
+    await pumpWidget(
+      tester,
+      initial: initial,
+      filters: const SourceFilters(orders: {SearchOrders.title}),
+    );
+    expect(find.text(title), findsOneWidget);
+    expect(find.textContaining(direction), findsNothing);
+    expect(
+      find.textContaining(OrderDirections.ascending.label),
+      findsNothing,
+    );
+
+    await pumpWidget(
+      tester,
+      initial: initial,
+      filters: const SourceFilters(
+        orders: {SearchOrders.title},
+        bothDirections: true,
+      ),
+    );
+    expect(find.text('$title: $direction'), findsOneWidget);
+  });
+
   testWidgets('only supported sections are shown', (tester) async {
     await pumpWidget(
       tester,
@@ -260,6 +312,28 @@ void main() {
     expect(tagValue(tester, 'Action'), isNull);
     expect(parameter.excludedTags, ['a']);
     expect(parameter.includedTags, isEmpty);
+  });
+
+  testWidgets('unchecking an excluded genre keeps the one genre', (
+    tester,
+  ) async {
+    await pumpWidget(
+      tester,
+      initial: const SearchMangaParameter(
+        includedTags: ['a'],
+        excludedTags: ['b'],
+      ),
+      filters: const SourceFilters(
+        genres: SourceGenreChoice.one,
+        excludeGenres: true,
+      ),
+    );
+    await tap(tester, find.text('Tags'));
+
+    await tap(tester, tagCheckbox('Drama'));
+
+    expect(parameter.includedTags, ['a']);
+    expect(parameter.excludedTags, isEmpty);
   });
 
   testWidgets('modes are shown only with genreModes', (tester) async {

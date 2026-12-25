@@ -39,13 +39,16 @@ class MangaParameterWidget extends StatelessWidget {
     final current = parameter.orders?.entries.firstOrNull;
     final active =
         orders == null || orders.contains(current?.key) ? current : null;
+    final showDirection = filters?.bothDirections ?? true;
 
     return ExpansionTile(
       title: const Text('Order'),
       subtitle:
           active != null
               ? Text(
-                '${active.key.label}: ${active.value.label}',
+                showDirection
+                    ? '${active.key.label}: ${active.value.label}'
+                    : active.key.label,
                 style: Theme.of(context).textTheme.labelMedium,
               )
               : null,
@@ -85,7 +88,7 @@ class MangaParameterWidget extends StatelessWidget {
                   },
                 ),
               ),
-              if (filters?.bothDirections ?? true) ...[
+              if (showDirection) ...[
                 SizedBox(width: 8),
                 Flexible(
                   child: DropdownButton<OrderDirections>(
@@ -436,12 +439,17 @@ class MangaParameterWidget extends StatelessWidget {
                           final exclude = [...excludedTags];
 
                           tag.id?.let((id) {
+                            // With one genre, a new choice replaces the old
+                            // one, and unchecking it drops the hidden rest.
+                            if (isOne &&
+                                (value == true ||
+                                    shownIncluded.contains(id))) {
+                              include.clear();
+                            }
                             if (value == true) {
-                              if (isOne) include.clear();
                               include.add(id);
                               exclude.remove(id);
                             } else if (value == false) {
-                              if (isOne) include.clear();
                               include.remove(id);
                               exclude.remove(id);
                             } else {

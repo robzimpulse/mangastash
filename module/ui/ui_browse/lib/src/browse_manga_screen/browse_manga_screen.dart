@@ -6,6 +6,10 @@
 // A scripted-source parse failure also offers "Fix source" (issue #115),
 // reported through `onTapFixSource`.
 //
+// The favorite and update buttons show only when the source has that sort,
+// and `onTapFilter` gets the source's filters as its third argument (null:
+// every filter), issue #325.
+//
 // Usage: `BrowseMangaScreen.create(locator: locator, source: name,
 // onTapManga: ..., onTapFilter: ..., onTapMangaMenu: ...,
 // onTapFixSource: ...)`.
