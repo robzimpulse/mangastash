@@ -1944,6 +1944,43 @@ void main() {
       expect(cubit.state.errorSimilarManga, isNull);
     });
 
+    test('a closed screen does not ask for the genre list again', () async {
+      final gate = Completer<Result<List<Tag>>>();
+      stubGenreList(() => gate.future);
+      final cubit = build();
+
+      final done = cubit.initSimilarManga();
+      await cubit.close();
+      gate.complete(Success(partList));
+      await done;
+
+      expect(genreListRequests(), [true]);
+    });
+
+    test('a replaced call does not ask for the genre list again', () async {
+      final gates = [
+        Completer<Result<List<Tag>>>(),
+        Completer<Result<List<Tag>>>(),
+      ];
+      var call = 0;
+      stubGenreList(() async {
+        return call < gates.length
+            ? gates[call++].future
+            : Success(genreList);
+      });
+      final cubit = build();
+
+      final first = cubit.initSimilarManga();
+      final second = cubit.initSimilarManga();
+      gates[0].complete(Success(partList));
+      await first;
+
+      expect(genreListRequests(), [true, true]);
+
+      gates[1].complete(Success(genreList));
+      await second;
+    });
+
     test('a refresh asks for the genre list without cache, once', () async {
       stubGenreList(() async => Success(partList));
       when(

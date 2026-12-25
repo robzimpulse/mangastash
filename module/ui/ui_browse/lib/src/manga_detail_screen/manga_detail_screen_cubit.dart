@@ -218,7 +218,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     );
 
     try {
-      await _loadGenreIds(refresh: refresh);
+      await _loadGenreIds(seq: seq, refresh: refresh);
       if (seq != _similarSeq) return;
 
       // Similar means "has one of these genres". A source that declares its
@@ -284,14 +284,17 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// the source (#325). A title page gives only names, and the source filters
   /// by id. Does nothing when no id is missing or the source cannot filter by
   /// genre. [refresh] loads the list without cache. A list that cannot be
-  /// loaded leaves the ids empty.
-  Future<void> _loadGenreIds({required bool refresh}) async {
+  /// loaded leaves the ids empty. [seq] is the token of the Similar call: a
+  /// replaced call does not ask a second time.
+  Future<void> _loadGenreIds({required int seq, required bool refresh}) async {
     final source = state.source;
     final filters = source?.filters;
     if (source == null || (filters != null && filters.genres == null)) return;
     if (!_isMissingGenreId) return;
 
     final loaded = await _fillGenreIds(source: source, useCache: !refresh);
+    // Nobody waits for a closed screen or a replaced call.
+    if (isClosed || seq != _similarSeq) return;
     // A stored list can miss genres: ask the source once more.
     if (loaded && !refresh && _isMissingGenreId) {
       await _fillGenreIds(source: source, useCache: false);
