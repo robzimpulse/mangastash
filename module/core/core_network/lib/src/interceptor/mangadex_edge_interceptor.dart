@@ -5,7 +5,8 @@
 /// User-Agent is used instead of a browser-like User-Agent. `*.mangadex.org`
 /// (api, uploads, www) redirects a browser to its POWBlock bot challenge, and
 /// `*.mangadex.network` (chapter pages) answers it with an empty 404 for each
-/// page that its cache does not hold yet (issue #205).
+/// page that its cache does not hold yet, unless the request has a Referer of a
+/// MangaDex host (issue #205).
 /// Also rejects responses whose final URL is the POWBlock challenge page
 /// (https://mangadex.org/edge/challenge) with a [DioException.badResponse].
 ///
