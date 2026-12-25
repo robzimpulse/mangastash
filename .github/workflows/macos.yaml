@@ -10,10 +10,15 @@ concurrency:
   group: macos-pipeline-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     timeout-minutes: 60
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - name: 'Git Checkout'
         uses: actions/checkout@v4
@@ -29,7 +34,7 @@ jobs:
           sed -i '' 's/CODE_SIGN_IDENTITY = .*/CODE_SIGN_IDENTITY = "-";/g' macos/Runner.xcodeproj/project.pbxproj
           sed -i '' 's/PROVISIONING_PROFILE_SPECIFIER = .*/PROVISIONING_PROFILE_SPECIFIER = "";/g' macos/Runner.xcodeproj/project.pbxproj
       - name: 'Install Flutter'
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           # ref: https://github.com/subosito/flutter-action/issues/350
@@ -46,9 +51,18 @@ jobs:
       # flutter build macos resolves the package in place, so patch before building.
       - name: 'Patch flutter_inappwebview_macos deployment target'
         run: |
-          PACKAGE="$HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-1.2.0-beta.3/macos/flutter_inappwebview_macos/Package.swift"
-          perl -0pi -e 's/\.macOS\("10\.14"\)/.macOS("10.15")/' "$PACKAGE"
-          grep -Fn '.macOS("10.15")' "$PACKAGE"
+          # Without a match the loop runs once with the pattern itself.
+          for PACKAGE in "$HOME"/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-*/macos/flutter_inappwebview_macos/Package.swift; do
+            if [ ! -f "$PACKAGE" ]; then
+              echo "::error::No flutter_inappwebview_macos Package.swift found: $PACKAGE"
+              exit 1
+            fi
+            perl -0pi -e 's/\.macOS\("10\.14"\)/.macOS("10.15")/' "$PACKAGE"
+            if ! grep -Fn '.macOS("10.15")' "$PACKAGE"; then
+              echo "::error::$PACKAGE does not declare .macOS(\"10.15\")"
+              exit 1
+            fi
+          done
       - name: 'Build Application'
         # A separate assignment: inside the flutter command a failed script
         # would not stop the step.
@@ -71,8 +85,10 @@ jobs:
         with:
           name: Mangastash-unsigned
           path: mangastash.dmg
+          if-no-files-found: error
       - name: 'Attach artifact to release tag'
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: mangastash.dmg
+          fail_on_unmatched_files: true
