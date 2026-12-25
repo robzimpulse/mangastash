@@ -14,11 +14,12 @@ All commands are Melos-scoped and run from the repo root (FVM-managed Flutter, s
 | Install deps after pubspec changes | `melos run get` |
 | Codegen (Drift, JsonSerializable, build_runner) | `melos run generate` |
 | Drift migration generation | `melos run generate:migration` |
-| Lint / analyze all packages | `melos run analyze` |
+| Lint / analyze all packages | `melos run analyze` (not `melos analyze`, see §6) |
 | Run all tests (all packages) | `melos run test` |
 | Run a single test | `fvm flutter test test/<file>_test.dart` (from the module dir) |
 | Run the app | `fvm flutter run` |
 | Merged coverage report (lcov + cobertura) | `melos run coverage:merged` (open with `coverage:merged:open`) |
+| All tests as in CI, with `coverage/merged.lcov.info` | `melos run coverage:ci` |
 
 Notes:
 - Run `melos run generate` after modifying any table, model, or API interface to refresh `*.g.dart` files. `*.g.dart` is excluded from analysis in `analysis_options.yaml`.
@@ -75,6 +76,7 @@ The project follows a **Modular Clean Architecture** pattern with a sharded dire
 - **Commands**:
     - `melos run test`: Runs all tests across all modules.
     - `melos run coverage:merged`: Generates a unified code coverage report using `lcov` and `cobertura`.
+    - `melos run coverage:ci`: What CI runs: each module's tests as one file (`tool/ci_tests.dart`), much faster on a clean checkout.
 - **Test harness**: `test/extension/patrol_tester_extension.dart` provides `testScreen(...)` — sets up a GetIt locator (allowing reassignment), in-memory DB executor, mocked caches, and registers the same registrars as `main.dart`.
 
 ## 6. Known Blockers & Troubleshooting (Self-Learning)
@@ -441,3 +443,8 @@ The project follows a **Modular Clean Architecture** pattern with a sharded dire
   - **Location**: `module/core/core_environment/lib/src/manager/app_lock_manager.dart`, `lib/screen/app_lock_gate.dart`, `MainActivity.kt` (`updateCover`, `setPreviewHidden`), `AppDelegate.swift` (`PreviewCover`)
   - **Context**: Flutter reports `hidden` on the way out and on the way back (`paused` → `hidden` → `inactive` → `resumed`), so only a `hidden` that does not follow `paused` locks. The app's own share and file windows also hide the app: a new one must go through `RunOwnWindowUseCase`, which covers one leave for at most 1 minute. On an iPhone, Flutter cannot draw between `hidden` and the return, so the page draws the icon already at `inactive` (`AppLock.isCovered`); without it, 5 pictures of the library showed after the return. On Android a cover at `inactive` is wrong, because in split screen the app is `inactive` and must stay visible. But the app switcher (Android 16 emulator, Pixel launcher), opened straight from the app, shows the running app and not the stored picture, so `setRecentsScreenshotEnabled(false)` is not enough: while the lock is on, `MainActivity` puts a native cover over the app when its window has no focus and is not in split screen. In split screen the app switcher still shows the app: Android does not say whether the switcher or the other half has the focus. On iPadOS 26 with small windows, one swipe up only moves the window to the edge of the home screen: the system keeps the app active, so no leave is reported, a strip of the app stays visible, and the app does not ask. Android can report a leave during the question as `userCanceled`, not as `systemCanceled` (read in the Android 13 source); a cancel that arrives while the app is away is therefore a leave. `MaterialApp.builder` is below the app's `ScaffoldMessenger`: a `Scaffold` there shows the snack bars of the app, so the lock page has its own messenger.
   - **Troubleshooting**: Judge the way back only from a recording, picture by picture, and open the app switcher in both ways: from the home screen and straight from the app. In tests, send the whole sequence of states; a widget test starts without a state, so send `resumed` first. A `BehaviorSubject` gives its event in a microtask: `await tester.idle()` before `pump()`. `Theme.of(context)` with the context above a new `Theme` gave dark text on the dark lock page: check text with `meetsGuideline(textContrastGuideline)`.
+
+- **CI Runs All Test Files of a Module in One Process; Tests With Waits Use a Fake Clock (#272)**
+  - **Location**: `tool/ci_tests.dart`, `melos.yaml` (`coverage:ci`, `analyze`), `test/extension/patrol_tester_extension.dart`, `module/core/core_network/test/mock/fake_time.dart`
+  - **Context**: `flutter test` compiles and starts every test file separately, which took most of the CI time. CI now writes one `test/all_tests.dart` per module that calls each file in a group with its name. So a file that changes something global (screen size, `debugDefaultTargetPlatformOverride`, a mock channel handler, a `GetIt` factory) and does not reset it can break a LATER file, in CI only: `testScreen` left its screen size set, and two tests of `app_lock_gate_test.dart` failed. `melos analyze` is a command of Melos itself: it ignores the `analyze` script and checks the packages one after another (160 s in CI). The web view tests waited in real time for up to 4 s each; `testInFakeTime` runs them on a fake clock.
+  - **Troubleshooting**: Symptom "red in CI, green locally" -> run `melos run coverage:ci`; the group name is the file that fails, but the cause is mostly a file before it. Reset global changes with `addTearDown`. On a fake clock, real files, processes and platform channels without a mock handler never answer, so a call with a time limit waits all of it: set a mock handler. Measure time with `clock.stopwatch()`; a `Stopwatch` reads the real clock there, and "less than 2 s" always holds. For code that only needs the event loop (streams, an in-memory database), use `pumpEventQueue()`, not a delay.
