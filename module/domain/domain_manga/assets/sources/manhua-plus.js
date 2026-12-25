@@ -4,10 +4,21 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 6,
+//   "version": 7,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com", "cdn.manhuaplus.com"],
-//   "timeouts": { "chapters": 60000, "images": 30000 }
+//   "timeouts": { "chapters": 60000, "images": 30000 },
+//   "filters": {
+//     "orders": [
+//       "updatedAt",
+//       "latestUploadedChapter",
+//       "createdAt",
+//       "title",
+//       "rating",
+//       "followedCount"
+//     ],
+//     "genres": "one"
+//   }
 // }
 // ==/MangaStashSource==
 
@@ -57,6 +68,9 @@ const source = {
   // searched for" page with zero cards, while the homepage (and /page/N/) lists
   // manga in div.page-item-detail / div.slider__item cards. A query needs
   // post_type=wp-manga: without it the page shows widgets, no matches (#195).
+  // Without a title, a genre (only the first) or a sort other than the default
+  // opens /manga-genre/{slug}/ or /manga/ with ?m_orderby= (#325). The site
+  // cannot filter a status, excluded genres or a title search.
   searchUrl(params, ctx) {
     // Same output as Dart's Uri.encodeQueryComponent: everything except
     // A-Z a-z 0-9 - . _ ~ is percent-encoded, a space becomes '+'.
@@ -65,7 +79,24 @@ const source = {
       .replace(/%20/g, '+');
     const page = params.page ?? 1;
     if (q === '') {
-      return page > 1 ? `https://manhuaplus.com/page/${page}/` : 'https://manhuaplus.com/';
+      const sorts = {
+        updatedAt: 'latest',
+        latestUploadedChapter: 'latest',
+        createdAt: 'new-manga',
+        title: 'alphabet',
+        rating: 'rating',
+        followedCount: 'views',
+      };
+      const genre = params.includedTags?.[0];
+      const key = Object.keys(params.orders ?? {})[0];
+      const sort = sorts[key];
+      const paged = page > 1 ? `page/${page}/` : '';
+      if (genre === undefined && (sort === undefined || key === 'updatedAt')) {
+        return `https://manhuaplus.com/${paged}`;
+      }
+      const path =
+        genre === undefined ? 'manga/' : `manga-genre/${encodeURIComponent(genre)}/`;
+      return `https://manhuaplus.com/${path}${paged}?m_orderby=${sort ?? 'latest'}`;
     }
     return page > 1
       ? `https://manhuaplus.com/page/${page}/?s=${q}&post_type=wp-manga`

@@ -4,10 +4,24 @@
 //   "name": "Weeb Central",
 //   "baseUrl": "https://weebcentral.com",
 //   "iconUrl": "https://weebcentral.com/favicon.ico",
-//   "version": 3,
+//   "version": 4,
 //   "contract": 1,
 //   "hosts": ["weebcentral.com", "temp.compsci88.com"],
-//   "timeouts": { "images": 30000 }
+//   "timeouts": { "images": 30000 },
+//   "filters": {
+//     "orders": [
+//       "title",
+//       "relevance",
+//       "followedCount",
+//       "createdAt",
+//       "latestUploadedChapter",
+//       "rating"
+//     ],
+//     "bothDirections": true,
+//     "status": ["ongoing", "completed", "hiatus", "cancelled"],
+//     "genres": "many",
+//     "withTitle": true
+//   }
 // }
 // ==/MangaStashSource==
 

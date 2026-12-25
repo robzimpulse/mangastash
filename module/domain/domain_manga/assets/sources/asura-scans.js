@@ -4,10 +4,17 @@
 //   "name": "Asura Scans",
 //   "baseUrl": "https://asurascans.com",
 //   "iconUrl": "https://asurascans.com/images/logo.webp",
-//   "version": 2,
+//   "version": 3,
 //   "contract": 1,
 //   "hosts": ["asurascans.com", "cdn.asurascans.com"],
-//   "timeouts": { "manga": 20000, "tags": 20000, "images": 30000 }
+//   "timeouts": { "manga": 20000, "tags": 20000, "images": 30000 },
+//   "filters": {
+//     "orders": ["title", "relevance", "rating"],
+//     "bothDirections": true,
+//     "status": ["ongoing", "completed", "hiatus", "cancelled"],
+//     "genres": "many",
+//     "withTitle": true
+//   }
 // }
 // ==/MangaStashSource==
 
@@ -29,6 +36,8 @@ const source = {
   // params = SearchMangaParameter.toJson(): enums are encoded by NAME, so
   // order directions arrive as 'ascending' / 'descending' and the site wants
   // 'asc' / 'desc'. Empty title still builds the real /browse listing.
+  // The site takes one status (two give an empty list) and calls 'cancelled'
+  // 'dropped' (#325).
   searchUrl(params, ctx) {
     const direction = { ascending: 'asc', descending: 'desc' };
     const entries = [
@@ -46,8 +55,15 @@ const source = {
     if (params.includedTags?.length) {
       entries.push(['genres', params.includedTags.join(',')]);
     }
-    if (params.status?.length) {
-      entries.push(['status', params.status.join(',')]);
+    const statuses = {
+      ongoing: 'ongoing',
+      completed: 'completed',
+      hiatus: 'hiatus',
+      cancelled: 'dropped',
+    };
+    const status = statuses[params.status?.[0]];
+    if (status !== undefined) {
+      entries.push(['status', status]);
     }
 
     // Values are percent-encoded so titles containing `&`, `#`, `=` or `+`

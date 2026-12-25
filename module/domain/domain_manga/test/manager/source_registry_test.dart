@@ -17,6 +17,7 @@ import 'package:domain_manga/src/sources/script_source_external.dart';
 import 'package:domain_manga/src/sources/sources.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:manga_service_drift/testing.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -639,26 +640,26 @@ void main() {
     });
 
     test(
-      'bundled manhua-plus.js parses at v6 and resolves cdn.manhuaplus.com',
+      'bundled manhua-plus.js parses at v7 and resolves cdn.manhuaplus.com',
       () async {
         final bundledCode = File(
           'assets/sources/manhua-plus.js',
         ).readAsStringSync();
         const key = 'packages/domain_manga/assets/sources/manhua-plus.js';
 
-        // Simulate a user edit saved while the shipped script was at v5.
-        final v5Code = bundledCode.replaceFirst('"version": 6,', '"version": 5,');
-        assetMap[key] = v5Code;
+        // Simulate a user edit saved while the shipped script was at v6.
+        final v6Code = bundledCode.replaceFirst('"version": 7,', '"version": 6,');
+        assetMap[key] = v6Code;
         final previous = await create();
-        await previous.save(v5Code);
+        await previous.save(v6Code);
 
-        // Reload with the bundled v6 asset and confirm updateAvailable.
+        // Reload with the bundled v7 asset and confirm updateAvailable.
         assetMap[key] = bundledCode;
         final registry = await create();
         final entry = registry.entries.value.firstWhere(
           (e) => e.script.id == 'manhua-plus',
         );
-        expect(entry.shipped?.version, 6);
+        expect(entry.shipped?.version, 7);
         expect(entry.shipped?.hosts, [
           'manhuaplus.com',
           'cdn.mhpcdn.com',
@@ -667,7 +668,7 @@ void main() {
         expect(entry.shipped?.timeouts, {'chapters': 60000, 'images': 30000});
         expect(entry.status, SourceStatus.updateAvailable);
 
-        // Reset to bundled v6 and verify all host consumers.
+        // Reset to bundled v7 and verify all host consumers.
         await registry.reset('manhua-plus');
         Sources.bind(registry);
         addTearDown(() => Sources.unbind(registry));
@@ -689,5 +690,78 @@ void main() {
         );
       },
     );
+
+    test('the shipped scripts declare their filters', () {
+      const expected = {
+        'manga-katana': SourceFilters(
+          orders: {
+            SearchOrders.updatedAt,
+            SearchOrders.latestUploadedChapter,
+            SearchOrders.createdAt,
+            SearchOrders.title,
+          },
+          status: {
+            MangaStatus.ongoing,
+            MangaStatus.completed,
+            MangaStatus.cancelled,
+          },
+          genres: SourceGenreChoice.many,
+          genreModes: true,
+          excludeGenres: true,
+        ),
+        'manhua-plus': SourceFilters(
+          orders: {
+            SearchOrders.updatedAt,
+            SearchOrders.latestUploadedChapter,
+            SearchOrders.createdAt,
+            SearchOrders.title,
+            SearchOrders.rating,
+            SearchOrders.followedCount,
+          },
+          genres: SourceGenreChoice.one,
+        ),
+        'asura-scans': SourceFilters(
+          orders: {
+            SearchOrders.title,
+            SearchOrders.relevance,
+            SearchOrders.rating,
+          },
+          bothDirections: true,
+          status: {
+            MangaStatus.ongoing,
+            MangaStatus.completed,
+            MangaStatus.hiatus,
+            MangaStatus.cancelled,
+          },
+          genres: SourceGenreChoice.many,
+          withTitle: true,
+        ),
+        'weeb-central': SourceFilters(
+          orders: {
+            SearchOrders.title,
+            SearchOrders.relevance,
+            SearchOrders.followedCount,
+            SearchOrders.createdAt,
+            SearchOrders.latestUploadedChapter,
+            SearchOrders.rating,
+          },
+          bothDirections: true,
+          status: {
+            MangaStatus.ongoing,
+            MangaStatus.completed,
+            MangaStatus.hiatus,
+            MangaStatus.cancelled,
+          },
+          genres: SourceGenreChoice.many,
+          withTitle: true,
+        ),
+      };
+      expect(expected.keys, unorderedEquals(shippedSourceIds));
+
+      for (final MapEntry(key: id, value: filters) in expected.entries) {
+        final code = File('assets/sources/$id.js').readAsStringSync();
+        expect(SourceScript.parse(code).filters, filters, reason: id);
+      }
+    });
   });
 }
