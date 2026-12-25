@@ -159,9 +159,9 @@ void main() {
     expect(field.controller?.text, '');
   });
 
-  // Closing the search gave the focus back to the field, so a hidden keyboard
-  // came up again for a moment (#272).
-  testWidgets('closing search does not open the keyboard', (tester) async {
+  // Closing the search gave the focus back to the field, so the app asked for
+  // the keyboard and hid it again at once (#272).
+  testWidgets('closing search does not ask for the keyboard', (tester) async {
     await pumpScreen(tester);
     await tester.tap(find.byIcon(Icons.search));
     await pumpFrames(tester);
