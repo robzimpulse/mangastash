@@ -69,8 +69,9 @@ const source = {
   // manga in div.page-item-detail / div.slider__item cards. A query needs
   // post_type=wp-manga: without it the page shows widgets, no matches (#195).
   // Without a title, a genre (only the first) or a sort other than the default
-  // opens /manga-genre/{slug}/ or /manga/ with ?m_orderby= (#325). The site
-  // cannot filter a status, excluded genres or a title search.
+  // opens /manga-genre/{slug}/ or /manga/ with ?m_orderby= (#325). These listing
+  // routes take no status and no excluded genres, and the title search ignores
+  // genres.
   searchUrl(params, ctx) {
     // Same output as Dart's Uri.encodeQueryComponent: everything except
     // A-Z a-z 0-9 - . _ ~ is percent-encoded, a space becomes '+'.

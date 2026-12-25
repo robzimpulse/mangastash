@@ -131,6 +131,20 @@ describe('searchUrl filters', () => {
     );
   });
 
+  test('an excluded genre alone opens the filter listing', async () => {
+    assert.equal(
+      await url({ excludedTags: ['ecchi'] }),
+      listing('include_mode=or&exclude=ecchi&bookmark_opts=off&chapters=1&order=latest'),
+    );
+  });
+
+  test('a genre with the default sort opens the filter listing', async () => {
+    assert.equal(
+      await url({ includedTags: ['action'], orders: { updatedAt: 'descending' } }),
+      listing(action),
+    );
+  });
+
   test('genre ids are percent-encoded', async () => {
     assert.equal(
       await url({ includedTags: ['a&b'], excludedTags: ['c d'] }),

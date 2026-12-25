@@ -114,6 +114,13 @@ describe('searchUrl filters', () => {
     );
   });
 
+  test('a genre with the default sort opens its archive', async () => {
+    assert.equal(
+      await url({ includedTags: ['action'], orders: { updatedAt: 'descending' } }),
+      `${B}/manga-genre/action/?m_orderby=latest`,
+    );
+  });
+
   test('uses only the first genre, percent-encoded', async () => {
     assert.equal(
       await url({ includedTags: ['action', 'comedy'], orders: { rating: 'descending' } }),
