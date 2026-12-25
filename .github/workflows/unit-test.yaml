@@ -8,11 +8,12 @@ on:
   push:
     branches:
       - 'master'
-    tags:
-      - 'v*.*.*'
 
 concurrency:
-  group: unit-test-coverage-${{ github.head_ref || github.ref }}
+  # A new push cancels the older run of the same pull request. Each commit on
+  # master has its own group, so its run always ends: pull requests read its
+  # coverage-baseline.
+  group: unit-test-coverage-${{ github.head_ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -40,7 +41,7 @@ jobs:
         run: melos get
 
       - name: 'Analyze'
-        run: melos analyze
+        run: melos run analyze
 
   baseline-coverage:
     if: github.event_name == 'pull_request'
@@ -104,27 +105,19 @@ jobs:
         if: steps.annotated.outputs.pct == ''
         run: dart pub global activate melos 6.2.0
 
-      - name: 'Install Cobertura'
-        if: steps.annotated.outputs.pct == ''
-        run: dart pub global activate cobertura
-
       - name: 'Install Dependency'
         if: steps.annotated.outputs.pct == ''
         run: melos get
 
-      - name: 'Install Lcov'
-        if: steps.annotated.outputs.pct == ''
-        run: sudo apt-get update && sudo apt-get install -y lcov
-
       - name: 'Generate Code Coverage'
         if: steps.annotated.outputs.pct == ''
-        run: melos coverage:merged
+        run: melos run coverage:ci
 
       - name: 'Extract Percentage'
         if: steps.annotated.outputs.pct == ''
         id: calc
         run: |
-          FILE="coverage/html/lcov.info"
+          FILE="coverage/merged.lcov.info"
           if [ -f "$FILE" ]; then
             # Parse weighted total (LH: Lines Hit / LF: Lines Found)
             VAL=$(awk -F: '/^LH/ {hit += $2} /^LF/ {found += $2} END {if (found > 0) printf "%.2f", (hit/found)*100; else print "0.00"}' "$FILE")
@@ -157,14 +150,8 @@ jobs:
       - name: 'Install Melos'
         run: dart pub global activate melos 6.2.0
 
-      - name: 'Install Cobertura'
-        run: dart pub global activate cobertura
-
       - name: 'Install Dependency'
         run: melos get
-
-      - name: 'Install Lcov'
-        run: sudo apt-get update && sudo apt-get install -y lcov
 
       - name: 'Setup Node (JS source script tests)'
         uses: actions/setup-node@v4
@@ -176,20 +163,20 @@ jobs:
         run: npm ci && npm test
 
       - name: 'Generate Code Coverage'
-        run: melos coverage:merged
+        run: melos run coverage:ci
 
       - name: 'Upload coverage reports'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: coverage/merged.cobertura.xml
+          files: coverage/merged.lcov.info
 
       - name: 'Extract Percentage'
         id: calc
         env:
           IS_MASTER_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |
-          FILE="coverage/html/lcov.info"
+          FILE="coverage/merged.lcov.info"
           if [ -f "$FILE" ]; then
             VAL=$(awk -F: '/^LH/ {hit += $2} /^LF/ {found += $2} END {if (found > 0) printf "%.2f", (hit/found)*100; else print "0.00"}' "$FILE")
             echo "pct=$VAL" >> "$GITHUB_OUTPUT"

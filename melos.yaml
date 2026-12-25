@@ -31,12 +31,11 @@ scripts:
       orderDependents: true
 
   analyze:
-    description: flutter analyze for all packages.
+    description: >
+      flutter analyze for all packages, in one run from the root. Call it with
+      `melos run analyze`: `melos analyze` is a command of Melos itself, which
+      checks the packages one after another.
     run: flutter analyze
-    exec:
-      concurrency: 5
-      failFast: true
-      orderDependents: true
 
   get:
     description: Get dependencies for all packages.
