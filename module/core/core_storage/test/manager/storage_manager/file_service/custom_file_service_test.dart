@@ -3,7 +3,7 @@
 /// Verifies that when [rejectHtml] is enabled, HTML responses (such as POWBlock challenge pages
 /// or Cloudflare walls) are rejected and fall back to [HeadlessWebviewUseCase.image],
 /// while image responses, responses without content-type, and services with [rejectHtml] disabled
-/// continue using Dio.
+/// continue using Dio. MangaDex images never use the webview (issue #205).
 ///
 /// Usage:
 /// Run via `fvm flutter test test/manager/storage_manager/file_service/custom_file_service_test.dart`.
@@ -17,14 +17,19 @@ import 'package:core_storage/src/manager/storage_manager/file_service/image_base
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:universal_io/io.dart';
 
 class _MockHeadlessWebviewUseCase extends Mock
     implements HeadlessWebviewUseCase {}
 
 class _StubAdapter implements HttpClientAdapter {
-  _StubAdapter({this.headers});
+  _StubAdapter({this.headers, this.statusCode = 200, this.error});
 
   final Map<String, List<String>>? headers;
+  final int statusCode;
+
+  /// Thrown instead of a response, for example for a lost connection.
+  final Object? error;
 
   @override
   Future<ResponseBody> fetch(
@@ -32,9 +37,11 @@ class _StubAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    final error = this.error;
+    if (error != null) throw error;
     return ResponseBody(
       Stream.value(Uint8List.fromList([1, 2, 3])),
-      200,
+      statusCode,
       headers: headers,
     );
   }
@@ -44,7 +51,7 @@ class _StubAdapter implements HttpClientAdapter {
 }
 
 void main() {
-  const testUrl = 'https://uploads.mangadex.org/covers/manga-1/cover.jpg';
+  const testUrl = 'https://asurascans.com/covers/manga-1/cover.jpg';
   late _MockHeadlessWebviewUseCase webview;
 
   setUp(() {
@@ -171,5 +178,62 @@ void main() {
 
     expect(response, isA<DioGetResponse>());
     verifyNever(() => webview.image(any(), headers: any(named: 'headers')));
+  });
+
+  test('a failed download falls back to webview', () async {
+    final dio = Dio()..httpClientAdapter = _StubAdapter(statusCode: 404);
+    final service = CustomFileService(
+      dio: () => dio,
+      headlessWebviewUseCase: () => webview,
+    );
+
+    expect(await service.get(testUrl), isA<ImageBase64GetResponse>());
+  });
+
+  group('MangaDex images never use the webview (#205)', () {
+    const urls = [
+      'https://cmdxd98sb0x3yprd.mangadex.network/data/hash/1.png',
+      'https://uploads.mangadex.org/covers/manga-1/cover.jpg',
+    ];
+
+    Future<void> expectError(_StubAdapter adapter, Matcher matcher) async {
+      final dio = Dio()..httpClientAdapter = adapter;
+      final service = CustomFileService(
+        dio: () => dio,
+        headlessWebviewUseCase: () => webview,
+        rejectHtml: true,
+      );
+
+      for (final url in urls) {
+        await expectLater(service.get(url), throwsA(matcher), reason: url);
+      }
+      verifyNever(() => webview.image(any(), headers: any(named: 'headers')));
+    }
+
+    test('a refused page reports its status', () async {
+      await expectError(
+        _StubAdapter(statusCode: 404),
+        isA<HttpStatusException>().having((e) => e.statusCode, 'status', 404),
+      );
+    });
+
+    test('a lost connection is a NetworkException', () async {
+      // JobManager sends no crash report for this type (issue #299).
+      await expectError(
+        _StubAdapter(error: const SocketException('offline')),
+        isA<NetworkException>(),
+      );
+    });
+
+    test('an HTML page is rejected', () async {
+      await expectError(
+        _StubAdapter(
+          headers: {
+            'content-type': ['text/html; charset=UTF-8'],
+          },
+        ),
+        isA<HttpException>(),
+      );
+    });
   });
 }

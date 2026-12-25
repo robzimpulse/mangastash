@@ -138,6 +138,8 @@ void main() {
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       );
 
+      // Not a MangaDex address: those never use the webview (#205).
+      const url = 'https://asurascans.com/a.jpg';
       final config = ImagesCacheManager.buildConfig(
         fileService: CustomFileService(
           dio: () => dio,
