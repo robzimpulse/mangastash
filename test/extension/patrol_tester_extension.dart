@@ -61,6 +61,12 @@ void testScreen(
     $.tester.view.devicePixelRatio = dpi;
     $.tester.platformDispatcher.textScaleFactorTestValue = textScaleFactor;
 
+    // CI runs all test files in one process (tool/ci_tests.dart), so the next
+    // file must not get this size and text scale.
+    addTearDown($.tester.view.reset);
+    addTearDown(() => $.tester.binding.setSurfaceSize(null));
+    addTearDown($.tester.platformDispatcher.clearTextScaleFactorTestValue);
+
     TestWidgetsFlutterBinding.ensureInitialized();
     final locator = ServiceLocator.asNewInstance();
 
