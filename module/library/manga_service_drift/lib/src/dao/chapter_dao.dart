@@ -408,8 +408,9 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
   ///
   /// The result stays in the manga and the language of the open chapter, and
   /// holds one chapter for each number. The group of the open chapter comes
-  /// first; if it lacks a number, the chapter with the lowest id of another
-  /// group is used. The number is the chapter text as SQLite casts it to a
+  /// first; if it lacks a number, the lowest id of another group is used, but
+  /// if the open chapter has a group, chapters without one rank after all
+  /// named groups. The number is the chapter text as SQLite casts it to a
   /// number (`10v2` is 10). An open chapter without a number counts as 0, but
   /// the result never holds a chapter without a number. A chapter without a
   /// manga has no neighbour.
