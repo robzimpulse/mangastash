@@ -132,6 +132,13 @@ void main() {
     expect(find.text('Retry'), findsNothing);
   });
 
+  testFillsWindow(
+    _paged,
+    wide: const Size(1440, 900),
+    wideCalls: 3,
+    onePage: const Size(1440, 500),
+  );
+
   group('a scroll while an error shows, on a phone', () {
     Future<void> pumpFrames(WidgetTester tester) async {
       for (var i = 0; i < 30; i++) {
@@ -180,129 +187,6 @@ void main() {
 
       expect(nextPageCalls, 0);
       expect(find.textContaining('boom'), findsOneWidget);
-    });
-  });
-
-  group('a window that is not full (issue #320)', () {
-    const wide = Size(1440, 900);
-    const phone = Size(390, 700);
-
-    double maxScrollExtent(WidgetTester tester) {
-      final scrollable = tester.state<ScrollableState>(
-        find.byType(Scrollable).first,
-      );
-      return scrollable.position.maxScrollExtent;
-    }
-
-    testWidgets('fills a wide window without a gesture', (tester) async {
-      final host = await pumpPagedHost(tester, size: wide, builder: _paged);
-      await pumpFrames(tester);
-
-      expect(host.calls, 3);
-      expect(host.items, hasLength(80));
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('asks once when the last page is loaded', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        pages: 2,
-      );
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-      expect(host.items, hasLength(40));
-    });
-
-    testWidgets('asks once when the request fails', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.error,
-      );
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-      expect(host.items, hasLength(20));
-
-      host.answer = PageAnswer.items;
-      await tester.ensureVisible(find.text('Retry'));
-      await tester.tap(find.text('Retry'));
-      await pumpFrames(tester);
-
-      // Retry asks for the failed page; then the window fills by itself.
-      expect(host.items.length, greaterThan(40));
-      expect(host.calls, host.items.length ~/ 20);
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('asks once while the request is in flight', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.never,
-      );
-      await pumpFrames(tester);
-      host.rebuild();
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-    });
-
-    testWidgets('asks once when the page has no new items', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.nothingNew,
-      );
-      await pumpFrames(tester);
-      host.rebuild();
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-    });
-
-    testWidgets('a wider window asks again', (tester) async {
-      final host = await pumpPagedHost(tester, size: phone, builder: _paged);
-      await pumpFrames(tester);
-      expect(host.calls, 0);
-
-      tester.view.physicalSize = wide;
-      await pumpFrames(tester);
-
-      expect(host.items.length, greaterThan(20));
-      expect(host.calls, host.items.length ~/ 20 - 1);
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('a refresh fills the window again', (tester) async {
-      final host = await pumpPagedHost(tester, size: wide, builder: _paged);
-      await pumpFrames(tester);
-      final calls = host.calls;
-      final length = host.items.length;
-      expect(calls, greaterThan(0));
-
-      await host.refresh(tester);
-      await pumpFrames(tester);
-
-      expect(host.calls, calls * 2);
-      expect(host.items, hasLength(length));
-    });
-
-    testWidgets('a phone asks only at the end', (tester) async {
-      final host = await pumpPagedHost(tester, size: phone, builder: _paged);
-      await pumpFrames(tester);
-      expect(host.calls, 0);
-
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
     });
   });
 }

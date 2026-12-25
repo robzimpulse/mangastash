@@ -1,8 +1,9 @@
 // PagedHost: a stateful test host that pages a GridWidget or ListWidget as a
 // cubit does (issue #320): 20 items for each page, an answer after 100 ms, and
-// calls in flight are ignored. Used by the fill-the-window tests.
+// calls in flight are ignored. It also holds the cases that both widgets
+// share.
 //
-// Usage: `final host = await pumpPagedHost(tester, size: ..., builder: ...)`,
+// Usage: call [testFillsWindow] in `main`, or `final host = await pumpPagedHost(tester, size: ..., builder: ...)`,
 // then `await pumpFrames(tester)` and read `host.calls` and `host.items`.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
@@ -12,6 +13,154 @@ enum PageAnswer { items, error, nothingNew, never }
 
 /// Builds the widget under test from the state of the host.
 typedef PagedBuilder = Widget Function(PagedHostState host);
+
+/// The cases of issue #320 that GridWidget and ListWidget share. [builder]
+/// builds the widget under test. [wideCalls] requests fill a window of size
+/// [wide], and one request fills a window of size [onePage].
+void testFillsWindow(
+  PagedBuilder builder, {
+  required Size wide,
+  required int wideCalls,
+  required Size onePage,
+}) {
+  group('a window that is not full (issue #320)', () {
+    const phone = Size(390, 700);
+
+    double maxScrollExtent(WidgetTester tester) {
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      return scrollable.position.maxScrollExtent;
+    }
+
+    testWidgets('fills a wide window without a gesture', (tester) async {
+      final host = await pumpPagedHost(tester, size: wide, builder: builder);
+      await pumpFrames(tester);
+
+      expect(host.calls, wideCalls);
+      expect(host.items, hasLength(20 * (wideCalls + 1)));
+      expect(maxScrollExtent(tester), greaterThan(0));
+    });
+
+    testWidgets('asks once when the last page is loaded', (tester) async {
+      final host = await pumpPagedHost(
+        tester,
+        size: wide,
+        builder: builder,
+        pages: 2,
+      );
+      await pumpFrames(tester);
+
+      expect(host.calls, 1);
+      expect(host.items, hasLength(40));
+    });
+
+    testWidgets('asks once when the request fails', (tester) async {
+      final host = await pumpPagedHost(
+        tester,
+        size: wide,
+        builder: builder,
+        answer: PageAnswer.error,
+      );
+      await pumpFrames(tester);
+
+      expect(host.calls, 1);
+      expect(host.items, hasLength(20));
+
+      host.answer = PageAnswer.items;
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.tap(find.text('Retry'));
+      await pumpFrames(tester);
+
+      // Retry asks for the failed page; then the window fills by itself.
+      expect(host.items.length, greaterThan(40));
+      expect(host.calls, host.items.length ~/ 20);
+      expect(maxScrollExtent(tester), greaterThan(0));
+    });
+
+    testWidgets('asks once while the request is in flight', (tester) async {
+      final host = await pumpPagedHost(
+        tester,
+        size: wide,
+        builder: builder,
+        answer: PageAnswer.never,
+      );
+      await pumpFrames(tester);
+      host.rebuild();
+      await pumpFrames(tester);
+
+      expect(host.calls, 1);
+    });
+
+    testWidgets('asks once when the page has no new items', (tester) async {
+      final host = await pumpPagedHost(
+        tester,
+        size: wide,
+        builder: builder,
+        answer: PageAnswer.nothingNew,
+      );
+      await pumpFrames(tester);
+      host.rebuild();
+      await pumpFrames(tester);
+
+      expect(host.calls, 1);
+    });
+
+    testWidgets('a wider window asks again', (tester) async {
+      final host = await pumpPagedHost(tester, size: phone, builder: builder);
+      await pumpFrames(tester);
+      expect(host.calls, 0);
+
+      tester.view.physicalSize = wide;
+      await pumpFrames(tester);
+
+      expect(host.items.length, greaterThan(20));
+      expect(host.calls, host.items.length ~/ 20 - 1);
+      expect(maxScrollExtent(tester), greaterThan(0));
+    });
+
+    testWidgets('a refresh fills the window again', (tester) async {
+      final host = await pumpPagedHost(tester, size: wide, builder: builder);
+      await pumpFrames(tester);
+      final calls = host.calls;
+      final length = host.items.length;
+      expect(calls, greaterThan(0));
+
+      await host.refresh(tester);
+      await pumpFrames(tester);
+
+      expect(host.calls, calls * 2);
+      expect(host.items, hasLength(length));
+    });
+
+    testWidgets('a phone asks only at the end', (tester) async {
+      final host = await pumpPagedHost(tester, size: phone, builder: builder);
+      await pumpFrames(tester);
+      expect(host.calls, 0);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+      await pumpFrames(tester);
+
+      expect(host.calls, 1);
+    });
+
+    testWidgets('new items without an empty frame fill it again', (
+      tester,
+    ) async {
+      final host = await pumpPagedHost(tester, size: onePage, builder: builder);
+      await pumpFrames(tester);
+      expect(host.calls, 1);
+      expect(host.items, hasLength(40));
+
+      host.swap();
+      await pumpFrames(tester);
+
+      expect(host.calls, 2);
+      expect(host.items, hasLength(40));
+      expect(maxScrollExtent(tester), greaterThan(0));
+    });
+  });
+}
 
 /// Pumps a [PagedHost] in a window of [size] logical pixels, with the
 /// breakpoints of the app.
@@ -129,6 +278,15 @@ class PagedHostState extends State<PagedHost> {
     setState(() {
       items = _page(0);
       isLoading = false;
+    });
+  }
+
+  /// Shows the first page of a new list, with other items and no empty frame,
+  /// as a search that the cache answers does.
+  void swap() {
+    setState(() {
+      items = List.generate(20, (i) => 'other $i');
+      _loadedPages = 1;
     });
   }
 

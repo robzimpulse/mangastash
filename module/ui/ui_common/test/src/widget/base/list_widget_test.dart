@@ -21,6 +21,31 @@ Widget _paged(PagedHostState host) {
   );
 }
 
+/// A ListWidget under a collapsing header, as on the detail screen.
+Widget _nested(PagedHostState host, {required double expandedHeight}) {
+  return NestedScrollView(
+    headerSliverBuilder: (context, isInnerBoxScrolled) => [
+      SliverOverlapAbsorber(
+        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+        sliver: SliverAppBar(pinned: true, expandedHeight: expandedHeight),
+      ),
+    ],
+    body: Builder(
+      builder: (context) => ListWidget<String>(
+        itemBuilder: (context, item) {
+          return SizedBox(height: 40, child: Text(item));
+        },
+        absorber: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+        data: host.items,
+        hasNext: host.hasNext,
+        isLoading: host.isLoading,
+        error: host.error,
+        onLoadNextPage: host.next,
+      ),
+    ),
+  );
+}
+
 void main() {
   late int nextPageCalls;
   late int refreshCalls;
@@ -133,6 +158,71 @@ void main() {
     expect(find.text('Retry'), findsNothing);
   });
 
+  testFillsWindow(
+    _paged,
+    wide: const Size(1440, 2400),
+    wideCalls: 2,
+    onePage: const Size(1440, 1200),
+  );
+
+  testWidgets('fills inside a NestedScrollView', (tester) async {
+    final host = await pumpPagedHost(
+      tester,
+      size: const Size(1440, 2400),
+      builder: (host) => _nested(host, expandedHeight: 200),
+    );
+    await pumpFrames(tester);
+
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListWidget<String>),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    // One call for each page after the first, and no more.
+    expect(host.calls, host.items.length ~/ 20 - 1);
+    expect(host.calls, 2);
+  });
+
+  testWidgets('a collapsing header does not ask again', (tester) async {
+    final host = await pumpPagedHost(
+      tester,
+      size: const Size(1440, 2400),
+      builder: (host) => _nested(host, expandedHeight: 900),
+      answer: PageAnswer.nothingNew,
+    );
+    await pumpFrames(tester);
+    final list = find.byType(ListWidget<String>);
+    final height = tester.getSize(list).height;
+    expect(host.calls, 1);
+
+    // The finger stays down: the end of a scroll asks too (issue #126), and
+    // this case is about the requests without a gesture.
+    final gesture = await tester.startGesture(tester.getCenter(list));
+    Future<void> move(double step) async {
+      for (var i = 0; i < 20; i++) {
+        await gesture.moveBy(Offset(0, step));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await move(-40);
+    // The header collapsed: the list is higher now.
+    expect(tester.getSize(list).height, greaterThan(height));
+    await move(40);
+    await pumpFrames(tester);
+    expect(host.calls, 1);
+
+    await gesture.up();
+    await pumpFrames(tester);
+
+    // Only the end of the scroll asks again.
+    expect(host.calls, 2);
+  });
+
   group('a scroll while an error shows, on a phone', () {
     Future<void> pumpFrames(WidgetTester tester) async {
       for (var i = 0; i < 30; i++) {
@@ -182,170 +272,5 @@ void main() {
       expect(nextPageCalls, 0);
       expect(find.textContaining('boom'), findsOneWidget);
     });
-  });
-
-  group('a window that is not full (issue #320)', () {
-    const wide = Size(1440, 2400);
-    const phone = Size(390, 700);
-
-    double maxScrollExtent(WidgetTester tester) {
-      final scrollable = tester.state<ScrollableState>(
-        find.byType(Scrollable).first,
-      );
-      return scrollable.position.maxScrollExtent;
-    }
-
-    testWidgets('fills a wide window without a gesture', (tester) async {
-      final host = await pumpPagedHost(tester, size: wide, builder: _paged);
-      await pumpFrames(tester);
-
-      expect(host.items.length, greaterThan(20));
-      expect(host.calls, host.items.length ~/ 20 - 1);
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('asks once when the last page is loaded', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        pages: 2,
-      );
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-      expect(host.items, hasLength(40));
-    });
-
-    testWidgets('asks once when the request fails', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.error,
-      );
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-      expect(host.items, hasLength(20));
-
-      host.answer = PageAnswer.items;
-      await tester.ensureVisible(find.text('Retry'));
-      await tester.tap(find.text('Retry'));
-      await pumpFrames(tester);
-
-      // Retry asks for the failed page; then the window fills by itself.
-      expect(host.items.length, greaterThan(40));
-      expect(host.calls, host.items.length ~/ 20);
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('asks once while the request is in flight', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.never,
-      );
-      await pumpFrames(tester);
-      host.rebuild();
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-    });
-
-    testWidgets('asks once when the page has no new items', (tester) async {
-      final host = await pumpPagedHost(
-        tester,
-        size: wide,
-        builder: _paged,
-        answer: PageAnswer.nothingNew,
-      );
-      await pumpFrames(tester);
-      host.rebuild();
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-    });
-
-    testWidgets('a wider window asks again', (tester) async {
-      final host = await pumpPagedHost(tester, size: phone, builder: _paged);
-      await pumpFrames(tester);
-      expect(host.calls, 0);
-
-      tester.view.physicalSize = wide;
-      await pumpFrames(tester);
-
-      expect(host.items.length, greaterThan(20));
-      expect(host.calls, host.items.length ~/ 20 - 1);
-      expect(maxScrollExtent(tester), greaterThan(0));
-    });
-
-    testWidgets('a refresh fills the window again', (tester) async {
-      final host = await pumpPagedHost(tester, size: wide, builder: _paged);
-      await pumpFrames(tester);
-      final calls = host.calls;
-      final length = host.items.length;
-      expect(calls, greaterThan(0));
-
-      await host.refresh(tester);
-      await pumpFrames(tester);
-
-      expect(host.calls, calls * 2);
-      expect(host.items, hasLength(length));
-    });
-
-    testWidgets('a phone asks only at the end', (tester) async {
-      final host = await pumpPagedHost(tester, size: phone, builder: _paged);
-      await pumpFrames(tester);
-      expect(host.calls, 0);
-
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-      await pumpFrames(tester);
-
-      expect(host.calls, 1);
-    });
-  });
-
-  testWidgets('fills inside a NestedScrollView', (tester) async {
-    final host = await pumpPagedHost(
-      tester,
-      size: const Size(1440, 2400),
-      builder: (host) => NestedScrollView(
-        headerSliverBuilder: (context, isInnerBoxScrolled) => [
-          SliverOverlapAbsorber(
-            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-            sliver: const SliverAppBar(pinned: true, expandedHeight: 200),
-          ),
-        ],
-        body: Builder(
-          builder: (context) => ListWidget<String>(
-            itemBuilder: (context, item) {
-              return SizedBox(height: 40, child: Text(item));
-            },
-            absorber: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-            data: host.items,
-            hasNext: host.hasNext,
-            isLoading: host.isLoading,
-            error: host.error,
-            onLoadNextPage: host.next,
-          ),
-        ),
-      ),
-    );
-    await pumpFrames(tester);
-
-    final position = tester
-        .state<ScrollableState>(
-          find.descendant(
-            of: find.byType(ListWidget<String>),
-            matching: find.byType(Scrollable),
-          ),
-        )
-        .position;
-    expect(position.maxScrollExtent, greaterThan(0));
-    // One call for each page after the first, and no more.
-    expect(host.calls, host.items.length ~/ 20 - 1);
-    expect(host.calls, 2);
   });
 }

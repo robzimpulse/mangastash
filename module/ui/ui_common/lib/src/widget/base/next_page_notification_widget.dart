@@ -1,7 +1,9 @@
 // NextPageNotificationWidget: asks for the next page of a paged scroll view.
 // It asks when a scroll ends at the bottom, and also when the items do not fill
 // the window, because then there is nothing to scroll (issue #320). For that it
-// asks once for each item count and window size.
+// asks once for each item count and window size. A list that gets shorter is a
+// new list, so it starts again. The size is that of the window, not of the
+// scroll view: a collapsing header changes the latter on each frame.
 //
 // Usage: `NextPageNotificationWidget(onLoadNextPage: ..., itemCount:
 // data.length, canLoadNextPage: hasNext && !isLoading && error == null,
@@ -20,7 +22,8 @@ class NextPageNotificationWidget extends StatefulWidget {
 
   final VoidCallback? onLoadNextPage;
 
-  /// Number of items in the scroll view. 0 starts again, as after a refresh.
+  /// Number of items in the scroll view. A smaller number than before starts
+  /// again, as after a refresh.
   final int itemCount;
 
   /// Whether a request can start without a gesture. Must be false after a
@@ -48,12 +51,15 @@ class _NextPageNotificationWidgetState
   /// Item count and window size of the last request without a gesture.
   (int, Size)? _asked;
 
+  Size _windowSize = Size.zero;
+
   bool _isScheduled = false;
 
   @override
   void didUpdateWidget(covariant NextPageNotificationWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.itemCount == 0) _asked = null;
+    // The next page never makes the list shorter, so this cannot loop.
+    if (widget.itemCount < oldWidget.itemCount) _asked = null;
     _schedule();
   }
 
@@ -80,7 +86,7 @@ class _NextPageNotificationWidgetState
     // end of the scroll asks.
     final range = position.maxScrollExtent - position.minScrollExtent;
     if (range > _scrollEndEpsilon) return;
-    final key = (widget.itemCount, context.size ?? Size.zero);
+    final key = (widget.itemCount, _windowSize);
     if (key == _asked) return;
     _asked = key;
     widget.onLoadNextPage?.call();
@@ -88,6 +94,7 @@ class _NextPageNotificationWidgetState
 
   @override
   Widget build(BuildContext context) {
+    _windowSize = MediaQuery.sizeOf(context);
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
         if (notification.depth == 0) {
