@@ -174,7 +174,11 @@ class _LibraryMangaScreenState extends State<LibraryMangaScreen> {
   Widget _title({required BuildContext context}) {
     return _consumer(
       listenWhen: (prev, curr) => prev.isSearchActive != curr.isSearchActive,
-      listener: (context, state) => _searchFocusNode.requestFocus(),
+      listener: (context, state) {
+        state.isSearchActive
+            ? _searchFocusNode.requestFocus()
+            : _searchFocusNode.unfocus();
+      },
       buildWhen: (prev, curr) => prev.isSearchActive != curr.isSearchActive,
       builder: (context, state) {
         if (!state.isSearchActive) {

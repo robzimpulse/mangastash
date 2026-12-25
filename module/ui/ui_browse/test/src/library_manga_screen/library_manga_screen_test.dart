@@ -159,6 +159,28 @@ void main() {
     expect(field.controller?.text, '');
   });
 
+  // Closing the search gave the focus back to the field, so a hidden keyboard
+  // came up again for a moment (#272).
+  testWidgets('closing search does not open the keyboard', (tester) async {
+    await pumpScreen(tester);
+    await tester.tap(find.byIcon(Icons.search));
+    await pumpFrames(tester);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await pumpFrames(tester);
+    expect(tester.testTextInput.isVisible, isFalse);
+    tester.testTextInput.log.clear();
+
+    await tester.tap(find.byIcon(Icons.close));
+    await pumpFrames(tester);
+
+    expect(
+      tester.testTextInput.log.map((e) => e.method),
+      isNot(contains('TextInput.show')),
+    );
+  });
+
   // Issue #131: the title filter re-ran on every keystroke. Typing now
   // debounces (300ms) through ui_common's Debounce utility.
   testWidgets('typing applies the title filter only after the debounce (#131)', (
