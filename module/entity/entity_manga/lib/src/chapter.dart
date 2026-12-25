@@ -75,6 +75,17 @@ class Chapter extends Equatable {
     updatedAt,
   ];
 
+  /// Whether the source gives this chapter a number; a oneshot has none.
+  bool get hasNumber => chapter?.trim().isNotEmpty ?? false;
+
+  /// The name to show: "Chapter 12", or without a number the title, or
+  /// "Oneshot" (issue #205). Usage: `Text(chapter.label)`.
+  String get label {
+    if (hasNumber) return 'Chapter $chapter';
+    final title = this.title?.trim() ?? '';
+    return title.isEmpty ? 'Oneshot' : title;
+  }
+
   static Chapter? fromDatabase(ChapterModel? model) {
     return model?.chapter?.let(
       (chapter) => Chapter.fromDrift(chapter, images: model.images),

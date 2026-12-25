@@ -34,6 +34,14 @@ void main() {
       expect(Country.fromNameOrNull(null), isNull);
     });
 
+    // Senegal had its dial code here (#272).
+    test('each code has two capital letters and is used once', () {
+      final codes = Country.values.map((e) => e.code).toList();
+
+      expect(codes, everyElement(matches(RegExp(r'^[A-Z]{2}$'))));
+      expect(codes.toSet(), hasLength(codes.length));
+    });
+
     test('flag returns CountryFlag widget', () {
       final flag = Country.indonesia.flag();
       expect(flag, isNotNull);
