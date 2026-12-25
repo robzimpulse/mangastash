@@ -2,22 +2,31 @@ import 'package:collection/collection.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:intersperse/intersperse.dart';
 
 import 'base/checkbox_with_text_widget.dart';
 
+/// The sections of a manga search filter for [parameter]; every change is
+/// reported through [onChanged]. Pass the [filters] of a source to show only
+/// what it supports. Values that the source cannot use stay in [parameter] and
+/// show as not chosen.
 class MangaParameterWidget extends StatelessWidget {
   const MangaParameterWidget({
     super.key,
     required this.parameter,
     this.availableTags = const {},
+    this.filters,
     this.onChanged,
   });
 
   final SearchMangaParameter parameter;
 
   final Set<Tag> availableTags;
+
+  /// Filters of the source; null: every option is shown.
+  final SourceFilters? filters;
 
   final ValueSetter<SearchMangaParameter>? onChanged;
 
@@ -26,7 +35,10 @@ class MangaParameterWidget extends StatelessWidget {
   List<String> get excludedTags => [...?parameter.excludedTags];
 
   Widget _buildOrders(BuildContext context) {
-    final active = parameter.orders?.entries.firstOrNull;
+    final orders = filters?.orders;
+    final current = parameter.orders?.entries.firstOrNull;
+    final active =
+        orders == null || orders.contains(current?.key) ? current : null;
 
     return ExpansionTile(
       title: const Text('Order'),
@@ -49,54 +61,62 @@ class MangaParameterWidget extends StatelessWidget {
                   isExpanded: true,
                   value: active?.key,
                   items: [
-                    ...SearchOrders.values.map(
-                      (e) => DropdownMenuItem(
-                        value: e,
-                        child: Text(
-                          e.label,
-                          style: Theme.of(context).textTheme.labelMedium,
+                    ...SearchOrders.values
+                        .where((e) => orders?.contains(e) ?? true)
+                        .map(
+                          (e) => DropdownMenuItem(
+                            value: e,
+                            child: Text(
+                              e.label,
+                              style: Theme.of(context).textTheme.labelMedium,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
                   ],
                   onChanged: (value) {
                     if (value == null) return;
                     onChanged?.call(
                       parameter.copyWith(
                         orders: {
-                          value: active?.value ?? OrderDirections.ascending,
+                          value: current?.value ?? OrderDirections.ascending,
                         },
                       ),
                     );
                   },
                 ),
               ),
-              SizedBox(width: 8),
-              Flexible(
-                child: DropdownButton<OrderDirections>(
-                  isExpanded: true,
-                  value: active?.value,
-                  items: [
-                    ...OrderDirections.values.map(
-                      (e) => DropdownMenuItem(
-                        value: e,
-                        child: Text(
-                          e.label,
-                          style: Theme.of(context).textTheme.labelMedium,
+              if (filters?.bothDirections ?? true) ...[
+                SizedBox(width: 8),
+                Flexible(
+                  child: DropdownButton<OrderDirections>(
+                    isExpanded: true,
+                    value: active?.value,
+                    items: [
+                      ...OrderDirections.values.map(
+                        (e) => DropdownMenuItem(
+                          value: e,
+                          child: Text(
+                            e.label,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    onChanged?.call(
-                      parameter.copyWith(
-                        orders: {active?.key ?? SearchOrders.relevance: value},
-                      ),
-                    );
-                  },
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      onChanged?.call(
+                        parameter.copyWith(
+                          orders: {
+                            active?.key ??
+                                orders?.first ??
+                                SearchOrders.relevance: value,
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -105,7 +125,13 @@ class MangaParameterWidget extends StatelessWidget {
   }
 
   Widget _buildStatus(BuildContext context) {
-    final active = parameter.status?.labels;
+    final supported = filters?.status;
+    // A source with filters takes one status: the first one that it supports.
+    final chosen =
+        supported == null
+            ? parameter.status
+            : [...?parameter.status?.where(supported.contains).take(1)];
+    final active = chosen?.labels;
     return ExpansionTile(
       title: const Text('Status'),
       subtitle:
@@ -113,18 +139,20 @@ class MangaParameterWidget extends StatelessWidget {
               ? Text(active, style: Theme.of(context).textTheme.labelMedium)
               : null,
       children: [
-        ...MangaStatus.values.map(
-          (key) => CheckboxListTile(
-            title: Text(key.label),
-            value: parameter.status?.contains(key) == true,
-            onChanged: (value) {
-              if (value == null) return;
-              final values = [...?parameter.status];
-              value ? values.add(key) : values.remove(key);
-              onChanged?.call(parameter.copyWith(status: values));
-            },
-          ),
-        ),
+        ...MangaStatus.values
+            .where((key) => supported?.contains(key) ?? true)
+            .map(
+              (key) => CheckboxListTile(
+                title: Text(key.label),
+                value: chosen?.contains(key) == true,
+                onChanged: (value) {
+                  if (value == null) return;
+                  final values = [if (supported == null) ...?parameter.status];
+                  value ? values.add(key) : values.remove(key);
+                  onChanged?.call(parameter.copyWith(status: values));
+                },
+              ),
+            ),
       ],
     );
   }
@@ -278,8 +306,15 @@ class MangaParameterWidget extends StatelessWidget {
   }
 
   Widget _buildTags(BuildContext context) {
-    final inc = parameter.includedTags
-        ?.map((e) => availableTags.firstWhereOrNull((tag) => tag.id == e)?.name)
+    final isOne = filters?.genres == SourceGenreChoice.one;
+    final canExclude = filters?.excludeGenres ?? true;
+    final hasModes = filters?.genreModes ?? true;
+    // What the source uses: with one genre it takes the first one only.
+    final shownIncluded = [...includedTags.take(isOne ? 1 : includedTags.length)];
+    final shownExcluded = [if (canExclude) ...excludedTags];
+
+    final inc = shownIncluded
+        .map((e) => availableTags.firstWhereOrNull((tag) => tag.id == e)?.name)
         .nonNulls
         .where((e) => e.isNotEmpty)
         .map(
@@ -292,13 +327,13 @@ class MangaParameterWidget extends StatelessWidget {
         )
         .intersperse(
           TextSpan(
-            text: ' ${parameter.includedTagsMode.label} ',
+            text: hasModes ? ' ${parameter.includedTagsMode.label} ' : ', ',
             style: Theme.of(context).textTheme.labelMedium,
           ),
         );
 
-    final exc = parameter.excludedTags
-        ?.map((e) => availableTags.firstWhereOrNull((tag) => tag.id == e)?.name)
+    final exc = shownExcluded
+        .map((e) => availableTags.firstWhereOrNull((tag) => tag.id == e)?.name)
         .nonNulls
         .where((e) => e.isNotEmpty)
         .map(
@@ -311,14 +346,18 @@ class MangaParameterWidget extends StatelessWidget {
         )
         .intersperse(
           TextSpan(
-            text: ' ${parameter.excludedTagsMode.label} ',
+            // Only MangaDex (no filters) lets the user choose this mode.
+            text:
+                filters == null
+                    ? ' ${parameter.excludedTagsMode.label} '
+                    : ', ',
             style: Theme.of(context).textTheme.labelMedium,
           ),
         );
 
     final shouldHideSubtitle = [
-      inc == null || inc.isEmpty,
-      exc == null || exc.isEmpty,
+      inc.isEmpty,
+      exc.isEmpty,
     ].every((e) => e);
 
     return ExpansionTile(
@@ -329,7 +368,7 @@ class MangaParameterWidget extends StatelessWidget {
               : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (inc != null && inc.isNotEmpty)
+                  if (inc.isNotEmpty)
                     RichText(
                       text: TextSpan(
                         text: 'Included: ',
@@ -337,7 +376,7 @@ class MangaParameterWidget extends StatelessWidget {
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ),
-                  if (exc != null && exc.isNotEmpty)
+                  if (exc.isNotEmpty)
                     RichText(
                       text: TextSpan(
                         text: 'Excluded: ',
@@ -348,30 +387,32 @@ class MangaParameterWidget extends StatelessWidget {
                 ],
               ),
       children: [
-        SwitchListTile(
-          title: const Text('Included Tags Mode'),
-          subtitle: Text(parameter.includedTagsMode.label),
-          value: parameter.includedTagsMode == TagsMode.or,
-          onChanged: (value) {
-            return onChanged?.call(
-              parameter.copyWith(
-                includedTagsMode: value ? TagsMode.or : TagsMode.and,
-              ),
-            );
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Excluded Tags Mode'),
-          subtitle: Text(parameter.excludedTagsMode.label),
-          value: parameter.excludedTagsMode == TagsMode.or,
-          onChanged: (value) {
-            return onChanged?.call(
-              parameter.copyWith(
-                excludedTagsMode: value ? TagsMode.or : TagsMode.and,
-              ),
-            );
-          },
-        ),
+        if (hasModes)
+          SwitchListTile(
+            title: const Text('Included Tags Mode'),
+            subtitle: Text(parameter.includedTagsMode.label),
+            value: parameter.includedTagsMode == TagsMode.or,
+            onChanged: (value) {
+              return onChanged?.call(
+                parameter.copyWith(
+                  includedTagsMode: value ? TagsMode.or : TagsMode.and,
+                ),
+              );
+            },
+          ),
+        if (filters == null)
+          SwitchListTile(
+            title: const Text('Excluded Tags Mode'),
+            subtitle: Text(parameter.excludedTagsMode.label),
+            value: parameter.excludedTagsMode == TagsMode.or,
+            onChanged: (value) {
+              return onChanged?.call(
+                parameter.copyWith(
+                  excludedTagsMode: value ? TagsMode.or : TagsMode.and,
+                ),
+              );
+            },
+          ),
         Table(
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           columnWidths: const {0: FlexColumnWidth(), 1: FlexColumnWidth()},
@@ -382,12 +423,12 @@ class MangaParameterWidget extends StatelessWidget {
                   for (final (index, tag) in pair.indexed) ...[
                     TableCell(
                       child: CheckboxWithTextWidget(
-                        tristate: true,
+                        tristate: canExclude,
                         reversed: index.isEven,
                         value:
-                            includedTags.contains(tag.id)
+                            shownIncluded.contains(tag.id)
                                 ? true
-                                : excludedTags.contains(tag.id)
+                                : shownExcluded.contains(tag.id)
                                 ? null
                                 : false,
                         onChanged: (value) {
@@ -396,9 +437,11 @@ class MangaParameterWidget extends StatelessWidget {
 
                           tag.id?.let((id) {
                             if (value == true) {
+                              if (isOne) include.clear();
                               include.add(id);
                               exclude.remove(id);
                             } else if (value == false) {
+                              if (isOne) include.clear();
                               include.remove(id);
                               exclude.remove(id);
                             } else {
@@ -435,16 +478,31 @@ class MangaParameterWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final filters = this.filters;
+
+    if (filters != null &&
+        !filters.withTitle &&
+        parameter.title?.isNotEmpty == true) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('This source cannot filter a title search.'),
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildOrders(context),
-        _buildStatus(context),
-        _buildContentRating(context),
-        _buildOriginalLanguage(context),
-        _buildAvailableTranslatedLanguage(context),
-        _buildPublicationDemographic(context),
-        if (availableTags.isNotEmpty) _buildTags(context),
+        if (filters == null || filters.orders.isNotEmpty) _buildOrders(context),
+        if (filters == null || filters.status.isNotEmpty) _buildStatus(context),
+        if (filters == null) ...[
+          _buildContentRating(context),
+          _buildOriginalLanguage(context),
+          _buildAvailableTranslatedLanguage(context),
+          _buildPublicationDemographic(context),
+        ],
+        if ((filters == null || filters.genres != null) &&
+            availableTags.isNotEmpty)
+          _buildTags(context),
       ],
     );
   }

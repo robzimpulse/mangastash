@@ -17,6 +17,7 @@ class MangaSearchParamConfiguratorBottomSheet extends BottomSheetRoute {
               scrollController: controller,
               param: extra?.parameter,
               tags: [...?extra?.tags],
+              filters: extra?.filters,
             );
           },
           draggable: true,

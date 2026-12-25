@@ -40,6 +40,8 @@ dependencies:
     path: ../../domain/domain_manga
 
   # library
+  entity_manga_external:
+    path: ../../library/entity_manga_external
   safe_bloc:
     path: ../../library/safe_bloc
   service_locator:
@@ -50,7 +52,3 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   mocktail: ^1.0.5
-
-  # The moved-source badge tests implement a SourceExternal fake (issue #206).
-  entity_manga_external:
-    path: ../../library/entity_manga_external

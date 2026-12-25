@@ -91,10 +91,14 @@ class BrowseRouteBuilder extends BaseRouteBuilder {
                 },
               );
             },
-            onTapFilter: (param, tags) {
+            onTapFilter: (param, tags, filters) {
               return context.push(
                 BrowseRoutePath.searchParam,
-                extra: SearchParameterExtra(tags: tags, parameter: param),
+                extra: SearchParameterExtra(
+                  tags: tags,
+                  parameter: param,
+                  filters: filters,
+                ),
               );
             },
             onTapFixSource: (target) => _openSourceEditor(context, target),
