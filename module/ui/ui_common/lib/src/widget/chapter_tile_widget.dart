@@ -48,7 +48,11 @@ class ChapterTileWidget extends StatelessWidget {
       mangaTitle: manga?.title,
       coverUrl: manga?.coverUrl,
       sourceIconUrl: manga?.source?.let(Sources.fromName)?.iconUrl,
-      title: ['Chapter ${chapter.chapter}', chapter.title].nonNulls.join(' - '),
+      // Without a number, the label is already the title.
+      title: [
+        chapter.label,
+        if (chapter.hasNumber) chapter.title,
+      ].nonNulls.join(' - '),
       language: Language.fromCode(chapter.translatedLanguage),
       uploadedAt: chapter.readableAt,
       groups: chapter.scanlationGroup,

@@ -111,7 +111,7 @@ class MangaReaderScreen extends StatelessWidget {
     return _builder(
       buildWhen: (prev, curr) {
         return [
-          prev.chapter?.chapter != curr.chapter?.chapter,
+          prev.chapter?.label != curr.chapter?.label,
           prev.isLoading != curr.isLoading,
         ].contains(true);
       },
@@ -121,7 +121,7 @@ class MangaReaderScreen extends StatelessWidget {
           width: 100,
           height: 20,
           lines: 1,
-          child: Text('Chapter ${state.chapter?.chapter}'),
+          child: Text(state.chapter?.label ?? 'Chapter'),
         );
       },
     );

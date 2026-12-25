@@ -1,4 +1,4 @@
-// Widget tests for MangaReaderScreen's error actions.
+// Widget tests for MangaReaderScreen's error actions and its title (#205).
 //
 // Issue #206: a chapter whose source moved away from its stored host fails
 // with SourceMovedException. Nothing can be recovered from the dead host, so
@@ -13,6 +13,7 @@ import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
+import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -43,9 +44,13 @@ void main() {
   });
 
   /// Renders the reader with [cubit] fixed in an error state for [error].
-  Future<void> pumpReader(WidgetTester tester, Exception error) async {
+  Future<void> pumpReader(
+    WidgetTester tester,
+    Exception error, {
+    Chapter? chapter,
+  }) async {
     when(() => cubit.state).thenReturn(
-      MangaReaderScreenState(isLoading: false, error: error),
+      MangaReaderScreenState(isLoading: false, error: error, chapter: chapter),
     );
 
     await tester.pumpWidget(
@@ -64,6 +69,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
+
+  testWidgets('the title names a chapter without a number (#205)', (
+    tester,
+  ) async {
+    await pumpReader(
+      tester,
+      Exception('boom'),
+      chapter: const Chapter(title: 'Vol 1'),
+    );
+
+    expect(find.text('Vol 1'), findsOneWidget);
+  });
+
+  testWidgets('the title has no null without a chapter (#205)', (tester) async {
+    await pumpReader(tester, Exception('boom'));
+
+    expect(find.text('Chapter'), findsOneWidget);
+  });
 
   testWidgets('a moved-source error offers no debug browser (#206)', (
     tester,
