@@ -128,6 +128,17 @@ void main() {
       );
     });
 
+    // A name-only row has no filter value: its checkbox would do nothing.
+    test('returns only the cached rows with a tag id (#325)', () async {
+      when(
+        () => tagDao.search(sources: any(named: 'sources')),
+      ).thenAnswer((_) async => [row(), row(tagId: 'action')]);
+
+      final result = await useCase.execute(source: source);
+
+      expect((result as Success<List<Tag>>).data.map((e) => e.id), ['action']);
+    });
+
     // Name-only rows come from manga detail syncs (TagDao.reattach) or the
     // schema v6 repair — they are not a genre list, so scrape one.
     test('scrapes when cached tags have no tag ids', () async {

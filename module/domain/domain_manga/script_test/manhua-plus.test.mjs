@@ -435,12 +435,23 @@ describe('reader', () => {
 });
 
 describe('tags', () => {
-  test('parses genre page links', async () => {
-    const tags = await page('tags', 'genres');
-    assert.equal(tags.length, 3);
-    assert.equal(tags[0].id, 'action');
-    assert.equal(tags[0].name, 'Action');
-    assert.deepEqual(tags[2], { id: 'comedy', name: 'Comedy' });
+  // The fixture is cut from the real /manga/ page: each name has a title count.
+  test('parses genre page links without the title count', async () => {
+    assert.deepEqual(await page('tags', 'genres'), [
+      { id: 'action', name: 'Action' },
+      { id: 'comedy', name: 'Comedy' },
+      { id: 'drama', name: 'Drama' },
+    ]);
+  });
+
+  test('throws on a page without a genre link', async () => {
+    await assert.rejects(runPage(SCRIPT, 'tags', '<html><body></body></html>'), {
+      message: /Genre list not found/,
+    });
+  });
+
+  test('tagsUrl is the page that lists every genre', async () => {
+    assert.equal(await runBlank(SCRIPT, 'tagsUrl'), 'https://manhuaplus.com/manga/');
   });
 
   test('dedupes by name (last slug wins) and skips blank names', async () => {
@@ -452,7 +463,4 @@ describe('tags', () => {
     ]);
   });
 
-  test('tagsUrl is null: genres come from the page searchUrl already opens', async () => {
-    assert.equal(await runBlank(SCRIPT, 'tagsUrl'), null);
-  });
 });

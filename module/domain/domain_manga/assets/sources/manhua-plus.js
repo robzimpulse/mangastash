@@ -234,21 +234,28 @@ const source = {
       .filter((src) => src !== null);
   },
 
-  // Genres are listed on the page searchUrl already opens, so there is no
-  // dedicated tag page: null = searchUrl({page: 1}).
+  // The homepage menu misses some genres (Action, Comedy, Drama, ...); the
+  // /manga/ listing has all of them.
   tagsUrl(ctx) {
-    return null;
+    return 'https://manhuaplus.com/manga/';
   },
 
   // Genres appear as <a href=".../manga-genre/{slug}/"> links; any such link is
-  // a valid tag. Deduped by name (the last slug seen wins).
+  // a valid tag. The listing adds the number of titles (span.count), which is
+  // not part of the name. Deduped by name (the last slug seen wins). A page
+  // without a genre link throws, so an empty list is not kept.
   tags(doc, ctx) {
     const byName = new Map();
     for (const link of doc.querySelectorAll('a[href*="/manga-genre/"]')) {
-      const name = link.textContent.trim();
+      const label = link.cloneNode(true);
+      label.querySelectorAll('span.count').forEach((count) => count.remove());
+      const name = label.textContent.trim();
       if (name === '') continue;
       const slugs = (link.getAttribute('href') ?? '').split('/').filter((s) => s !== '');
       byName.set(name, slugs[slugs.length - 1] ?? name.toLowerCase());
+    }
+    if (byName.size === 0) {
+      throw new Error('Genre list not found: a[href*="/manga-genre/"]');
     }
     return [...byName].map(([name, id]) => ({ id, name }));
   },

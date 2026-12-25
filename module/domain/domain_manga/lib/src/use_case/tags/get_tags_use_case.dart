@@ -65,11 +65,11 @@ class GetTagsUseCase with SyncTagsMixin {
     try {
       final resolved = _registry.fromName(source.name) ?? source;
       final cache = await _tagDao.search(sources: [resolved.name]);
-      final tags = [...cache.map(Tag.fromDrift)];
       // Name-only rows (manga detail syncs, the schema v6 repair) are not
-      // a genre list: without any tag id the cache is a miss.
-      final isGenreList = tags.any((e) => e.id != null);
-      if (isGenreList && useCache) return Success(tags);
+      // genres of the list: they cannot filter. Without any row with a tag id
+      // the cache is a miss.
+      final tags = [...cache.map(Tag.fromDrift).where((e) => e.id != null)];
+      if (tags.isNotEmpty && useCache) return Success(tags);
 
       final data =
           resolved.builtIn

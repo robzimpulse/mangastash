@@ -15,6 +15,7 @@ import 'package:core_network/core_network.dart' hide Storage;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
@@ -794,13 +795,17 @@ void main() {
 
     /// Opens the description tab of a manga with the genre [tag] and taps it.
     /// Returns the genres that the screen reported.
-    Future<List<Tag>> tapGenre(WidgetTester tester, Tag tag) async {
+    Future<List<Tag>> tapGenre(
+      WidgetTester tester,
+      Tag tag, {
+      SourceExternal? source,
+    }) async {
       final tapped = <Tag>[];
       cubit = buildCubit(
         initialState: MangaDetailScreenState(
           mangaId: 'm-1',
           manga: manga.copyWith(tags: [tag]),
-          source: MangaDexSourceExternal(),
+          source: source ?? MangaDexSourceExternal(),
         ),
       );
       await pumpScreen(tester, onTapTag: tapped.add);
@@ -816,6 +821,18 @@ void main() {
 
       expect(tapped, isEmpty);
       expect(find.text(message), findsOneWidget);
+    });
+
+    testWidgets('of a source without a genre filter says so', (tester) async {
+      final tapped = await tapGenre(
+        tester,
+        const Tag(id: 'action', name: 'Action'),
+        source: FakeScrapedSourceExternal(filters: const SourceFilters()),
+      );
+
+      expect(tapped, isEmpty);
+      expect(find.text('This source cannot filter by genre.'), findsOneWidget);
+      expect(find.text(message), findsNothing);
     });
 
     testWidgets('with an id reports the genre', (tester) async {

@@ -40,6 +40,12 @@
  * weeb-central.
  */
 const source = {
+  // Helper, not called by the app: the genre name of a "Tag(s)" span. The site
+  // writes the separator inside the span ("Action,").
+  tagName(span) {
+    return span.textContent.trim().replace(/,$/, '').trim();
+  },
+
   // params = SearchMangaParameter.toJson(): enums are encoded by NAME (orders
   // {rating: 'descending'}, status ['ongoing']) and absent fields arrive as
   // null. Targets the /search/data htmx fragment, whose batch the server clamps
@@ -161,7 +167,7 @@ const source = {
         );
         if (tagRow) {
           tags = [...tagRow.querySelectorAll('span')]
-            .map((span) => span.textContent.trim())
+            .map((span) => source.tagName(span))
             .filter((text) => text !== '');
         }
       }
@@ -202,7 +208,7 @@ const source = {
     for (const strong of doc.querySelectorAll('strong')) {
       if (!strong.textContent.trim().includes('Tag')) continue;
       tags = [...(strong.parentNode?.querySelectorAll('span') ?? [])]
-        .map((span) => span.textContent.trim())
+        .map((span) => source.tagName(span))
         .filter((text) => text !== '');
       break;
     }

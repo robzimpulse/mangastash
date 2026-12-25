@@ -228,6 +228,28 @@ void main() {
       source: Value('S'),
     );
 
+    // Older scripts stored "Action," (#325): a sync must not keep both names.
+    for (final (name, title) in [('unchanged', 'Old'), ('changed', 'New')]) {
+      test('a stored name with a comma joins the new one, $name row', () async {
+        await dao.adds(values: {stored: const ['Action,', 'Drama']});
+
+        final results = await dao.adds(
+          values: {
+            stored.copyWith(title: Value(title)): const ['Action', 'Drama'],
+          },
+        );
+
+        expect(
+          results.single.tags.map((e) => e.name),
+          unorderedEquals(['Action', 'Drama']),
+        );
+        expect(
+          (await dao.all).single.tags.map((e) => e.name),
+          unorderedEquals(['Action', 'Drama']),
+        );
+      });
+    }
+
     test('a known web address keeps its id', () async {
       await dao.adds(values: {stored: const ['Action']});
       await chapterDao.adds(

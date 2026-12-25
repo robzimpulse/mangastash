@@ -1856,12 +1856,147 @@ void main() {
         expect(searchedGenres(), [isEmpty]);
       });
 
-      test('for Manga Dex', () async {
-        final cubit = build(source: MangaDexSourceExternal());
+      test('when the source cannot filter by genre', () async {
+        final cubit = build(
+          source: FakeScrapedSourceExternal(filters: const SourceFilters()),
+        );
 
         await expectNoGenreList(cubit);
 
         expect(searchedGenres(), [isEmpty]);
+      });
+    });
+
+    /// The `useCache` of each genre list request, in call order.
+    List<bool> genreListRequests() {
+      final verification = verify(
+        () => getTagsUseCase.execute(
+          source: any(named: 'source'),
+          useCache: captureAny(named: 'useCache'),
+        ),
+      );
+      return verification.captured.cast<bool>();
+    }
+
+    /// Answers the genre list requests with [answers], in call order.
+    void stubGenreLists(List<Result<List<Tag>>> answers) {
+      var call = 0;
+      stubGenreList(() async => answers[call++]);
+    }
+
+    const partList = [Tag(id: 'action', name: 'Action')];
+
+    test('Manga Dex genres get their ids too', () async {
+      stubGenreList(() async => Success(genreList));
+      final cubit = build(source: MangaDexSourceExternal());
+
+      await cubit.initSimilarManga();
+
+      expect(genreIds(cubit), ['action', 'isekai']);
+    });
+
+    test('a comma at the end of a stored name is ignored', () async {
+      stubGenreList(() async => Success(genreList));
+      final cubit = build(
+        tags: const [Tag(name: 'Action,'), Tag(name: 'Isekai')],
+      );
+
+      await cubit.initSimilarManga();
+
+      expect(genreIds(cubit), ['action', 'isekai']);
+    });
+
+    test('a list row without an id does not hide the id', () async {
+      stubGenreList(
+        () async => Success(const [...genreList, Tag(name: 'Action,')]),
+      );
+      final cubit = build();
+
+      await cubit.initSimilarManga();
+
+      expect(genreIds(cubit), ['action', 'isekai']);
+    });
+
+    test('a list that misses a genre is asked again without cache', () async {
+      stubGenreLists([Success(partList), Success(genreList)]);
+      final cubit = build();
+
+      await cubit.initSimilarManga();
+
+      expect(genreListRequests(), [true, false]);
+      expect(genreIds(cubit), ['action', 'isekai']);
+      expect(searchedGenres(), [
+        ['action', 'isekai'],
+      ]);
+    });
+
+    test('a failed second request keeps the ids of the first', () async {
+      stubGenreLists([
+        Success(partList),
+        Error<List<Tag>>(Exception('no genre list')),
+      ]);
+      final cubit = build();
+
+      await cubit.initSimilarManga();
+
+      expect(genreListRequests(), [true, false]);
+      expect(genreIds(cubit), ['action', null]);
+      expect(cubit.state.errorSimilarManga, isNull);
+    });
+
+    test('a refresh asks for the genre list without cache, once', () async {
+      stubGenreList(() async => Success(partList));
+      when(
+        () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+      ).thenAnswer((_) async {});
+      final cubit = build();
+
+      await cubit.initSimilarManga(refresh: true);
+
+      expect(genreListRequests(), [false]);
+    });
+
+    group('Similar asks for any of the genres', () {
+      const known = [
+        Tag(name: 'Unknown'),
+        Tag(id: 'action', name: 'Action'),
+        Tag(id: 'isekai', name: 'Isekai'),
+      ];
+
+      Future<void> expectSearch(
+        SourceFilters? filters,
+        List<String> genres,
+      ) async {
+        stubGenreList(() async => Success(genreList));
+        final cubit = build(
+          tags: known,
+          source: FakeScrapedSourceExternal(filters: filters),
+        );
+
+        await cubit.initSimilarManga();
+
+        expect(searchedGenres(), [genres]);
+      }
+
+      test('one genre when the source has no genre modes', () async {
+        await expectSearch(
+          const SourceFilters(genres: SourceGenreChoice.many),
+          ['action'],
+        );
+      });
+
+      test('all genres when the source has genre modes', () async {
+        await expectSearch(
+          const SourceFilters(
+            genres: SourceGenreChoice.many,
+            genreModes: true,
+          ),
+          ['action', 'isekai'],
+        );
+      });
+
+      test('all genres when the source declares no filters', () async {
+        await expectSearch(null, ['action', 'isekai']);
       });
     });
 

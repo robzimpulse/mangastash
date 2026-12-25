@@ -199,9 +199,15 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
     }
   }
 
-  /// Reports a tap on [tag]. A genre without an id cannot filter the list, so
-  /// this shows a message instead of the unfiltered list (#325).
+  /// Reports a tap on [tag]. A genre without an id, or a source that cannot
+  /// filter by genre, would open the unfiltered list, so this shows a message
+  /// instead (#325).
   void _onTapTag({required BuildContext context, required Tag tag}) {
+    final filters = _cubit(context)?.state.source?.filters;
+    if (filters != null && filters.genres == null) {
+      context.showSnackBar(message: 'This source cannot filter by genre.');
+      return;
+    }
     if (tag.id == null) {
       context.showSnackBar(
         message: 'Could not find this genre. Try again later.',

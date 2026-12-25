@@ -440,6 +440,12 @@ describe('tags', () => {
     ]);
   });
 
+  test('throws on a page without a genre link', async () => {
+    await assert.rejects(runPage(SCRIPT, 'tags', '<html><body></body></html>'), {
+      message: /Genre list not found/,
+    });
+  });
+
   test('tagsUrl is null: genres come from the page searchUrl already opens', async () => {
     assert.equal(await runBlank(SCRIPT, 'tagsUrl'), null);
   });

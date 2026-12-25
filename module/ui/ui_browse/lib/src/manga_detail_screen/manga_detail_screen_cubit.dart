@@ -11,6 +11,7 @@ import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
@@ -217,8 +218,15 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     );
 
     try {
-      await _loadGenreIds();
+      await _loadGenreIds(refresh: refresh);
       if (seq != _similarSeq) return;
+
+      // Similar means "has one of these genres". A source that declares its
+      // filters without genre modes cannot ask that (it needs all the genres,
+      // or takes only one), so it gets the first genre only (#325).
+      final filters = state.source?.filters;
+      final genres = [...?state.manga?.tags?.map((e) => e.id).nonNulls];
+      final anyOf = filters == null || filters.genreModes;
 
       emit(
         state.copyWith(
@@ -226,7 +234,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
             offset: 0,
             page: 1,
             limit: 20,
-            includedTags: [...?state.manga?.tags?.map((e) => e.id).nonNulls],
+            includedTags: anyOf ? genres : [...genres.take(1)],
             excludedTags: [],
           ),
         ),
@@ -272,20 +280,48 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     emit(state.copyWith(isLoadingManga: false));
   }
 
-  /// Gives the genres of a scraped manga their ids, by name, from the genre
-  /// list of the source (#325). The detail page of a source gives only names,
-  /// and the source filters by id. Does nothing when no id is missing. A
-  /// genre list that cannot be loaded leaves the ids empty.
-  Future<void> _loadGenreIds() async {
+  /// Gives the genres of a manga their ids, by name, from the genre list of
+  /// the source (#325). A title page gives only names, and the source filters
+  /// by id. Does nothing when no id is missing or the source cannot filter by
+  /// genre. [refresh] loads the list without cache. A list that cannot be
+  /// loaded leaves the ids empty.
+  Future<void> _loadGenreIds({required bool refresh}) async {
     final source = state.source;
-    final missing = state.manga?.tags?.any((e) => e.id == null) ?? false;
-    if (source == null || source.builtIn || !missing) return;
+    final filters = source?.filters;
+    if (source == null || (filters != null && filters.genres == null)) return;
+    if (!_isMissingGenreId) return;
 
-    final result = await _getTagsUseCase.execute(source: source);
-    if (result is! Success<List<Tag>>) return;
+    final loaded = await _fillGenreIds(source: source, useCache: !refresh);
+    // A stored list can miss genres: ask the source once more.
+    if (loaded && !refresh && _isMissingGenreId) {
+      await _fillGenreIds(source: source, useCache: false);
+    }
+  }
+
+  bool get _isMissingGenreId {
+    return state.manga?.tags?.any((e) => e.id == null) ?? false;
+  }
+
+  /// Loads the genre list of [source] one time and gives the genres without an
+  /// id the id of the same name. Returns false when the list did not load.
+  Future<bool> _fillGenreIds({
+    required SourceExternal source,
+    required bool useCache,
+  }) async {
+    final result = await _getTagsUseCase.execute(
+      source: source,
+      useCache: useCache,
+    );
+    if (result is! Success<List<Tag>>) return false;
+
+    // Stored titles can hold names with a comma at the end ("Action,").
+    String? key(String? name) {
+      return name?.trim().replaceFirst(RegExp(r',$'), '').toLowerCase();
+    }
 
     final ids = {
-      for (final tag in result.data) tag.name?.trim().toLowerCase(): tag.id,
+      for (final tag in result.data)
+        if (tag.id != null) key(tag.name): tag.id,
     };
 
     // The manga of now: the detail request can end during the wait.
@@ -294,15 +330,12 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       state.copyWith(
         manga: manga?.copyWith(
           tags: manga.tags
-              ?.map(
-                (e) => e.id != null
-                    ? e
-                    : e.copyWith(id: ids[e.name?.trim().toLowerCase()]),
-              )
+              ?.map((e) => e.id != null ? e : e.copyWith(id: ids[key(e.name)]))
               .toList(),
         ),
       ),
     );
+    return true;
   }
 
   Future<void> _clearSimilarMangaCache() async {

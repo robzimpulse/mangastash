@@ -208,7 +208,9 @@ const source = {
   },
 
   // Genres appear as <a href=".../genre/{slug}"> links; any such link is a
-  // valid tag. Deduped by name (the last slug seen wins).
+  // valid tag. Deduped by name (the last slug seen wins). A page without one
+  // throws: the site sometimes answers with an empty page, and an empty list
+  // would be kept for 30 minutes.
   tags(doc, ctx) {
     const byName = new Map();
     for (const link of doc.querySelectorAll('a[href*="/genre/"]')) {
@@ -216,6 +218,9 @@ const source = {
       if (name === '') continue;
       const slugs = (link.getAttribute('href') ?? '').split('/').filter((s) => s !== '');
       byName.set(name, slugs[slugs.length - 1] ?? name.toLowerCase());
+    }
+    if (byName.size === 0) {
+      throw new Error('Genre list not found: a[href*="/genre/"]');
     }
     return [...byName].map(([name, id]) => ({ id, name }));
   },
