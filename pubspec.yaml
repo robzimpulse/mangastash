@@ -2,7 +2,7 @@ name: mangastash
 description: Manga Reader Apps
 publish_to: 'none'
 
-version: 0.3.16
+version: 0.3.17
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
