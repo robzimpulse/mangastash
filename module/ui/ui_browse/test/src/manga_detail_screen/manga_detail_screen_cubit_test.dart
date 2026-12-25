@@ -1345,7 +1345,9 @@ void main() {
         ),
       ).thenAnswer((invocation) async {
         final parameter = invocation.namedArguments[#parameter];
-        requestedPages.add(((parameter as SourceSearchChapterParameter).parameter).page);
+        requestedPages.add(
+          (parameter as SourceSearchChapterParameter).parameter.page,
+        );
         if (requestedPages.length == 1) {
           return Success(
             Pagination(
@@ -1394,7 +1396,9 @@ void main() {
         ),
       ).thenAnswer((invocation) async {
         final parameter = invocation.namedArguments[#parameter];
-        requestedPages.add(((parameter as SourceSearchMangaParameter).parameter).page);
+        requestedPages.add(
+          (parameter as SourceSearchMangaParameter).parameter.page,
+        );
         if (requestedPages.length == 1) {
           return Success(
             Pagination(

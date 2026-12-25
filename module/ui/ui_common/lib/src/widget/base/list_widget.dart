@@ -244,7 +244,10 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
                 if (error != null)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 10,
+                      ),
                       // The next page failed: keep the items and ask for the
                       // same page again (issue #322).
                       child: ErrorActionsWidget(
