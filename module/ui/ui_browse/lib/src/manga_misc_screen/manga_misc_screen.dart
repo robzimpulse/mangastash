@@ -34,10 +34,6 @@ class MangaMiscScreen extends StatefulWidget {
 }
 
 class _MangaMiscScreenState extends State<MangaMiscScreen> {
-  final ValueNotifier<Size> size = ValueNotifier(
-    const Size(double.infinity, 500),
-  );
-
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(

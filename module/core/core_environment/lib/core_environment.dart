@@ -2,7 +2,6 @@ library;
 
 export 'package:intl/intl.dart';
 export 'package:package_info_plus/package_info_plus.dart';
-export 'package:permission_handler/permission_handler.dart';
 
 export 'src/core_environment_registrar.dart';
 export 'src/enum/country.dart';
@@ -10,7 +9,6 @@ export 'src/enum/language.dart';
 export 'src/extension/completer_extension.dart';
 export 'src/extension/displayable_enum_extension.dart';
 export 'src/extension/image_chunk_event_extension.dart';
-export 'src/extension/image_provider_extension.dart';
 export 'src/extension/image_ratio_extension.dart';
 export 'src/extension/locale_extension.dart';
 export 'src/extension/parseable_date_string_extension.dart';

@@ -26,7 +26,8 @@ class LocaleManager implements ListenLocaleUseCase, UpdateLocaleUseCase {
     final country = parts.length > 1 ? parts.last : null;
     return LocaleManager._(
       storage: storage,
-      initialLocale: Locale(language, country),
+      // A choice of Senegal was saved with its dial code until #272.
+      initialLocale: Locale(language, country == '221' ? 'SN' : country),
     );
   }
 

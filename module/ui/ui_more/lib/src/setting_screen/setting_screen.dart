@@ -1,9 +1,6 @@
 import 'package:core_environment/core_environment.dart';
-import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
-
-import 'setting_screen_cubit.dart';
 
 class SettingScreen extends StatelessWidget {
   final VoidCallback? onTapAdvancedMenu;
@@ -45,20 +42,17 @@ class SettingScreen extends StatelessWidget {
     VoidCallback? onTapSecurityMenu,
     VoidCallback? onTapAboutMenu,
   }) {
-    return BlocProvider(
-      create: (context) => SettingScreenCubit(),
-      child: SettingScreen(
-        onTapAdvancedMenu: onTapAdvancedMenu,
-        onTapAppearanceMenu: onTapAppearanceMenu,
-        onTapGeneralMenu: onTapGeneralMenu,
-        onTapLibraryMenu: onTapLibraryMenu,
-        onTapReaderMenu: onTapReaderMenu,
-        onTapTrackingMenu: onTapTrackingMenu,
-        onTapBrowseMenu: onTapBrowseMenu,
-        onTapDataStorageMenu: onTapDataStorageMenu,
-        onTapSecurityMenu: onTapSecurityMenu,
-        onTapAboutMenu: onTapAboutMenu,
-      ),
+    return SettingScreen(
+      onTapAdvancedMenu: onTapAdvancedMenu,
+      onTapAppearanceMenu: onTapAppearanceMenu,
+      onTapGeneralMenu: onTapGeneralMenu,
+      onTapLibraryMenu: onTapLibraryMenu,
+      onTapReaderMenu: onTapReaderMenu,
+      onTapTrackingMenu: onTapTrackingMenu,
+      onTapBrowseMenu: onTapBrowseMenu,
+      onTapDataStorageMenu: onTapDataStorageMenu,
+      onTapSecurityMenu: onTapSecurityMenu,
+      onTapAboutMenu: onTapAboutMenu,
     );
   }
 

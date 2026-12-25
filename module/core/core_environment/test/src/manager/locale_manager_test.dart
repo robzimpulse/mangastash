@@ -31,6 +31,17 @@ void main() {
       expect(manager.localeDataStream.value, equals(const Locale('en')));
     });
 
+    // Until #272 the country picker saved the dial code of Senegal.
+    test('create reads the old code of Senegal', () async {
+      when(
+        () => mockStorage.getString('locale'),
+      ).thenAnswer((_) async => 'fr_221');
+
+      final manager = await LocaleManager.create(storage: mockStorage);
+
+      expect(manager.localeDataStream.value, equals(const Locale('fr', 'SN')));
+    });
+
     test('updateLocale updates storage and stream', () async {
       when(() => mockStorage.getString('locale')).thenAnswer((_) async => 'en');
       when(() => mockStorage.setString('locale', 'id_ID')).thenAnswer((_) async {});

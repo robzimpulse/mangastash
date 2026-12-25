@@ -16,7 +16,6 @@ dependencies:
   country_flags: ^3.0.0
   equatable: ^2.0.5
   timeago: ^3.7.0
-  permission_handler: ^11.3.1
   change_case: ^2.2.0
   package_info_plus: ^8.3.0
   local_auth: ^3.0.4

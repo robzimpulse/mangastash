@@ -257,7 +257,7 @@ enum Country {
     dialCode: '+239',
   ),
   saudiArabia(name: 'Saudi Arabia', code: 'SA', dialCode: '+966'),
-  senegal(name: 'Senegal', code: '221', dialCode: '+221'),
+  senegal(name: 'Senegal', code: 'SN', dialCode: '+221'),
   serbia(name: 'Serbia', code: 'RS', dialCode: '+381'),
   seychelles(name: 'Seychelles', code: 'SC', dialCode: '+248'),
   sierraLeone(name: 'Sierra Leone', code: 'SL', dialCode: '+232'),
