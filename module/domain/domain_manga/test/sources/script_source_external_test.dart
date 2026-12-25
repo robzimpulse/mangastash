@@ -9,6 +9,7 @@
 // Run: fvm flutter test test/sources/script_source_external_test.dart
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/src/extension/scrapped_validation_extension.dart';
+import 'package:domain_manga/src/sources/manga_dex_source_external.dart';
 import 'package:domain_manga/src/sources/script_source_external.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +86,28 @@ void main() {
     expect(source.baseUrl, 'https://my-site.com');
     expect(source.iconUrl, 'https://my-site.com/i.png');
     expect(source.builtIn, isFalse);
+  });
+
+  test('filters returns the filters of the script', () {
+    final filtered = ScriptSourceExternal(
+      script: SourceScript.parse(
+        code().replaceFirst(
+          '"version": 1, ',
+          '"version": 1, "filters": {"genres": "one"}, ',
+        ),
+      ),
+      runner: runner,
+    );
+
+    expect(
+      filtered.filters,
+      const SourceFilters(genres: SourceGenreChoice.one),
+    );
+    expect(source.filters, isNull);
+  });
+
+  test('MangaDex declares no filters', () {
+    expect(MangaDexSourceExternal().filters, isNull);
   });
 
   test('equality follows the script', () {

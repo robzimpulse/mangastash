@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:equatable/equatable.dart';
+import 'package:manga_dex_api/manga_dex_api.dart';
+
+import 'source_filters.dart';
 
 /// Highest source-script contract version this app understands.
 /// A script whose header `contract` differs is not guaranteed to work.
@@ -35,7 +38,11 @@ class SourceScriptFormatException implements Exception {
 /// (absolute http/https), `version` (int >= 1), `contract` (int >= 1), `hosts`
 /// (non-empty list of bare host names). Optional: `iconUrl`, `timeouts`
 /// (map of function name -> positive milliseconds, at most [maxTimeoutMs];
-/// allowed names are in [allowedTimeoutKeys]).
+/// allowed names are in [allowedTimeoutKeys]), `filters` (an object that
+/// declares the supported search filters, see [SourceFilters]; all its keys are
+/// optional: `orders` (list of [SearchOrders] names), `bothDirections` (bool),
+/// `status` (list of [MangaStatus] names), `genres` ("one" or "many"),
+/// `genreModes`, `excludeGenres` and `withTitle` (bools)).
 ///
 /// Use `SourceScript.parse(code)`; it throws [SourceScriptFormatException] on
 /// any violation. [props] include [code], so editing the body changes equality.
@@ -77,6 +84,10 @@ class SourceScript extends Equatable {
   /// Per-function timeout overrides in milliseconds.
   final Map<String, int> timeouts;
 
+  /// Search filters the script supports; null when the header has no
+  /// `filters` key.
+  final SourceFilters? filters;
+
   /// The complete script text, header included.
   final String code;
 
@@ -90,6 +101,7 @@ class SourceScript extends Equatable {
     required this.hosts,
     required this.timeouts,
     required this.code,
+    this.filters,
   });
 
   /// Timeout for [function]: its override in [timeouts], else 15000 ms.
@@ -179,6 +191,7 @@ class SourceScript extends Equatable {
       hosts: _hosts(decoded),
       timeouts: _timeouts(decoded),
       code: code,
+      filters: _filters(decoded),
     );
   }
 
@@ -246,6 +259,71 @@ class SourceScript extends Equatable {
     return result;
   }
 
+  static SourceFilters? _filters(Map<String, dynamic> json) {
+    final value = json['filters'];
+    if (value == null) return null;
+    if (value is! Map<String, dynamic>) {
+      throw const SourceScriptFormatException('"filters" must be an object');
+    }
+    const allowed = {
+      'orders',
+      'bothDirections',
+      'status',
+      'genres',
+      'genreModes',
+      'excludeGenres',
+      'withTitle',
+    };
+    for (final key in value.keys) {
+      if (!allowed.contains(key)) {
+        throw SourceScriptFormatException(
+          'Unknown filter "$key"; allowed: ${allowed.join(', ')}',
+        );
+      }
+    }
+    return SourceFilters(
+      orders: _names(value, 'orders', SearchOrders.values.asNameMap()),
+      bothDirections: _flag(value, 'bothDirections'),
+      status: _names(value, 'status', MangaStatus.values.asNameMap()),
+      genres: _genres(value),
+      genreModes: _flag(value, 'genreModes'),
+      excludeGenres: _flag(value, 'excludeGenres'),
+      withTitle: _flag(value, 'withTitle'),
+    );
+  }
+
+  static Set<T> _names<T>(
+    Map<String, dynamic> filters,
+    String key,
+    Map<String, T> allowed,
+  ) {
+    final value = filters[key];
+    if (value == null) return const {};
+    if (value is! List || value.any((name) => !allowed.containsKey(name))) {
+      throw SourceScriptFormatException(
+        'Filter "$key" must be a list of: ${allowed.keys.join(', ')}',
+      );
+    }
+    return {for (final name in value) allowed[name] as T};
+  }
+
+  static bool _flag(Map<String, dynamic> filters, String key) {
+    final value = filters[key];
+    if (value == null) return false;
+    if (value is bool) return value;
+    throw SourceScriptFormatException('Filter "$key" must be true or false');
+  }
+
+  static SourceGenreChoice? _genres(Map<String, dynamic> filters) {
+    final value = filters['genres'];
+    if (value == null) return null;
+    final choice = SourceGenreChoice.values.asNameMap()[value];
+    if (choice != null) return choice;
+    throw const SourceScriptFormatException(
+      'Filter "genres" must be "one" or "many"',
+    );
+  }
+
   @override
   List<Object?> get props => [
     id,
@@ -256,6 +334,7 @@ class SourceScript extends Equatable {
     contract,
     hosts,
     timeouts,
+    filters,
     code,
   ];
 }

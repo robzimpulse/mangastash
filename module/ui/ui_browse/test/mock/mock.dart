@@ -27,6 +27,7 @@ class FakeScrapedSourceExternal implements SourceExternal {
     this.name = 'Scraped Example',
     this.baseUrl = 'https://scraped.example.com',
     this.hosts = const [],
+    this.filters,
   });
 
   @override
@@ -42,6 +43,9 @@ class FakeScrapedSourceExternal implements SourceExternal {
   /// moved predicate fire for manga whose webUrl is stored on it.
   @override
   final List<String> hosts;
+
+  @override
+  final SourceFilters? filters;
 
   @override
   bool get builtIn => false;

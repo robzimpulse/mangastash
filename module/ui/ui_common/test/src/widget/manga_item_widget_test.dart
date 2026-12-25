@@ -39,6 +39,9 @@ class FakeScrapedSourceExternal implements SourceExternal {
   final List<String> hosts;
 
   @override
+  SourceFilters? get filters => null;
+
+  @override
   bool get builtIn => false;
 
   @override
