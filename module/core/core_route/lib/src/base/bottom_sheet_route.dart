@@ -6,7 +6,6 @@ class BottomSheetRoute<T> extends Page<T> {
     this.isScrollControlled = false,
     this.draggable = true,
     this.cancelable = true,
-    this.backgroundColor,
     this.barrierColor,
     this.elevation = 0,
     super.key,
@@ -19,8 +18,6 @@ class BottomSheetRoute<T> extends Page<T> {
   final bool draggable;
 
   final bool cancelable;
-
-  final Color? backgroundColor;
 
   final Color? barrierColor;
 
