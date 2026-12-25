@@ -118,4 +118,55 @@ void main() {
     expect(find.textContaining('boom'), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
   });
+
+  group('a scroll while an error shows, on a phone', () {
+    Future<void> pumpFrames(WidgetTester tester) async {
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    setUp(() {
+      final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views
+          .single;
+      view.devicePixelRatio = 1;
+      view.physicalSize = const Size(390, 700);
+      addTearDown(view.reset);
+    });
+
+    testWidgets('the error row stays at the end of the list', (tester) async {
+      await pumpWidget(
+        tester,
+        data: List.generate(40, (i) => 'item $i'),
+        error: FailedParsingHtmlException(
+          'https://example.com',
+          source: 'Scraped',
+          parser: 'search',
+        ),
+      );
+
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, -3000),
+        3000,
+      );
+      await pumpFrames(tester);
+
+      expect(nextPageCalls, 0);
+      await tester.tap(find.text('Fix source'));
+      await tester.tap(find.text('Retry'));
+      expect(fixed, hasLength(1));
+      expect(nextPageCalls, 1);
+    });
+
+    testWidgets('a drag on a failed first page asks nothing', (tester) async {
+      await pumpWidget(tester, data: const [], error: Exception('boom'));
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await pumpFrames(tester);
+
+      expect(nextPageCalls, 0);
+      expect(find.textContaining('boom'), findsOneWidget);
+    });
+  });
 }
