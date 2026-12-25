@@ -1,10 +1,11 @@
-/// Dio interceptor for MangaDex edge requests.
+/// Dio interceptor for requests to MangaDex.
 ///
-/// Strips User-Agent headers for MangaDex edge hosts (`mangadex.org` and every
-/// `*.mangadex.org` subdomain: api, uploads, www) so dart:io's default Dart
-/// User-Agent is used instead of a browser-like User-Agent, preventing
-/// MangaDex's POWBlock bot challenge redirect. `*.mangadex.network` (MD@Home
-/// chapter pages) is not challenged and keeps the published UA.
+/// Strips User-Agent headers for MangaDex hosts (`mangadex.org`,
+/// `mangadex.network` and all their subdomains) so dart:io's default Dart
+/// User-Agent is used instead of a browser-like User-Agent. `*.mangadex.org`
+/// (api, uploads, www) redirects a browser to its POWBlock bot challenge, and
+/// `*.mangadex.network` (chapter pages) answers it with an empty 404 for each
+/// page that its cache does not hold yet (issue #205).
 /// Also rejects responses whose final URL is the POWBlock challenge page
 /// (https://mangadex.org/edge/challenge) with a [DioException.badResponse].
 ///
@@ -17,13 +18,15 @@ import 'package:dio/dio.dart';
 
 import '../exception/bot_challenge_exception.dart';
 
-/// Interceptor that strips User-Agent on MangaDex edge hosts and catches challenge redirects.
+/// Interceptor that strips User-Agent on MangaDex hosts and catches challenge redirects.
 class MangaDexEdgeInterceptor extends Interceptor {
-  /// Whether [host] sits behind MangaDex's edge challenge: `mangadex.org`
-  /// itself or any `*.mangadex.org` subdomain (api, uploads, www — the latter
-  /// serves the Manga Dex source icon).
+  /// Whether [host] is a MangaDex host, which refuses a browser User-Agent:
+  /// `mangadex.org` (api, uploads, www — the latter serves the Manga Dex
+  /// source icon) or `mangadex.network` (chapter pages), with subdomains.
   static bool isEdgeHost(String host) {
-    return host == 'mangadex.org' || host.endsWith('.mangadex.org');
+    return ['mangadex.org', 'mangadex.network'].any(
+      (domain) => host == domain || host.endsWith('.$domain'),
+    );
   }
 
   @override
