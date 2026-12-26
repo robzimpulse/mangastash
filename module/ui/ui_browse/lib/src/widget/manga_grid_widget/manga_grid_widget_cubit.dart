@@ -193,7 +193,7 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
     // Belongs to the current request epoch: a newer init bumps the token and
     // this fetch's response is dropped automatically.
     final seq = _requestSeq;
-    emit(state.copyWith(isPagingNextPage: true));
+    emit(state.copyWith(isPagingNextPage: true, error: () => null));
     try {
       await _fetchManga(seq: seq);
     } finally {

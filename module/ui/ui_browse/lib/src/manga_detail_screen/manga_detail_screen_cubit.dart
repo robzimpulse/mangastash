@@ -404,7 +404,12 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     // The page belongs to the current epoch: a newer initChapter bumps the
     // token and this response is dropped automatically (#216).
     final seq = _chapterSeq;
-    emit(state.copyWith(isPagingNextPageChapter: true));
+    emit(
+      state.copyWith(
+        isPagingNextPageChapter: true,
+        errorChapters: () => null,
+      ),
+    );
     // A throw must never strand the paging flag (review on #160) — the
     // #122 stall class in the chapter lane.
     try {
@@ -425,7 +430,12 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       return;
     }
     final seq = _similarSeq;
-    emit(state.copyWith(isPagingNextPageSimilarManga: true));
+    emit(
+      state.copyWith(
+        isPagingNextPageSimilarManga: true,
+        errorSimilarManga: () => null,
+      ),
+    );
     try {
       await _fetchSimilarManga(seq: seq);
     } catch (e) {
