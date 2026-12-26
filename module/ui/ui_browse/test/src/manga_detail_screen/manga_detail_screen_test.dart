@@ -5,8 +5,8 @@
 // manga_detail_screen_cubit_test.dart; this file verifies the screen wiring
 // (which menu item reaches which cubit method, and which snackbar appears).
 // Also covers the origin that the share sheet needs on an iPad (issue #268), and
-// that sharing does not lock the app (issue #301), and a tap on a genre
-// (issue #325).
+// that sharing does not lock the app (issue #301), a tap on a genre
+// (issue #325), and Prefetch in the manga long-press menu (issue #328).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -79,6 +79,7 @@ Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
 
 void main() {
   late MockGetAllChapterUseCase getAllChapterUseCase;
+  late MockPrefetchMangaUseCase prefetchMangaUseCase;
   late MockPrefetchChapterUseCase prefetchChapterUseCase;
   late _NullCacheManager imagesCacheManager;
   late _MockLogBox logBox;
@@ -112,6 +113,7 @@ void main() {
 
   setUp(() {
     getAllChapterUseCase = MockGetAllChapterUseCase();
+    prefetchMangaUseCase = MockPrefetchMangaUseCase();
     prefetchChapterUseCase = MockPrefetchChapterUseCase();
     imagesCacheManager = _NullCacheManager();
     logBox = _MockLogBox();
@@ -178,6 +180,7 @@ void main() {
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
+      prefetchMangaUseCase: prefetchMangaUseCase,
       prefetchChapterUseCase: prefetchChapterUseCase,
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -505,20 +508,34 @@ void main() {
       expect(find.text('Nothing to download'), findsOneWidget);
     });
 
-    // prefetch() is the other branch of the same menu. It prefetches the manga
-    // on screen rather than the long-pressed entry, so the fetched id asserted
-    // below is what separates it from download().
-    testWidgets('Prefetch enqueues every chapter', (tester) async {
+    // The menu used to prefetch the manga on screen (#328).
+    testWidgets('Prefetch queues the long-pressed manga', (tester) async {
       cubit = buildCubit();
       await pumpScreen(tester, onMangaMenu: MangaMenu.prefetch);
 
       await longPressSimilarManga(tester);
 
-      expect(enqueuedChapterIds(), ['a', 'b']);
-      // The on-screen manga, not the long-pressed one: this screen's prefetch
-      // is parameterless (see the prefetch menu case).
-      expect(fetchedMangaIds(), ['m-1']);
-      expect(cubit.state.prefetchedChapterIds, isEmpty);
+      verify(
+        () => prefetchMangaUseCase.prefetchManga(
+          mangaId: 's-1',
+          source: any(named: 'source'),
+        ),
+      ).called(1);
+      verify(
+        () => prefetchChapterUseCase.prefetchChapters(
+          mangaId: 's-1',
+          source: any(named: 'source'),
+        ),
+      ).called(1);
+      verifyNever(
+        () => getAllChapterUseCase.execute(
+          source: any(named: 'source'),
+          mangaId: any(named: 'mangaId'),
+          parameter: any(named: 'parameter'),
+        ),
+      );
+      final tile = tester.widget<MangaItemWidget>(find.byType(MangaItemWidget));
+      expect(tile.isPrefetching, isTrue);
     });
   });
 
