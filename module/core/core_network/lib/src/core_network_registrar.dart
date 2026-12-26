@@ -27,6 +27,7 @@ class CoreNetworkRegistrar extends Registrar {
         log: locator(),
         htmlCacheManager: locator(),
         userAgentManager: locator(),
+        requestQueue: locator(),
       ),
       dispose: (e) => e.dispose(),
     );

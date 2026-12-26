@@ -164,6 +164,22 @@ class SourceRegistry {
     );
   }
 
+  /// Name of the source that [host] belongs to: the one that lists the host,
+  /// else the first one that lists a host of the same domain, else null.
+  /// `RequestQueue` counts requests by this name (#332).
+  String? sourceNameOf(String host) {
+    final domain = RequestQueue.domainOf(host);
+    final source =
+        fromHost(host) ??
+        _values.firstWhereOrNull(
+          (e) => [
+            normalizedHostOf(e.baseUrl),
+            ...e.hosts.map((h) => normalizedHostOf('https://$h')),
+          ].nonNulls.map(RequestQueue.domainOf).contains(domain),
+        );
+    return source?.name;
+  }
+
   /// Whether saving [code] would create a source or replace an existing one.
   /// Throws [SourceScriptFormatException] when the header does not parse.
   SaveTarget classify(String code) {

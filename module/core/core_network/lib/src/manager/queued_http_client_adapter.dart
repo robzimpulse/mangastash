@@ -2,8 +2,8 @@
 /// [RequestQueue] allows (#332).
 ///
 /// It wraps the adapter and is not an interceptor, because only the adapter
-/// sees the end of the body, and because the wait must not count for the
-/// connect timeout. Retries pass through it again.
+/// sees the end of the body. The wait does not count for the connect timeout,
+/// which starts in the wrapped adapter. Retries pass through the queue again.
 ///
 /// Usage:
 /// `dio.httpClientAdapter = QueuedHttpClientAdapter(dio.httpClientAdapter, queue);`

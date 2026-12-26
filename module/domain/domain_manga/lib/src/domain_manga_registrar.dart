@@ -14,7 +14,8 @@
 // core registrars (see WrapperScreen in lib/main.dart), then
 // `await locator.allReady()`.
 import 'package:core_analytics/core_analytics.dart';
-import 'package:core_network/core_network.dart' show UserAgentManager;
+import 'package:core_network/core_network.dart'
+    show RequestQueue, UserAgentManager;
 import 'package:flutter/services.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:service_locator/service_locator.dart';
@@ -81,6 +82,7 @@ class DomainMangaRegistrar extends Registrar {
           loadAsset: rootBundle.loadString,
         );
         Sources.bind(registry);
+        locator.getOrNull<RequestQueue>()?.sourceOf = registry.sourceNameOf;
         return registry;
       },
       dispose: (registry) async {

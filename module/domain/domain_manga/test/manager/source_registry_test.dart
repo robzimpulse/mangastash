@@ -5,6 +5,7 @@
 // (MemoryExecutor) with the real SourceScriptDao, a map-backed loadAsset
 // standing in for rootBundle, and a mocktail RunSourceScriptUseCase.
 // Run: fvm flutter test test/manager/source_registry_test.dart
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:core_network/core_network.dart';
@@ -30,10 +31,12 @@ String script({
   int version = 1,
   int contract = 1,
   String body = '',
+  List<String>? hosts,
 }) {
   return '// ==MangaStashSource==\n'
       '// {"id": "$id", "name": "$name", "baseUrl": "https://$id.com", '
-      '"version": $version, "contract": $contract, "hosts": ["$id.com"]}\n'
+      '"version": $version, "contract": $contract, '
+      '"hosts": ${jsonEncode(hosts ?? ['$id.com'])}}\n'
       '// ==/MangaStashSource==\n'
       '$body\n';
 }
@@ -89,6 +92,42 @@ void main() {
     }
     registries.clear();
     await db.close();
+  });
+
+  group('sourceNameOf (#332)', () {
+    test('finds the source of a listed host and of its domain', () async {
+      final registry = await create();
+      await registry.save(
+        script(id: 'one', name: 'One', hosts: ['one.com', 'cdn.two.com']),
+      );
+
+      expect(registry.sourceNameOf('one.com'), 'One');
+      expect(registry.sourceNameOf('i1.one.com'), 'One');
+      expect(registry.sourceNameOf('img.two.com'), 'One');
+      expect(registry.sourceNameOf('unknown.com'), isNull);
+    });
+
+    test('a listed host wins over the domain of another source', () async {
+      final registry = await create();
+      await registry.save(
+        script(id: 'one', name: 'One', hosts: ['a.shared.com']),
+      );
+      await registry.save(
+        script(id: 'two', name: 'Two', hosts: ['b.shared.com']),
+      );
+
+      expect(registry.sourceNameOf('b.shared.com'), 'Two');
+      expect(registry.sourceNameOf('c.shared.com'), 'One');
+    });
+
+    test('an edited script applies at once', () async {
+      final registry = await create();
+      await registry.save(script(id: 'one', name: 'One', hosts: ['old.com']));
+      await registry.save(script(id: 'one', name: 'One', hosts: ['new.com']));
+
+      expect(registry.sourceNameOf('old.com'), isNull);
+      expect(registry.sourceNameOf('new.com'), 'One');
+    });
   });
 
   group('create', () {

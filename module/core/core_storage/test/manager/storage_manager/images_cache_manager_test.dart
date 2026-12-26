@@ -126,6 +126,19 @@ void main() {
     });
   });
 
+  test('waiting files of one source leave room for others (#332)', () {
+    final config = ImagesCacheManager.buildConfig(
+      fileService: CustomFileService(
+        dio: Dio.new,
+        headlessWebviewUseCase: _MockHeadlessWebviewUseCase.new,
+      ),
+      fileSystem: _MemoryFileSystem(),
+      repo: repo,
+    );
+
+    expect(config.fileService.concurrentFetches, 50);
+  });
+
   group('HTML guard (#207)', () {
     test('config falls back to webview for text/html even when the '
         'given file service does not reject HTML', () async {

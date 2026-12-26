@@ -68,6 +68,7 @@ import '../script/source_script_harness.dart';
 import '../usecase/headless_webview_use_case.dart';
 import '../usecase/run_source_script_use_case.dart';
 import 'cloudflare_detector.dart';
+import 'request_queue.dart';
 import 'script_wrapper.dart';
 import 'user_agent_manager.dart';
 
@@ -425,13 +426,18 @@ class HeadlessWebviewManager
   HeadlessInAppWebView? _blankWebview;
   final Mutex _blankMutex = Mutex();
 
+  /// Shared with the Dio client, so that a source gets one request at a time
+  /// from both.
+  final RequestQueue _requestQueue;
+
   HeadlessWebviewManager({
     required this._log,
     required this._htmlCacheManager,
     this._userAgentManager,
     this._webviewFactory = HeadlessInAppWebView.new,
     this._loadSourceCtx = _loadBundledSourceCtx,
-  });
+    RequestQueue? requestQueue,
+  }) : _requestQueue = requestQueue ?? RequestQueue();
 
   Future<void> dispose() async {
     _blankWebview = null;
@@ -463,7 +469,7 @@ class HeadlessWebviewManager
     );
     return _cImage.putIfAbsent(
       key,
-      () => _image(
+      () => _imageInTurn(
         url,
         headers: headers,
         useCache: useCache,
@@ -472,6 +478,28 @@ class HeadlessWebviewManager
         _cImage.remove(key);
       }),
     );
+  }
+
+  /// [_image] as soon as the queue lets it start (#332).
+  Future<String> _imageInTurn(
+    String url, {
+    required bool useCache,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    final uri = Uri.parse(url);
+    final leave = await _requestQueue.enter(uri);
+    try {
+      await _requestQueue.waitForStart(uri);
+      return await _image(
+        url,
+        headers: headers,
+        useCache: useCache,
+        timeout: timeout,
+      );
+    } finally {
+      leave();
+    }
   }
 
   @override
