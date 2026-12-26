@@ -74,7 +74,10 @@ void main() {
       ],
     );
     when(
-      () => mangaDao.adds(values: any(named: 'values')),
+      () => mangaDao.adds(
+        values: any(named: 'values'),
+        tagsComplete: any(named: 'tagsComplete'),
+      ),
     ).thenAnswer((_) async => []);
   });
 
@@ -96,10 +99,30 @@ void main() {
       expect(error.missingFields, ['title']);
       // The null-title manga never reaches the DB sync, and the cached
       // script result behind it is dropped.
-      verifyNever(() => mangaDao.adds(values: any(named: 'values')));
+      verifyNever(
+        () => mangaDao.adds(
+          values: any(named: 'values'),
+          tagsComplete: any(named: 'tagsComplete'),
+        ),
+      );
       verify(() => runner.evict(url: _mangaUrl)).called(1);
     },
   );
+
+  // The DAO then removes the genres that the page no longer has (#327).
+  test('the detail page gives the complete genre list', () async {
+    when(
+      () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+    ).thenAnswer(
+      (_) async => const MangaScrapped(title: 'One Piece', tags: ['Action']),
+    );
+
+    await useCase.execute(source: source, mangaId: _mangaId);
+
+    verify(
+      () => mangaDao.adds(values: any(named: 'values'), tagsComplete: true),
+    ).called(1);
+  });
 
   test('runs the code saved after the screen captured its source', () async {
     // The detail screen resolved `source` before the user saved a fix; the
@@ -178,7 +201,10 @@ void main() {
 
       final saved =
           verify(
-                () => mangaDao.adds(values: captureAny(named: 'values')),
+                () => mangaDao.adds(
+                  values: captureAny(named: 'values'),
+                  tagsComplete: any(named: 'tagsComplete'),
+                ),
               ).captured.single
               as Map<MangaTablesCompanion, List<String>>;
       expect(

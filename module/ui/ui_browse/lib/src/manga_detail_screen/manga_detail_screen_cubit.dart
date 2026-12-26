@@ -25,6 +25,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final SearchChapterUseCase _searchChapterUseCase;
   final RemoveFromLibraryUseCase _removeFromLibraryUseCase;
   final AddToLibraryUseCase _addToLibraryUseCase;
+  final PrefetchMangaUseCase _prefetchMangaUseCase;
   final PrefetchChapterUseCase _prefetchChapterUseCase;
   final GetAllChapterUseCase _getAllChapterUseCase;
   final SearchMangaUseCase _searchMangaUseCase;
@@ -49,6 +50,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     required this._removeFromLibraryUseCase,
     required ListenMangaFromLibraryUseCase listenMangaFromLibraryUseCase,
     required ListenPrefetchUseCase listenPrefetchUseCase,
+    required this._prefetchMangaUseCase,
     required this._prefetchChapterUseCase,
     required ListenReadHistoryUseCase listenReadHistoryUseCase,
     required ListenSearchParameterUseCase listenSearchParameterUseCase,
@@ -735,6 +737,24 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     } finally {
       emit(state.copyWith(isPrefetchingAll: false));
     }
+  }
+
+  /// Queues the details and the chapter list of [manga], a title of the similar
+  /// list, as Prefetch does on the browse screen (#328).
+  ///
+  /// Skips a title that already has a job in the queue. Its id goes into
+  /// [MangaDetailScreenState.prefetchedMangaIds] at once, so that its card shows
+  /// the spinner and a second call queues nothing. Use [prefetch] for the pages
+  /// of the open title.
+  void prefetchManga({required Manga manga}) {
+    final id = manga.id;
+    // The resolver for each similar title, see [downloadManga].
+    final source = state.source;
+    if (id == null || id.isEmpty || source == null) return;
+    if (state.prefetchedMangaIds.contains(id)) return;
+    _prefetchMangaUseCase.prefetchManga(mangaId: id, source: source);
+    _prefetchChapterUseCase.prefetchChapters(mangaId: id, source: source);
+    emit(state.copyWith(prefetchedMangaIds: {...state.prefetchedMangaIds, id}));
   }
 
   /// Enqueues a single chapter — the chapter row's long-press action (#119).

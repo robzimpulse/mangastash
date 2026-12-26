@@ -121,6 +121,7 @@ class GetMangaUseCase with SyncMangasMixin {
         dao: _mangaDao,
         values: [data.copyWith(source: resolved.name)],
         logBox: _logBox,
+        tagsComplete: true,
       );
 
       final result = results.firstOrNull;

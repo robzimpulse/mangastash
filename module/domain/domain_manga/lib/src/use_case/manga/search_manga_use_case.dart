@@ -212,6 +212,8 @@ class SearchMangaUseCase with SyncMangasMixin {
           dao: _mangaDao,
           values: [...?data.data?.map((e) => e.copyWith(source: source.name))],
           logBox: _logBox,
+          // A Manga Dex result has all genres, a scraped card none or some.
+          tagsComplete: source.builtIn,
         ),
       );
 
