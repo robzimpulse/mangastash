@@ -117,24 +117,36 @@ class ShimmerLoading extends StatefulWidget {
 }
 
 class _ShimmerLoadingState extends State<ShimmerLoading> {
-  Listenable? _shimmerChanges;
+  /// The area that animates this item. Null while the item is not loading.
+  ShimmerAreaWidgetState? _area;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shimmerChanges?.removeListener(_onShimmerChange);
-    _shimmerChanges = ShimmerAreaWidget.of(context)?.shimmerChanges
-      ?..addListener(_onShimmerChange);
+    _updateArea();
+  }
+
+  @override
+  void didUpdateWidget(ShimmerLoading oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateArea();
   }
 
   @override
   void dispose() {
-    _shimmerChanges?.removeListener(_onShimmerChange);
+    _area?.removeShimmer(_onShimmerChange);
     super.dispose();
   }
 
+  void _updateArea() {
+    final area = widget.isLoading ? ShimmerAreaWidget.of(context) : null;
+    if (area == _area) return;
+    _area?.removeShimmer(_onShimmerChange);
+    _area = area;
+    area?.addShimmer(_onShimmerChange);
+  }
+
   void _onShimmerChange() {
-    if (!widget.isLoading) return;
     // update the shimmer painting.
     setState(() {});
   }

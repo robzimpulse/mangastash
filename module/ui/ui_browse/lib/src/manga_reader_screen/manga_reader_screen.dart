@@ -189,7 +189,9 @@ class MangaReaderScreen extends StatelessWidget {
       builder: (context, state) {
         if (state.isLoading) return const SizedBox.shrink();
         return LinearProgressIndicator(
-          value: state.progress,
+          // Without a value the bar moves forever, for example on the error
+          // page (#333).
+          value: state.progress ?? 0,
           color: Colors.grey,
         );
       },

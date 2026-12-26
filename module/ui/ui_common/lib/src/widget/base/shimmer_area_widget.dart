@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+/// Gives all [ShimmerLoading] items below it the same moving gradient, so that
+/// they shine in step. It draws frames only while an item loads (#333).
 class ShimmerAreaWidget extends StatefulWidget {
   const ShimmerAreaWidget({
     super.key,
@@ -37,11 +39,13 @@ class ShimmerAreaWidgetState extends State<ShimmerAreaWidget>
     with SingleTickerProviderStateMixin {
   late AnimationController _shimmerController;
 
+  /// How many items are loading now.
+  int _shimmers = 0;
+
   @override
   void initState() {
     super.initState();
-    _shimmerController = AnimationController.unbounded(vsync: this)
-      ..repeat(min: -0.5, max: 1.5, period: const Duration(milliseconds: 1000));
+    _shimmerController = AnimationController.unbounded(vsync: this);
   }
 
   @override
@@ -68,7 +72,24 @@ class ShimmerAreaWidgetState extends State<ShimmerAreaWidget>
 
   Size get size => (context.findRenderObject() as RenderBox).size;
 
-  Listenable get shimmerChanges => _shimmerController;
+  /// Calls [onTick] for each step of the animation until [removeShimmer]. The
+  /// first item starts the animation.
+  void addShimmer(VoidCallback onTick) {
+    _shimmerController.addListener(onTick);
+    if (_shimmers++ > 0) return;
+    _shimmerController.repeat(
+      min: -0.5,
+      max: 1.5,
+      period: const Duration(milliseconds: 1000),
+    );
+  }
+
+  /// Stops the calls of [onTick]. The last item stops the animation.
+  void removeShimmer(VoidCallback onTick) {
+    if (!mounted) return;
+    _shimmerController.removeListener(onTick);
+    if (--_shimmers == 0) _shimmerController.stop();
+  }
 
   Offset getDescendantOffset({
     required RenderBox descendant,

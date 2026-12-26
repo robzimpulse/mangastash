@@ -3,8 +3,8 @@
 /// and reset confirmations, and the app-bar "Add source" navigation callback.
 ///
 /// Run: `cd module/ui/ui_more && fvm flutter test test/src/source_list_screen`.
-/// ScaffoldScreen shimmers forever, so interactions are followed by
-/// [pumpFrames] instead of pumpAndSettle (see CLAUDE.md).
+/// Interactions are followed by [pumpFrames] instead of pumpAndSettle, which
+/// times out while something on the screen loads (see CLAUDE.md).
 import 'dart:async';
 
 import 'package:domain_manga/domain_manga.dart';
