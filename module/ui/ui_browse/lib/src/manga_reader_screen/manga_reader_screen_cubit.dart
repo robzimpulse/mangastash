@@ -1,9 +1,11 @@
 // MangaReaderScreenCubit: state of the chapter reader (images,
 // neighbours, prefetch) on top of GetChapterUseCase. `recrawl` opens a
 // URL in the visible webview; once it closes the cached script results
-// for that URL are evicted (issue #115) and the chapter reloads.
+// for that URL are evicted (issue #115) and the chapter reloads. `close`
+// marks the chapter as read only if a page image was shown (issue #324).
 //
-// Usage: provided by MangaReaderScreen.create; call `init`, `recrawl`.
+// Usage: provided by MangaReaderScreen.create; call `init`, `recrawl`, and
+// `onPageShown` when a page image is on screen.
 import 'package:collection/collection.dart';
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
@@ -31,6 +33,10 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
   /// BrowseMangaScreenCubit).
   int _seq = 0;
 
+  /// True once the reader showed a page image. Not part of the state: an emit
+  /// for each page would rebuild the reader (issue #324).
+  bool _hasShownPage = false;
+
   MangaReaderScreenCubit({
     required this._getChapterUseCase,
     required MangaReaderScreenState initialState,
@@ -50,11 +56,15 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
          ),
        );
 
+  /// Records that the reader shows a page image. Call it for each shown
+  /// page; [close] then marks the chapter as read.
+  void onPageShown() => _hasShownPage = true;
+
   @override
   Future<void> close() async {
     try {
       final chapterId = state.chapterId;
-      if (chapterId != null) {
+      if (chapterId != null && _hasShownPage) {
         await _updateChapterUseCase.updateLastRead(chapterId: chapterId);
       }
     } finally {

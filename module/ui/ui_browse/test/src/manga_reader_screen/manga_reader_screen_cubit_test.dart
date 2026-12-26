@@ -2,8 +2,9 @@
 // no scraping hooks (they throw UnimplementedError by design), so recrawl
 // must open the url without touching the source; scraped sources likewise
 // just open the url (cached script results are evicted by RecrawlUseCase,
-// issue #115). Also covers the loading flags (#215), a late first load, and a
-// failed neighbour prefetch (#268).
+// issue #115). Also covers the loading flags (#215), a late first load, a
+// failed neighbour prefetch (#268), and when close() marks the chapter as read
+// (#324).
 //
 // Run with: fvm flutter test test/src/manga_reader_screen/manga_reader_screen_cubit_test.dart
 import 'dart:async';
@@ -188,6 +189,7 @@ void main() {
       // The fix guarantees super.close() ran — the error still propagates
       // to the caller afterwards (the signal is kept, the teardown is not
       // skipped).
+      cubit.onPageShown();
       await expectLater(cubit.close(), throwsA(anything));
       expect(cubit.isClosed, isTrue);
     });
@@ -356,6 +358,145 @@ void main() {
       expect(cubit.state.error, isNull);
       expect(cubit.state.nextChapterId, 'next');
       expect(logBox.storage.liveStorage.data, hasLength(1));
+    });
+  });
+
+  group('mark as read (#324)', () {
+    late MockGetChapterUseCase getChapterUseCase;
+    late MockUpdateChapterUseCase updateChapterUseCase;
+    late MangaReaderScreenCubit cubit;
+
+    setUp(() {
+      getChapterUseCase = MockGetChapterUseCase();
+      updateChapterUseCase = MockUpdateChapterUseCase();
+      when(
+        () => updateChapterUseCase.updateLastRead(
+          chapterId: any(named: 'chapterId'),
+        ),
+      ).thenAnswer((_) async {});
+      final getNeighbourChapterUseCase = MockGetNeighbourChapterUseCase();
+      when(
+        () => getNeighbourChapterUseCase.execute(
+          chapterId: any(named: 'chapterId'),
+          count: any(named: 'count'),
+          direction: any(named: 'direction'),
+        ),
+      ).thenAnswer((_) async => const <Chapter>[]);
+      cubit = MangaReaderScreenCubit(
+        initialState: MangaReaderScreenState(
+          source: MangaDexSourceExternal(),
+          chapterId: 'c-1',
+          mangaId: 'm-1',
+        ),
+        getChapterUseCase: getChapterUseCase,
+        updateChapterUseCase: updateChapterUseCase,
+        listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+        recrawlUseCase: MockRecrawlUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        getNeighbourChapterUseCase: getNeighbourChapterUseCase,
+        listenPrefetchChapterConfig: mockListenPrefetchChapterConfig(),
+        logBox: mockLogBox(),
+      );
+    });
+
+    void stubChapter(Future<Result<Chapter>> Function() answer) {
+      when(
+        () => getChapterUseCase.execute(
+          chapterId: any(named: 'chapterId'),
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    const chapter = Chapter(id: 'c-1', images: ['https://host/1.png']);
+
+    void verifyNotMarked() {
+      verifyNever(
+        () => updateChapterUseCase.updateLastRead(
+          chapterId: any(named: 'chapterId'),
+        ),
+      );
+    }
+
+    test('a shown page marks the chapter as read once', () async {
+      stubChapter(() async => Success(chapter));
+      await cubit.init();
+
+      cubit.onPageShown();
+      cubit.onPageShown();
+      await cubit.close();
+
+      verify(
+        () => updateChapterUseCase.updateLastRead(chapterId: 'c-1'),
+      ).called(1);
+    });
+
+    test('a reload that fails after a shown page keeps the mark', () async {
+      stubChapter(() async => Success(chapter));
+      await cubit.init();
+      cubit.onPageShown();
+
+      stubChapter(() async => Error(Exception('reload failed')));
+      await cubit.init(useCache: false);
+      expect(cubit.state.error, isNotNull);
+      await cubit.close();
+
+      verify(
+        () => updateChapterUseCase.updateLastRead(chapterId: 'c-1'),
+      ).called(1);
+    });
+
+    test('a failed load does not mark the chapter', () async {
+      stubChapter(() async => Error(Exception('load failed')));
+      await cubit.init();
+
+      await cubit.close();
+
+      verifyNotMarked();
+    });
+
+    test('an empty page list does not mark the chapter', () async {
+      stubChapter(() async => Success(const Chapter(id: 'c-1', images: [])));
+      await cubit.init();
+
+      await cubit.close();
+
+      verifyNotMarked();
+    });
+
+    test('pages that were never shown do not mark the chapter', () async {
+      stubChapter(() async => Success(chapter));
+      await cubit.init();
+
+      await cubit.close();
+
+      verifyNotMarked();
+    });
+
+    test('a close before the load ends does not mark the chapter', () async {
+      final load = Completer<Result<Chapter>>();
+      stubChapter(() => load.future);
+      final init = cubit.init();
+
+      await cubit.close();
+      load.complete(Success(chapter));
+      await init;
+
+      verifyNotMarked();
+    });
+
+    test('onPageShown emits no state', () async {
+      final states = <MangaReaderScreenState>[];
+      final subscription = cubit.stream.listen(states.add);
+      addTearDown(subscription.cancel);
+
+      cubit.onPageShown();
+      await pumpEventQueue();
+
+      expect(states, isEmpty);
+      await cubit.close();
     });
   });
 }

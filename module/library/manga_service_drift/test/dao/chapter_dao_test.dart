@@ -829,4 +829,112 @@ void main() {
       );
     });
   });
+
+  // Issue #323: next and previous stay in the language of the open chapter,
+  // give one chapter for each number and prefer the group of that chapter.
+  group('Neighbour chapters (#323)', () {
+    Future<void> seed(
+      List<(String, String?, String?, String?)> rows, {
+      String mangaId = 'manga_id_1',
+    }) async {
+      await dao.adds(
+        values: {
+          for (final (id, number, language, group) in rows)
+            ChapterTablesCompanion(
+              id: Value(id),
+              mangaId: Value(mangaId),
+              chapter: Value(number),
+              translatedLanguage: Value(language),
+              scanlationGroup: Value(group),
+            ): ['${id}_img_0', '${id}_img_1'],
+        },
+      );
+    }
+
+    Future<List<String?>> neighbours(
+      String chapterId,
+      NextChapterDirection direction,
+      int count,
+    ) async {
+      final result = await dao.getNeighbourChapters(
+        chapterId: chapterId,
+        count: count,
+        direction: direction,
+      );
+      for (final model in result) {
+        final id = model.chapter?.id;
+        expect(
+          model.images.map((e) => e.webUrl),
+          ['${id}_img_0', '${id}_img_1'],
+        );
+      }
+      return [...result.map((e) => e.chapter?.id)];
+    }
+
+    setUp(
+      () => seed(const [
+        ('en1', '1', 'en', 'A'),
+        ('fr1.5', '1.5', 'fr', 'A'),
+        ('en2a', '2', 'en', 'B'),
+        ('en2b', '2', 'en', 'A'),
+        ('en2c', '2', 'en', null),
+        ('en10', '10', 'en', 'A'),
+        ('en10.5', '10.5', 'en', 'B'),
+        ('fr11', '11', 'fr', 'A'),
+        ('n1', '1', null, null),
+        ('n2', '2', null, null),
+        ('x', null, 'en', 'A'),
+      ]),
+    );
+
+    const next = NextChapterDirection.next;
+    const previous = NextChapterDirection.previous;
+
+    for (final (open, direction, count, expected) in const [
+      ('en1', next, 1, ['en2b']),
+      ('en1', next, 3, ['en2b', 'en10', 'en10.5']),
+      ('en1', next, 0, <String>[]),
+      ('en10.5', next, 1, <String>[]),
+      ('n1', next, 5, ['n2']),
+      ('en10.5', previous, 2, ['en10', 'en2a']),
+      ('en10', previous, 2, ['en2b', 'en1']),
+      ('n2', previous, 1, ['n1']),
+    ]) {
+      test('${direction.name} $count of $open is $expected', () async {
+        expect(await neighbours(open, direction, count), expected);
+      });
+    }
+
+    test('a chapter without a number counts as 0', () async {
+      expect(await neighbours('x', next, 1), ['en1']);
+      expect(await neighbours('x', previous, 1), isEmpty);
+    });
+
+    test('the lowest id is used when the group lacks a number', () async {
+      await seed(const [('en1c', '1', 'en', 'C')]);
+
+      expect(await neighbours('en1c', next, 1), ['en2a']);
+    });
+
+    test('a chapter without a group stays without a group', () async {
+      await seed(const [('en1n', '1', 'en', null)]);
+
+      expect(await neighbours('en1n', next, 1), ['en2c']);
+    });
+
+    test('a version suffix keeps the number of its chapter', () async {
+      await seed(
+        const [
+          ('v9', '9', 'en', 'A'),
+          ('v10', '10', 'en', 'A'),
+          ('v10v2', '10v2', 'en', 'A'),
+          ('v11', '11', 'en', 'A'),
+        ],
+        mangaId: 'manga_id_new',
+      );
+
+      expect(await neighbours('v10v2', next, 1), ['v11']);
+      expect(await neighbours('v10v2', previous, 1), ['v9']);
+    });
+  });
 }

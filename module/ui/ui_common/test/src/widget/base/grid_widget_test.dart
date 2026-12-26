@@ -1,11 +1,25 @@
 // Widget tests for GridWidget errors (issue #322): a failed next page keeps the
 // items and shows an error row under them; an error without items replaces the
-// list as before.
+// list as before. A window that the items do not fill loads the next pages
+// without a gesture (issue #320).
 //
 // Run with: fvm flutter test test/src/widget/base/grid_widget_test.dart
 import 'package:core_network/core_network.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
+
+import 'paged_host.dart';
+
+Widget _paged(PagedHostState host) {
+  return GridWidget<String>(
+    itemBuilder: (context, item) => Text(item),
+    data: host.items,
+    hasNext: host.hasNext,
+    isLoading: host.isLoading,
+    error: host.error,
+    onLoadNextPage: host.next,
+  );
+}
 
 void main() {
   late int nextPageCalls;
@@ -117,6 +131,13 @@ void main() {
     expect(find.textContaining('boom'), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
   });
+
+  testFillsWindow(
+    _paged,
+    wide: const Size(1440, 900),
+    wideCalls: 3,
+    onePage: const Size(1440, 500),
+  );
 
   group('a scroll while an error shows, on a phone', () {
     Future<void> pumpFrames(WidgetTester tester) async {

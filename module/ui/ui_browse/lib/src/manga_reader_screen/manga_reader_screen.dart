@@ -245,6 +245,8 @@ class MangaReaderScreen extends StatelessWidget {
           );
         }
 
+        final cubit = _cubit(context);
+
         return MangaPageView(
           mode: MangaPageViewMode.continuous,
           direction: MangaPageViewDirection.down,
@@ -266,6 +268,15 @@ class MangaReaderScreen extends StatelessWidget {
               child: CachedNetworkImage(
                 imageUrl: images.elementAt(index),
                 cacheManager: imagesCacheManager,
+                // Called only for a loaded image (issue #324). The Image is
+                // the one that CachedNetworkImage builds by default.
+                imageBuilder: (context, provider) {
+                  cubit?.onPageShown();
+                  return Image(
+                    image: provider,
+                    filterQuality: FilterQuality.low,
+                  );
+                },
                 errorWidget: (context, url, error) {
                   return ImageInfoWidget.error(
                     url: url,
