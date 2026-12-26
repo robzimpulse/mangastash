@@ -5,10 +5,15 @@ import 'package:entity_manga/entity_manga.dart';
 import '../extension/data_scrapped_extension.dart';
 
 mixin SyncMangasMixin {
+  /// Stores [values] through [dao], and returns the stored titles.
+  ///
+  /// Set [tagsComplete] when each title carries all of its genres, so that the
+  /// genres that its source removed are removed here too (#327).
   Future<List<Manga>> sync({
     required MangaDao dao,
     required List<Manga> values,
     required LogBox logBox,
+    bool tagsComplete = false,
   }) async {
     final stopwatch = Stopwatch()..start();
 
@@ -19,6 +24,7 @@ mixin SyncMangasMixin {
             ...?value.tags?.map((e) => e.adjust().name).nonNulls,
           ],
       },
+      tagsComplete: tagsComplete,
     );
 
     final data = [...results.map((e) => Manga.fromDatabase(e)).nonNulls];

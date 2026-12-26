@@ -173,8 +173,15 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
   /// name. A matched row keeps its id, so use the returned ids for child rows,
   /// not the incoming ones. A web address that belongs to another row stays
   /// with that row. An entry that changes nothing is not written.
+  ///
+  /// Set [tagsComplete] when each list holds all genres of its title, as on a
+  /// detail page: a genre that is not in the list is then removed, and the
+  /// order becomes that of the list. An empty list removes nothing, because a
+  /// source that can no longer read the genres also gives one. Without
+  /// [tagsComplete], the stored genres keep their order and new ones follow.
   Future<List<MangaModel>> adds({
     required Map<MangaTablesCompanion, List<String>> values,
+    bool tagsComplete = false,
   }) {
     return transaction(() async {
       final mangas = await search(
@@ -244,8 +251,9 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
         final tags = [
           ...{
             for (final name in [
+              if (!tagsComplete || entry.value.isEmpty)
+                ...?manga?.tags.map((e) => e.name),
               ...entry.value,
-              ...?manga?.tags.map((e) => e.name),
             ])
               name.replaceFirst(RegExp(r',$'), ''),
           },
@@ -255,10 +263,10 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
             !existing.toCompanion(true).shouldUpdate(entry.key)) {
           final model = MangaModel(
             manga: existing,
-            tags: await _tagDao.reattach(
-              mangaId: existing.id,
-              source: existing.source,
-              values: tags,
+            tags: await _linkTags(
+              manga: existing,
+              stored: manga?.tags,
+              names: tags,
             ),
           );
           byId[existing.id] = model;
@@ -314,10 +322,10 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
 
         final model = MangaModel(
           manga: result,
-          tags: await _tagDao.reattach(
-            mangaId: result.id,
-            source: result.source,
-            values: tags,
+          tags: await _linkTags(
+            manga: result,
+            stored: manga?.tags,
+            names: tags,
           ),
         );
         writtenIds.add(result.id);
@@ -329,6 +337,30 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
 
       return data;
     });
+  }
+
+  /// Links [manga] to the genres [names], in this order, and returns them.
+  ///
+  /// Writes nothing when the [stored] genres are already these, from the source
+  /// of [manga]. The order of the links is the order of the genres (#327).
+  Future<List<TagDrift>> _linkTags({
+    required MangaDrift manga,
+    required List<TagDrift>? stored,
+    required List<String> names,
+  }) async {
+    final isLinked =
+        stored != null &&
+        stored.every((e) => e.source == manga.source) &&
+        const ListEquality<String>().equals([
+          ...stored.map((e) => e.name),
+        ], names);
+    if (isLinked) return stored;
+
+    return _tagDao.reattach(
+      mangaId: manga.id,
+      source: manga.source,
+      values: names,
+    );
   }
 }
 
