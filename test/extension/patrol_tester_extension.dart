@@ -165,7 +165,7 @@ void testScreen(
         WrapperScreen(
           locatorBuilder: () => Future.value(locator),
           appScreenBuilder: (_, locator) {
-            return AppsScreen(locator: locator, setupError: (logbox) {});
+            return AppsScreen(locator: locator);
           },
           splashScreenBuilder: (_) {
             return const SplashScreen();
