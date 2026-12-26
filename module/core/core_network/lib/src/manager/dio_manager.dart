@@ -1,8 +1,8 @@
 /// Factory for configuring and creating shared [Dio] HTTP client instances.
 ///
 /// Sets timeouts, attaches [UserAgentManager], registers [MangaDexEdgeInterceptor]
-/// to bypass MangaDex POWBlock challenges and detect challenge redirects, throttles requests,
-/// validates URI paths, logs traffic, and configures smart retries.
+/// to bypass MangaDex POWBlock challenges and detect challenge redirects, sends requests through
+/// a [RequestQueue], validates URI paths, logs traffic, and configures smart retries.
 ///
 /// Usage:
 /// Call [DioManager.create] with a [LogBox] instance to get a configured [Dio] client.
@@ -14,9 +14,10 @@ import 'package:dio_smart_retry/dio_smart_retry.dart';
 import 'package:universal_io/io.dart';
 
 import '../interceptor/dio_reject_interceptor.dart';
-import '../interceptor/dio_throttler_interceptor.dart';
 import '../interceptor/mangadex_edge_interceptor.dart';
 import '../mixin/user_agent_mixin.dart';
+import 'queued_http_client_adapter.dart';
+import 'request_queue.dart';
 import 'user_agent_manager.dart';
 
 /// Requests to MangaDex hosts (`mangadex.org`, `mangadex.network` and their
@@ -33,13 +34,29 @@ class DioManager {
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 30);
 
-  static Dio create({required LogBox log, List<Duration> retryDelays = const [Duration(milliseconds: 500), Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)], UserAgentManager? userAgentManager}) {
+  /// A [RequestQueue] that writes each wait to [log].
+  static RequestQueue createQueue({required LogBox log}) {
+    return RequestQueue(
+      onWait: (uri, until) {
+        log.log('Delay request for $uri until $until', name: 'DioManager');
+      },
+    );
+  }
+
+  /// [requestQueue] is shared with the hidden browser; without it the client
+  /// gets its own queue.
+  static Dio create({required LogBox log, List<Duration> retryDelays = const [Duration(milliseconds: 500), Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)], UserAgentManager? userAgentManager, RequestQueue? requestQueue}) {
     final dio = Dio(
       BaseOptions(
         headers: {HttpHeaders.userAgentHeader: userAgentManager?.current ?? UserAgentMixin.staticUserAgent},
         connectTimeout: connectTimeout,
         receiveTimeout: receiveTimeout,
       ),
+    );
+
+    dio.httpClientAdapter = QueuedHttpClientAdapter(
+      dio.httpClientAdapter,
+      requestQueue ?? createQueue(log: log),
     );
 
     final manager = userAgentManager;
@@ -49,15 +66,6 @@ class DioManager {
 
     dio.interceptors.addAll([
       MangaDexEdgeInterceptor(),
-      DioThrottlerInterceptor(
-        const Duration(milliseconds: 200),
-        onThrottled: (req, scheduled) {
-          log.log(
-            'Delay request for ${req.uri} until $scheduled',
-            name: 'DioManager',
-          );
-        },
-      ),
       DioRejectInterceptor(
         rejector: (options) {
           if (options.uri.pathSegments.isEmpty) {

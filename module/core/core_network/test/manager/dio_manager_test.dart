@@ -11,6 +11,7 @@ import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/src/exception/bot_challenge_exception.dart';
 import 'package:core_network/src/exception/map_dio_error.dart';
 import 'package:core_network/src/manager/dio_manager.dart';
+import 'package:core_network/src/manager/request_queue.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
 import 'package:core_network/src/mixin/user_agent_mixin.dart';
 import 'package:dio/dio.dart';
@@ -73,6 +74,23 @@ void main() {
 
     expect(dio.options.connectTimeout, const Duration(seconds: 15));
     expect(dio.options.receiveTimeout, const Duration(seconds: 30));
+  });
+
+  test('requests go through the given queue (#332)', () async {
+    // A place that is never left: the request must wait for it.
+    final queue = RequestQueue();
+    await queue.enter(Uri.parse('https://example.com/a'));
+    final dio = DioManager.create(log: log, requestQueue: queue);
+
+    var isDone = false;
+    dio
+        .get<Object>('https://example.com/b')
+        .whenComplete(() => isDone = true)
+        .ignore();
+    await pumpEventQueue();
+
+    // Without the queue, the HTTP client of the test answers 400 at once.
+    expect(isDone, isFalse);
   });
 
   test('does not set sendTimeout (no request sends a body)', () {
