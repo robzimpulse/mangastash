@@ -753,6 +753,20 @@ void main() {
         verifyQueued(times: 1);
       });
 
+      // For example a running Download of that title.
+      test('a title with another job in the queue is not queued', () {
+        buildCubit(
+          initialState: MangaDetailScreenState(
+            mangaId: 'm-1',
+            source: MangaDexSourceExternal(),
+            prefetchedMangaIds: const {'s-1'},
+          ),
+        ).prefetchManga(manga: const Manga(id: 's-1'));
+
+        verifyZeroInteractions(prefetchMangaUseCase);
+        verifyZeroInteractions(prefetchChapterUseCase);
+      });
+
       test('does nothing without an id or a source', () {
         buildCubit()
           ..prefetchManga(manga: const Manga())
