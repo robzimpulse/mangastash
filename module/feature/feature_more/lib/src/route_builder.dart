@@ -217,39 +217,6 @@ class MoreRouteBuilder extends BaseRouteBuilder {
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
-        path: MoreRoutePath.general,
-        name: MoreRoutePath.general,
-        builder: (context, state) {
-          return GeneralScreen.create(
-            locator: locator,
-            onTapLanguageMenu: (value) {
-              // Carry the selected value in the URL (not just `extra`) so
-              // the picker keeps its selection when the route is rebuilt
-              // from a URL where `extra` is lost (#130).
-              final location =
-                  value.let(
-                    (e) => Uri(
-                      path: MoreRoutePath.languagePicker,
-                      queryParameters: {'selected': e.name},
-                    ).toString(),
-                  ) ?? MoreRoutePath.languagePicker;
-              return context.push(location, extra: value);
-            },
-            onTapCountryMenu: (value) {
-              final location =
-                  value.let(
-                    (e) => Uri(
-                      path: MoreRoutePath.countryPicker,
-                      queryParameters: {'selected': e.name},
-                    ).toString(),
-                  ) ?? MoreRoutePath.countryPicker;
-              return context.push(location, extra: value);
-            },
-          );
-        },
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
         path: MoreRoutePath.library,
         name: MoreRoutePath.library,
         builder: (context, state) => LibraryScreen.create(locator: locator),
@@ -288,7 +255,6 @@ class MoreRouteBuilder extends BaseRouteBuilder {
             locator: locator,
             onTapAdvancedMenu: () => context.push(MoreRoutePath.advanced),
             onTapAppearanceMenu: () => context.push(MoreRoutePath.appearance),
-            onTapGeneralMenu: () => context.push(MoreRoutePath.general),
             onTapAboutMenu: () => context.push(MoreRoutePath.aboutUs),
             onTapSecurityMenu: () => context.push(MoreRoutePath.security),
             onTapTrackingMenu: () => context.push(MoreRoutePath.tracking),
@@ -296,43 +262,6 @@ class MoreRouteBuilder extends BaseRouteBuilder {
             onTapLibraryMenu: () => context.push(MoreRoutePath.library),
             onTapDataStorageMenu: () => context.push(MoreRoutePath.dataStorage),
             onTapReaderMenu: () => context.push(MoreRoutePath.reader),
-          );
-        },
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: MoreRoutePath.languagePicker,
-        name: MoreRoutePath.languagePicker,
-        pageBuilder: (context, state) {
-          // `extra` is null on a rebuilt-from-URL route — fall back to the
-          // query-encoded selection (#130). Unknown names resolve to null
-          // (unselected) instead of fromName's english fallback — a
-          // garbage param must not silently preselect (review on #176).
-          return LanguagePickerBottomSheet(
-            locator: locator,
-            selected:
-                state.extra?.castOrNull() ??
-                state.uri.queryParameters['selected']?.let(
-                  Language.fromNameOrNull,
-                ),
-          );
-        },
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: MoreRoutePath.countryPicker,
-        name: MoreRoutePath.countryPicker,
-        pageBuilder: (context, state) {
-          // Same null-on-unknown rule as the language picker above (review
-          // on #176): a garbage `?selected=` must leave the country picker
-          // unselected, not preselect indonesia via fromName's fallback.
-          return CountryPickerBottomSheet(
-            locator: locator,
-            selected:
-                state.extra?.castOrNull() ??
-                state.uri.queryParameters['selected']?.let(
-                  Country.fromNameOrNull,
-                ),
           );
         },
       ),
