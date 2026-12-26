@@ -1,9 +1,16 @@
 // ListWidget: chapter-list sliver with a header (count, download, prefetch,
-// filter), shimmer loading, an error state and an empty state. A recrawlable
-// error offers "Open Debug Browser" (`onTapRecrawl`), and a script failure
-// naming its source also offers "Fix source" (`onTapFixSource`, issue #115).
-// A page that never loaded (`isTransientLoadError`: the script never ran)
-// offers "Retry" (`onRefresh`) instead of "Fix source".
+// filter), shimmer loading, an error state and an empty state. An error without
+// items replaces the list; after a failed next page the items stay and the
+// error shows under them (issue #322), where "Retry" asks for the page again
+// (`onLoadNextPage`). A recrawlable error offers "Open Debug Browser"
+// (`onTapRecrawl`), and a script failure naming its source also offers
+// "Fix source" (`onTapFixSource`, issue #115). Without items, a page that
+// never loaded (`isTransientLoadError`: the script never ran) offers "Retry"
+// (`onRefresh`) instead of "Fix source".
+//
+// The next page is asked for when a scroll ends at the bottom, and also while
+// the items do not fill the window (issue #320, `NextPageNotificationWidget`).
+// Neither happens while an error shows.
 //
 // Usage: `ListWidget<T>(itemBuilder: ..., data: ..., error: ...,
 // onTapRecrawl: ..., onTapFixSource: ...)`.
@@ -14,6 +21,7 @@ import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
 import '../base/absorber_offset_mixin.dart';
+import '../base/error_actions_widget.dart';
 import '../base/next_page_notification_widget.dart';
 import '../base/shimmer_loading_widget.dart';
 
@@ -192,46 +200,20 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
                   ),
                   itemCount: 30,
                 )
-              else if (error != null) ...[
+              else if (error != null && widget.data.isEmpty) ...[
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Center(
-                      child: Column(
-                        children: [
-                          Text(error.toString(), textAlign: TextAlign.center),
-                          if (isRecrawlableError(error)) ...[
-                            const SizedBox(height: 16),
-                            OutlinedButton(
-                              onPressed: () => widget.onTapRecrawl?.call(
-                                recrawlUrlOf(error)!,
-                              ),
-                              child: const Text('Open Debug Browser'),
-                            ),
-                          ],
-                          // A page that never loaded is transient (issue
-                          // #115): the script never ran, so offer Retry, not
-                          // Fix source.
-                          if (isTransientLoadError(error) &&
-                              onRefresh != null) ...[
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: onRefresh,
-                              child: const Text('Retry'),
-                            ),
-                          ],
-                          if (fixSourceTargetOf(error) case final target?)
-                            if (widget.onTapFixSource != null) ...[
-                              const SizedBox(height: 8),
-                              OutlinedButton(
-                                onPressed: () {
-                                  widget.onTapFixSource?.call(target);
-                                },
-                                child: const Text('Fix source'),
-                              ),
-                            ],
-                        ],
+                      child: ErrorActionsWidget(
+                        error: error,
+                        // A page that never loaded is transient (issue
+                        // #115): the script never ran, so offer Retry, not
+                        // Fix source.
+                        onRetry: isTransientLoadError(error) ? onRefresh : null,
+                        onTapRecrawl: widget.onTapRecrawl,
+                        onTapFixSource: widget.onTapFixSource,
                       ),
                     ),
                   ),
@@ -263,7 +245,24 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
                   ),
                   itemCount: widget.data.length,
                 ),
-                if (widget.hasNext)
+                if (error != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 10,
+                      ),
+                      // The next page failed: keep the items and ask for the
+                      // same page again (issue #322).
+                      child: ErrorActionsWidget(
+                        error: error,
+                        onRetry: widget.hasNext ? widget.onLoadNextPage : null,
+                        onTapRecrawl: widget.onTapRecrawl,
+                        onTapFixSource: widget.onTapFixSource,
+                      ),
+                    ),
+                  )
+                else if (widget.hasNext)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
@@ -280,7 +279,11 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
     );
 
     return NextPageNotificationWidget(
-      onLoadNextPage: widget.onLoadNextPage,
+      // While an error shows, only "Retry" asks: a scroll to the buttons of
+      // the error row must not remove them (issue #322).
+      onLoadNextPage: error == null ? widget.onLoadNextPage : null,
+      itemCount: widget.data.length,
+      canLoadNextPage: widget.hasNext && !widget.isLoading && error == null,
       child: ValueListenableBuilder(
         valueListenable: offset,
         builder: (context, value, child) {

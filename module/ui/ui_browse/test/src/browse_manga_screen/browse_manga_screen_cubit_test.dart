@@ -344,6 +344,55 @@ void main() {
       ).called(1);
     });
 
+    test('a second next loads the failed page (#322)', () async {
+      final requestedPages = <int?>[];
+      final third = Completer<Result<Pagination<Manga>>>();
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((invocation) async {
+        final parameter = invocation.namedArguments[#parameter];
+        requestedPages.add(
+          (parameter as SourceSearchMangaParameter).parameter.page,
+        );
+        if (requestedPages.length == 1) {
+          return Success(
+            Pagination(
+              data: const [Manga(id: 'p1')],
+              page: 1,
+              hasNextPage: true,
+            ),
+          );
+        }
+        if (requestedPages.length == 2) {
+          return Error<Pagination<Manga>>(Exception('page 2 failed'));
+        }
+        return third.future;
+      });
+
+      await cubit.init();
+      await cubit.next();
+      final retry = cubit.next();
+      await pumpEventQueue();
+      final errorWhileThirdIsInFlight = cubit.state.error;
+      third.complete(
+        Success(
+          Pagination(
+            data: const [Manga(id: 'p2')],
+            page: 2,
+            hasNextPage: false,
+          ),
+        ),
+      );
+      await retry;
+
+      expect(requestedPages, [1, 2, 2]);
+      expect(errorWhileThirdIsInFlight, isNull);
+      expect(cubit.state.mangas.map((e) => e.id), ['p1', 'p2']);
+    });
+
     test('next resets isPagingNextPage when the fetch throws (#122)', () async {
       cubit.emit(cubit.state.copyWith(hasNextPage: true));
       when(

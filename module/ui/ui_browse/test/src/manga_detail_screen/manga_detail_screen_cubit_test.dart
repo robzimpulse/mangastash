@@ -1335,6 +1335,108 @@ void main() {
       expect(cubit.state.similarManga.map((e) => e.id), ['slider', 'p1', 'p2']);
     });
 
+    test('a second nextChapter loads the failed page (#322)', () async {
+      final requestedPages = <int?>[];
+      final third = Completer<Result<Pagination<Chapter>>>();
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((invocation) async {
+        final parameter = invocation.namedArguments[#parameter];
+        requestedPages.add(
+          (parameter as SourceSearchChapterParameter).parameter.page,
+        );
+        if (requestedPages.length == 1) {
+          return Success(
+            Pagination(
+              data: const [Chapter(id: 'p1')],
+              page: 1,
+              hasNextPage: true,
+            ),
+          );
+        }
+        if (requestedPages.length == 2) {
+          return Error<Pagination<Chapter>>(Exception('page 2 failed'));
+        }
+        return third.future;
+      });
+      cubit = build();
+      addTearDown(cubit.close);
+
+      await cubit.initChapter();
+      await cubit.nextChapter();
+      final retry = cubit.nextChapter();
+      await pumpEventQueue();
+      final errorWhileThirdIsInFlight = cubit.state.errorChapters;
+      third.complete(
+        Success(
+          Pagination(
+            data: const [Chapter(id: 'p2')],
+            page: 2,
+            hasNextPage: false,
+          ),
+        ),
+      );
+      await retry;
+
+      expect(requestedPages, [1, 2, 2]);
+      expect(errorWhileThirdIsInFlight, isNull);
+      expect(cubit.state.chapters.map((e) => e.id), ['p1', 'p2']);
+    });
+
+    test('a second nextSimilarManga loads the failed page (#322)', () async {
+      final requestedPages = <int?>[];
+      final third = Completer<Result<Pagination<Manga>>>();
+      when(
+        () => searchMangaUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((invocation) async {
+        final parameter = invocation.namedArguments[#parameter];
+        requestedPages.add(
+          (parameter as SourceSearchMangaParameter).parameter.page,
+        );
+        if (requestedPages.length == 1) {
+          return Success(
+            Pagination(
+              data: const [Manga(id: 'p1')],
+              page: 1,
+              hasNextPage: true,
+            ),
+          );
+        }
+        if (requestedPages.length == 2) {
+          return Error<Pagination<Manga>>(Exception('page 2 failed'));
+        }
+        return third.future;
+      });
+      cubit = build();
+      addTearDown(cubit.close);
+
+      await cubit.initSimilarManga();
+      await cubit.nextSimilarManga();
+      final retry = cubit.nextSimilarManga();
+      await pumpEventQueue();
+      final errorWhileThirdIsInFlight = cubit.state.errorSimilarManga;
+      third.complete(
+        Success(
+          Pagination(
+            data: const [Manga(id: 'p2')],
+            page: 2,
+            hasNextPage: false,
+          ),
+        ),
+      );
+      await retry;
+
+      expect(requestedPages, [1, 2, 2]);
+      expect(errorWhileThirdIsInFlight, isNull);
+      expect(cubit.state.similarManga.map((e) => e.id), ['p1', 'p2']);
+    });
+
     test('a superseded similar page is dropped (#216)', () async {
       final gate = Completer<Result<Pagination<Manga>>>();
       var call = 0;
