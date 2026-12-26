@@ -2,6 +2,7 @@
 // the removed paths fall through to Path Not Found (#330).
 //
 // Run with: fvm flutter test test/scenario_test/general_settings_removed_test.dart
+import 'package:core_environment/core_environment.dart';
 import 'package:core_route/core_route.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
@@ -26,6 +27,17 @@ void main() {
       expect(find.widgetWithText(ListTile, 'General'), findsNothing);
       expect(find.text('App Language, Notifications'), findsNothing);
       expect(find.widgetWithText(ListTile, 'Appearance'), findsOneWidget);
+    },
+  );
+
+  testScreen(
+    'dates and chapter languages work without a locale manager',
+    onRunTest: (locator, $) async {
+      expect(
+        DateDisplayFormat.dayMonthName.format(DateTime(2026, 12, 26)),
+        '26 Dec 2026',
+      );
+      expect(Language.fromCode('zh-hk'), Language.zhHant);
     },
   );
 
