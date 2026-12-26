@@ -246,16 +246,12 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
           ),
           incoming.value,
         );
-        // Older scripts, and a user's copy of one, give "Action,": drop the
-        // comma so that both names join and the sync repairs the title (#325).
+        final given = _genreNames(entry.value);
         final tags = [
           ...{
-            for (final name in [
-              if (!tagsComplete || entry.value.isEmpty)
-                ...?manga?.tags.map((e) => e.name),
-              ...entry.value,
-            ])
-              name.replaceFirst(RegExp(r',$'), ''),
+            if (!tagsComplete || given.isEmpty)
+              ..._genreNames([...?manga?.tags.map((e) => e.name)]),
+            ...given,
           },
         ];
 
@@ -362,6 +358,18 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
       values: names,
     );
   }
+}
+
+/// The usable genre names of [names].
+///
+/// Older scripts, and a user's copy of one, give "Action,": the comma goes, so
+/// that both names join and the sync repairs the title (#325). A name without
+/// text is no genre, so a list of these counts as empty (#327).
+List<String> _genreNames(List<String> names) {
+  return [
+    for (final name in names.map((e) => e.replaceFirst(RegExp(r',$'), '')))
+      if (name.trim().isNotEmpty) name,
+  ];
 }
 
 /// Issue #206: whether [stored] and [incoming] may be treated as the same

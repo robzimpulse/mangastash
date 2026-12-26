@@ -307,6 +307,20 @@ void main() {
           expect(names(await dao.all), ['Action', 'Drama']);
         });
 
+        // For example a script that splits an empty text at its commas.
+        test('a complete list of blank names deletes nothing, $name '
+            'row', () async {
+          await dao.adds(values: {stored: const ['Action', 'Drama']});
+
+          final results = await dao.adds(
+            values: {incoming: const ['', ' ', ',']},
+            tagsComplete: true,
+          );
+
+          expect(names(results), ['Action', 'Drama']);
+          expect(names(await dao.all), ['Action', 'Drama']);
+        });
+
         for (final tagsComplete in [true, false]) {
           test('the same list writes no genre, $name row, '
               'complete: $tagsComplete', () async {
