@@ -104,7 +104,7 @@ void main() {
 
       final error = StateError('fatal one');
       final stack = StackTrace.current;
-      // What the fatal path in main.dart calls before logging the same error.
+      // What the app's reportFatalError calls for the error that it logs.
       bridge.markFatal(error, stack);
       logBox.log(
         'uncaught exception',
@@ -202,7 +202,7 @@ void main() {
 
       final error = StateError('fatal');
       final stack = StackTrace.current;
-      // The exact shape of the fatal hooks in main.dart: the error is logged
+      // The exact shape of the app's reportFatalError: the error is logged
       // first and marked fatal afterwards, in one synchronous callback.
       logBox.log(
         'Bad state: fatal',

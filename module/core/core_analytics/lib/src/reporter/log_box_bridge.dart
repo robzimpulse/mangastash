@@ -14,7 +14,7 @@ import 'crash_reporter.dart';
 ///
 /// Usage: the registrar constructs it with the registered [LogBox] and
 /// [CrashReporter] singletons, awaits [start], and registers it so
-/// `locator.reset()` runs [close]. The fatal hooks in `main.dart` call
+/// `locator.reset()` runs [close]. The app's `reportFatalError` calls
 /// [markFatal] right before `reportFatal` so the matching LogBox entry is not
 /// forwarded again as a non-fatal.
 ///
@@ -94,7 +94,7 @@ class LogBoxBridge {
   }
 
   /// Resolves the context keys, applies them as session-wide report keys (so
-  /// fatals reported directly by `main.dart` carry them too), snapshots the
+  /// fatals reported directly by the app carry them too), snapshots the
   /// existing entries as already forwarded, and subscribes to new entries.
   Future<void> start() async {
     if (_started || _closed) {
@@ -141,8 +141,8 @@ class LogBoxBridge {
   /// The diff runs one event-loop turn later, in a scheduled microtask: the
   /// listener fires synchronously inside LogBox's write path, so processing
   /// inline would race any caller that logs an error and THEN marks it fatal
-  /// in the same synchronous callback — the exact order of the fatal hooks in
-  /// `main.dart`. Deferring lets [markFatal] register the identity before the
+  /// in the same synchronous callback — the exact order of the app's
+  /// `reportFatalError`. Deferring lets [markFatal] register the identity before the
   /// diff sees the entry, and coalesces bursts of writes into one diff.
   void _onStorageChanged() {
     if (_closed || _diffScheduled) {
