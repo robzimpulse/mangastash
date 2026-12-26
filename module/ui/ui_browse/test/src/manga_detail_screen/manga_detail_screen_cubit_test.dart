@@ -1993,7 +1993,7 @@ void main() {
       expect(genreListRequests(), [false]);
     });
 
-    group('Similar asks for any of the genres', () {
+    group('the genres that Similar asks for', () {
       const known = [
         Tag(name: 'Unknown'),
         Tag(id: 'action', name: 'Action'),
@@ -2015,20 +2015,20 @@ void main() {
         expect(searchedGenres(), [genres]);
       }
 
-      test('one genre when the source has no genre modes', () async {
+      test('the first genre when the source declares filters', () async {
         await expectSearch(
           const SourceFilters(genres: SourceGenreChoice.many),
           ['action'],
         );
       });
 
-      test('all genres when the source has genre modes', () async {
+      test('the first genre also when the source has genre modes', () async {
         await expectSearch(
           const SourceFilters(
             genres: SourceGenreChoice.many,
             genreModes: true,
           ),
-          ['action', 'isekai'],
+          ['action'],
         );
       });
 

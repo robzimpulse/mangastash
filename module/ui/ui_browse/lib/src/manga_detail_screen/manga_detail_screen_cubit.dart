@@ -221,12 +221,11 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       await _loadGenreIds(seq: seq, refresh: refresh);
       if (seq != _similarSeq) return;
 
-      // Similar means "has one of these genres". A source that declares its
-      // filters without genre modes cannot ask that (it needs all the genres,
-      // or takes only one), so it gets the first genre only (#325).
+      // A source that declares its filters gets the first genre only. One of
+      // many genres matches almost every title, so the result is like the home
+      // list. All genres together often leave only the title itself (#325).
       final filters = state.source?.filters;
       final genres = [...?state.manga?.tags?.map((e) => e.id).nonNulls];
-      final anyOf = filters == null || filters.genreModes;
 
       emit(
         state.copyWith(
@@ -234,7 +233,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
             offset: 0,
             page: 1,
             limit: 20,
-            includedTags: anyOf ? genres : [...genres.take(1)],
+            includedTags: filters == null ? genres : [...genres.take(1)],
             excludedTags: [],
           ),
         ),
