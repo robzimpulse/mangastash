@@ -27,7 +27,7 @@ class ImageInfoWidget extends StatelessWidget {
                     const SizedBox(height: 16),
                     OutlinedButton(
                       onPressed: onTapRefresh,
-                      child: Text('Refresh'),
+                      child: Text('Retry'),
                     ),
                   ],
                 ],
