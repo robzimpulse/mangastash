@@ -33,12 +33,26 @@ describe('identity', () => {
     assert.equal(meta.baseUrl, 'https://weebcentral.com');
     assert.equal(meta.iconUrl, 'https://weebcentral.com/favicon.ico');
     // 2: chaptersUrl drops the slug segment (A2 of the Android verification of
-    // #115); 3: blank reader images are dropped (#267). The version drives the
-    // registry's 'update available'.
-    assert.equal(meta.version, 3);
+    // #115); 3: blank reader images are dropped (#267); 4: the header declares
+    // the filters (#325). The version drives the registry's 'update available'.
+    assert.equal(meta.version, 4);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['weebcentral.com', 'temp.compsci88.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
+    assert.deepEqual(meta.filters, {
+      orders: [
+        'title',
+        'relevance',
+        'followedCount',
+        'createdAt',
+        'latestUploadedChapter',
+        'rating',
+      ],
+      bothDirections: true,
+      status: ['ongoing', 'completed', 'hiatus', 'cancelled'],
+      genres: 'many',
+      withTitle: true,
+    });
     for (const fn of [
       'searchUrl',
       'search',

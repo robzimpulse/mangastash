@@ -6,6 +6,10 @@
 // A scripted-source parse failure also offers "Fix source" (issue #115),
 // reported through `onTapFixSource`.
 //
+// The favorite and update buttons show only when the source has that sort,
+// and `onTapFilter` gets the source's filters as its third argument (null:
+// every filter), issue #325.
+//
 // Usage: `BrowseMangaScreen.create(locator: locator, source: name,
 // onTapManga: ..., onTapFilter: ..., onTapMangaMenu: ...,
 // onTapFixSource: ...)`.
@@ -36,6 +40,7 @@ class BrowseMangaScreen extends StatefulWidget {
   final Future<SearchMangaParameter?>? Function(
     SearchMangaParameter? value,
     List<Tag> availableTags,
+    SourceFilters? filters,
   )?
   onTapFilter;
 
@@ -51,6 +56,7 @@ class BrowseMangaScreen extends StatefulWidget {
     Future<SearchMangaParameter?>? Function(
       SearchMangaParameter? value,
       List<Tag> availableTags,
+      SourceFilters? filters,
     )?
     onTapFilter,
     Future<MangaMenu?> Function(bool)? onTapMangaMenu,
@@ -266,9 +272,13 @@ class _BrowseMangaScreenState extends State<BrowseMangaScreen> {
           return [
             prev.isFavoriteActive != curr.isFavoriteActive,
             prev.parameter != curr.parameter,
+            prev.source != curr.source,
           ].contains(true);
         },
         builder: (context, state) {
+          if (!state.supportsOrder(SearchOrders.rating)) {
+            return const SizedBox.shrink();
+          }
           return IconButton.outlined(
             style: buttonStyle?.copyWith(
               backgroundColor:
@@ -299,9 +309,13 @@ class _BrowseMangaScreenState extends State<BrowseMangaScreen> {
           return [
             prev.isUpdatedActive != curr.isUpdatedActive,
             prev.parameter != curr.parameter,
+            prev.source != curr.source,
           ].contains(true);
         },
         builder: (context, state) {
+          if (!state.supportsOrder(SearchOrders.updatedAt)) {
+            return const SizedBox.shrink();
+          }
           return IconButton.outlined(
             style: buttonStyle?.copyWith(
               backgroundColor:
@@ -333,6 +347,7 @@ class _BrowseMangaScreenState extends State<BrowseMangaScreen> {
             prev.parameter != curr.parameter,
             prev.isFilterActive != curr.isFilterActive,
             prev.tags != curr.tags,
+            prev.source != curr.source,
           ].contains(true);
         },
         builder: (context, state) {
@@ -349,6 +364,7 @@ class _BrowseMangaScreenState extends State<BrowseMangaScreen> {
               final result = await widget.onTapFilter?.call(
                 state.parameter,
                 state.tags,
+                state.source?.filters,
               );
               if (context.mounted && result != null) {
                 _cubit(context)?.init(parameter: result);

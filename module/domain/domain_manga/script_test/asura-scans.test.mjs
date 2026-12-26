@@ -31,10 +31,17 @@ describe('identity', () => {
     assert.equal(meta.name, 'Asura Scans');
     assert.equal(meta.baseUrl, 'https://asurascans.com');
     assert.equal(meta.iconUrl, 'https://asurascans.com/images/logo.webp');
-    assert.equal(meta.version, 2);
+    assert.equal(meta.version, 3);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['asurascans.com', 'cdn.asurascans.com']);
     assert.deepEqual(meta.timeouts, { manga: 20000, tags: 20000, images: 30000 });
+    assert.deepEqual(meta.filters, {
+      orders: ['title', 'relevance', 'rating'],
+      bothDirections: true,
+      status: ['ongoing', 'completed', 'hiatus', 'cancelled'],
+      genres: 'many',
+      withTitle: true,
+    });
     for (const fn of ['searchUrl', 'search', 'manga', 'chapters', 'images', 'tags']) {
       assert.equal(typeof source[fn], 'function', fn);
     }
@@ -236,15 +243,23 @@ describe('searchUrl', () => {
     );
   });
 
-  test('status is comma joined; empty lists are omitted', async () => {
+  test('sends only the first status; empty lists are omitted', async () => {
     assert.equal(
       await runBlank(SCRIPT, 'searchUrl', {
         page: 3,
         status: ['ongoing', 'completed'],
         includedTags: [],
       }),
-      'https://asurascans.com/browse?q=&page=3&status=ongoing%2Ccompleted',
+      'https://asurascans.com/browse?q=&page=3&status=ongoing',
     );
+  });
+
+  test('status uses the names of the site', async () => {
+    const url = (status) => runBlank(SCRIPT, 'searchUrl', { status });
+    const base = 'https://asurascans.com/browse?q=&page=1';
+    assert.equal(await url(['completed']), `${base}&status=completed`);
+    assert.equal(await url(['hiatus']), `${base}&status=hiatus`);
+    assert.equal(await url(['cancelled']), `${base}&status=dropped`);
   });
 });
 

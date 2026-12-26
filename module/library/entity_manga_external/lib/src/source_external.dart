@@ -20,6 +20,7 @@ import 'package:manga_dex_api/manga_dex_api.dart';
 import 'chapter_scrapped.dart';
 import 'manga_scrapped.dart';
 import 'search_result_scrapped.dart';
+import 'source_filters.dart';
 import 'tag_scrapped.dart';
 
 abstract class SourceExternal {
@@ -36,6 +37,11 @@ abstract class SourceExternal {
   /// override this from their script; when a stored manga's webUrl host is
   /// not listed here any more, the source has moved and the manga is frozen.
   List<String> get hosts => const [];
+
+  /// Search filters this source supports; null when it declares none, and
+  /// the app then shows every option. Scripted sources take it from their
+  /// script header.
+  SourceFilters? get filters => null;
 
   /// URL of the search/browse page for [parameter] (empty title = browse).
   Future<String> searchUrl({required SearchMangaParameter parameter});

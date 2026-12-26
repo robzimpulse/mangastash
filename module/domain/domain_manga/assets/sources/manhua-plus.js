@@ -4,10 +4,21 @@
 //   "name": "Manhua Plus",
 //   "baseUrl": "https://manhuaplus.com",
 //   "iconUrl": "https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg",
-//   "version": 6,
+//   "version": 7,
 //   "contract": 1,
 //   "hosts": ["manhuaplus.com", "cdn.mhpcdn.com", "cdn.manhuaplus.com"],
-//   "timeouts": { "chapters": 60000, "images": 30000 }
+//   "timeouts": { "chapters": 60000, "images": 30000 },
+//   "filters": {
+//     "orders": [
+//       "updatedAt",
+//       "latestUploadedChapter",
+//       "createdAt",
+//       "title",
+//       "rating",
+//       "followedCount"
+//     ],
+//     "genres": "one"
+//   }
 // }
 // ==/MangaStashSource==
 
@@ -57,6 +68,10 @@ const source = {
   // searched for" page with zero cards, while the homepage (and /page/N/) lists
   // manga in div.page-item-detail / div.slider__item cards. A query needs
   // post_type=wp-manga: without it the page shows widgets, no matches (#195).
+  // Without a title, a genre (only the first) or a sort other than the default
+  // opens /manga-genre/{slug}/ or /manga/ with ?m_orderby= (#325). These listing
+  // routes take no status and no excluded genres, and the title search ignores
+  // genres.
   searchUrl(params, ctx) {
     // Same output as Dart's Uri.encodeQueryComponent: everything except
     // A-Z a-z 0-9 - . _ ~ is percent-encoded, a space becomes '+'.
@@ -65,7 +80,24 @@ const source = {
       .replace(/%20/g, '+');
     const page = params.page ?? 1;
     if (q === '') {
-      return page > 1 ? `https://manhuaplus.com/page/${page}/` : 'https://manhuaplus.com/';
+      const sorts = {
+        updatedAt: 'latest',
+        latestUploadedChapter: 'latest',
+        createdAt: 'new-manga',
+        title: 'alphabet',
+        rating: 'rating',
+        followedCount: 'views',
+      };
+      const genre = params.includedTags?.[0];
+      const key = Object.keys(params.orders ?? {})[0];
+      const sort = sorts[key];
+      const paged = page > 1 ? `page/${page}/` : '';
+      if (genre === undefined && (sort === undefined || key === 'updatedAt')) {
+        return `https://manhuaplus.com/${paged}`;
+      }
+      const path =
+        genre === undefined ? 'manga/' : `manga-genre/${encodeURIComponent(genre)}/`;
+      return `https://manhuaplus.com/${path}${paged}?m_orderby=${sort ?? 'latest'}`;
     }
     return page > 1
       ? `https://manhuaplus.com/page/${page}/?s=${q}&post_type=wp-manga`
@@ -202,21 +234,28 @@ const source = {
       .filter((src) => src !== null);
   },
 
-  // Genres are listed on the page searchUrl already opens, so there is no
-  // dedicated tag page: null = searchUrl({page: 1}).
+  // The homepage menu misses some genres (Action, Comedy, Drama, ...); the
+  // /manga/ listing has all of them.
   tagsUrl(ctx) {
-    return null;
+    return 'https://manhuaplus.com/manga/';
   },
 
   // Genres appear as <a href=".../manga-genre/{slug}/"> links; any such link is
-  // a valid tag. Deduped by name (the last slug seen wins).
+  // a valid tag. The listing adds the number of titles (span.count), which is
+  // not part of the name. Deduped by name (the last slug seen wins). A page
+  // without a genre link throws, so an empty list is not kept.
   tags(doc, ctx) {
     const byName = new Map();
     for (const link of doc.querySelectorAll('a[href*="/manga-genre/"]')) {
-      const name = link.textContent.trim();
+      const label = link.cloneNode(true);
+      label.querySelectorAll('span.count').forEach((count) => count.remove());
+      const name = label.textContent.trim();
       if (name === '') continue;
       const slugs = (link.getAttribute('href') ?? '').split('/').filter((s) => s !== '');
       byName.set(name, slugs[slugs.length - 1] ?? name.toLowerCase());
+    }
+    if (byName.size === 0) {
+      throw new Error('Genre list not found: a[href*="/manga-genre/"]');
     }
     return [...byName].map(([name, id]) => ({ id, name }));
   },

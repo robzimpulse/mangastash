@@ -33,6 +33,7 @@ The app reads the header without running the script: strip the leading `// ` fro
 - `contract` (integer): contract version, currently `1`. Leave as is.
 - `hosts` (string[]): hosts the script contacts (the site plus its image CDNs). Add a host when new images or API calls use another one.
 - `timeouts` (object, optional): per-function override in milliseconds, e.g. `{ "images": 30000 }`.
+- `filters` (object, optional): the search filters that `searchUrl` really sends to the site; the app hides the others. Without this key the app shows all filters. A field that you leave out means "not supported", and an unknown name is an error. Fields: `orders` (sort names: `title`, `year`, `createdAt`, `updatedAt`, `latestUploadedChapter`, `followedCount`, `relevance`, `rating`), `bothDirections` (bool: the sort works ascending and descending), `status` (names: `ongoing`, `completed`, `hiatus`, `cancelled`; the user picks one), `genres` (`"one"` or `"many"`: how many genres the site filters at once), `genreModes` (bool: the user can choose AND or OR), `excludeGenres` (bool: genres can be excluded), `withTitle` (bool: the filters also work with a title search).
 
 ## Functions
 
@@ -40,7 +41,7 @@ The app reads the header without running the script: strip the leading `// ` fro
 
 | Function | Runs on | Input | Must return |
 |---|---|---|---|
-| `searchUrl(params, ctx)` | blank page | `params`: search parameters object with `title` (string or null, EMPTY when browsing), `page` (1-based), `orders` (e.g. `{ rating: 'descending' }`, enum names), `status` (array of names such as `ongoing`), `includedTags` (array of tag ids), absent fields are null | URL string. Must work with an empty `title` (browse): point at a real listing, never a search route with an empty query. |
+| `searchUrl(params, ctx)` | blank page | `params`: search parameters object with `title` (string or null, EMPTY when browsing), `page` (1-based), `orders` (e.g. `{ rating: 'descending' }`, enum names), `status` (array of names such as `ongoing`), `includedTags` (array of tag ids), `includedTagsMode` (`and` or `or`), `excludedTags` (array of tag ids), absent fields are null | URL string. Must work with an empty `title` (browse): point at a real listing, never a search route with an empty query. |
 | `search(doc, ctx)` | the page at the searchUrl | `ctx.searchTerm` | `{ items: MangaScrapped[], hasNextPage: boolean or null }` (`null` = unknown) |
 | `manga(doc, ctx)` | the series page | none | one `MangaScrapped` |
 | `chaptersUrl(webUrl, ctx)` (optional) | blank page | the series URL | URL string of the page listing the chapters. Default: the series URL itself. |

@@ -5,7 +5,8 @@
 // manga_detail_screen_cubit_test.dart; this file verifies the screen wiring
 // (which menu item reaches which cubit method, and which snackbar appears).
 // Also covers the origin that the share sheet needs on an iPad (issue #268), and
-// that sharing does not lock the app (issue #301).
+// that sharing does not lock the app (issue #301), and a tap on a genre
+// (issue #325).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -14,6 +15,7 @@ import 'package:core_network/core_network.dart' hide Storage;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
@@ -181,6 +183,7 @@ void main() {
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: getAllChapterUseCase,
       recrawlUseCase: MockRecrawlUseCase(),
+      getTagsUseCase: MockGetTagsUseCase(),
       listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
     );
     // The constructor registers four stream subscriptions plus, when the state
@@ -190,7 +193,11 @@ void main() {
     return result;
   }
 
-  Future<void> pumpScreen(WidgetTester tester, {MangaMenu? onMangaMenu}) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    MangaMenu? onMangaMenu,
+    ValueSetter<Tag>? onTapTag,
+  }) async {
     tester.view.physicalSize = _viewport;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -215,6 +222,7 @@ void main() {
             logBox: logBox,
             runOwnWindowUseCase: runOwnWindowUseCase,
             onMangaMenu: (manga, isOnLibrary) async => onMangaMenu,
+            onTapTag: onTapTag,
           ),
         ),
       ),
@@ -780,5 +788,60 @@ void main() {
       Uri.parse('https://mangadex.org/title/m-1'),
     );
     expect(platform.calledInOwnWindow, [true]);
+  });
+
+  group('a tap on a genre (#325)', () {
+    const message = 'Could not find this genre. Try again later.';
+
+    /// Opens the description tab of a manga with the genre [tag] and taps it.
+    /// Returns the genres that the screen reported.
+    Future<List<Tag>> tapGenre(
+      WidgetTester tester,
+      Tag tag, {
+      SourceExternal? source,
+    }) async {
+      final tapped = <Tag>[];
+      cubit = buildCubit(
+        initialState: MangaDetailScreenState(
+          mangaId: 'm-1',
+          manga: manga.copyWith(tags: [tag]),
+          source: source ?? MangaDexSourceExternal(),
+        ),
+      );
+      await pumpScreen(tester, onTapTag: tapped.add);
+      await tester.tap(find.text('Description'));
+      await pumpFrames(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Action'));
+      await pumpFrames(tester);
+      return tapped;
+    }
+
+    testWidgets('without an id shows a message', (tester) async {
+      final tapped = await tapGenre(tester, const Tag(name: 'Action'));
+
+      expect(tapped, isEmpty);
+      expect(find.text(message), findsOneWidget);
+    });
+
+    testWidgets('of a source without a genre filter says so', (tester) async {
+      final tapped = await tapGenre(
+        tester,
+        const Tag(id: 'action', name: 'Action'),
+        source: FakeScrapedSourceExternal(filters: const SourceFilters()),
+      );
+
+      expect(tapped, isEmpty);
+      expect(find.text('This source cannot filter by genre.'), findsOneWidget);
+      expect(find.text(message), findsNothing);
+    });
+
+    testWidgets('with an id reports the genre', (tester) async {
+      const tag = Tag(id: 'action', name: 'Action');
+
+      final tapped = await tapGenre(tester, tag);
+
+      expect(tapped, [tag]);
+      expect(find.text(message), findsNothing);
+    });
   });
 }

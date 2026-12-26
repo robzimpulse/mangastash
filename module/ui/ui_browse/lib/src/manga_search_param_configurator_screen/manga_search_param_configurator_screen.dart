@@ -1,6 +1,7 @@
 import 'package:core_route/core_route.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
@@ -12,15 +13,20 @@ class MangaSearchParamConfiguratorScreen extends StatelessWidget {
   const MangaSearchParamConfiguratorScreen({
     super.key,
     this.scrollController,
+    this.filters,
   });
 
   final ScrollController? scrollController;
+
+  /// Filters of the source; null: every option is shown.
+  final SourceFilters? filters;
 
   static Widget create({
     required ServiceLocator locator,
     SearchMangaParameter? param,
     List<Tag> tags = const [],
     ScrollController? scrollController,
+    SourceFilters? filters,
   }) {
     return BlocProvider(
       create: (context) => MangaSearchParamConfiguratorScreenCubit(
@@ -32,6 +38,7 @@ class MangaSearchParamConfiguratorScreen extends StatelessWidget {
       ),
       child: MangaSearchParamConfiguratorScreen(
         scrollController: scrollController,
+        filters: filters,
       ),
     );
   }
@@ -86,6 +93,7 @@ class MangaSearchParamConfiguratorScreen extends StatelessWidget {
                 modified: parameter,
               ),
               availableTags: {...state.tags},
+              filters: filters,
             ),
           ),
         ),

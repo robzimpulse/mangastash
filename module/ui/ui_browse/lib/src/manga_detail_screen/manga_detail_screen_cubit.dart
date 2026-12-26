@@ -11,6 +11,7 @@ import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter/material.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
@@ -28,6 +29,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final GetAllChapterUseCase _getAllChapterUseCase;
   final SearchMangaUseCase _searchMangaUseCase;
   final RecrawlUseCase _recrawlUseCase;
+  final GetTagsUseCase _getTagsUseCase;
 
   // Request epochs (the same _requestSeq pattern as BrowseMangaScreenCubit,
   // issue #216): a newer init/initChapter/initSimilarManga bumps its lane's
@@ -52,6 +54,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     required ListenSearchParameterUseCase listenSearchParameterUseCase,
     required this._getAllChapterUseCase,
     required this._recrawlUseCase,
+    required this._getTagsUseCase,
     required ListenDownloadedChapterUseCase listenDownloadedChapterUseCase,
   }) : super(
          initialState.copyWith(
@@ -211,17 +214,31 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
         isLoadingSimilarManga: true,
         isPagingNextPageSimilarManga: false,
         errorSimilarManga: () => null,
-        similarMangaParameter: state.similarMangaParameter?.copyWith(
-          offset: 0,
-          page: 1,
-          limit: 20,
-          includedTags: [...?state.manga?.tags?.map((e) => e.id).nonNulls],
-          excludedTags: [],
-        ),
       ),
     );
 
     try {
+      await _loadGenreIds(seq: seq, refresh: refresh);
+      if (seq != _similarSeq) return;
+
+      // A source that declares its filters gets the first genre only. One of
+      // many genres matches almost every title, so the result is like the home
+      // list. All genres together often leave only the title itself (#325).
+      final filters = state.source?.filters;
+      final genres = [...?state.manga?.tags?.map((e) => e.id).nonNulls];
+
+      emit(
+        state.copyWith(
+          similarMangaParameter: state.similarMangaParameter?.copyWith(
+            offset: 0,
+            page: 1,
+            limit: 20,
+            includedTags: filters == null ? genres : [...genres.take(1)],
+            excludedTags: [],
+          ),
+        ),
+      );
+
       if (refresh) await _clearSimilarMangaCache();
       if (seq != _similarSeq) return;
 
@@ -260,6 +277,67 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
 
     emit(state.copyWith(isLoadingManga: false));
+  }
+
+  /// Gives the genres of a manga their ids, by name, from the genre list of
+  /// the source (#325). A title page gives only names, and the source filters
+  /// by id. Does nothing when no id is missing or the source cannot filter by
+  /// genre. [refresh] loads the list without cache. A list that cannot be
+  /// loaded leaves the ids empty. [seq] is the token of the Similar call: a
+  /// replaced call does not ask a second time.
+  Future<void> _loadGenreIds({required int seq, required bool refresh}) async {
+    final source = state.source;
+    final filters = source?.filters;
+    if (source == null || (filters != null && filters.genres == null)) return;
+    if (!_isMissingGenreId) return;
+
+    final loaded = await _fillGenreIds(source: source, useCache: !refresh);
+    // Nobody waits for a closed screen or a replaced call.
+    if (isClosed || seq != _similarSeq) return;
+    // A stored list can miss genres: ask the source once more.
+    if (loaded && !refresh && _isMissingGenreId) {
+      await _fillGenreIds(source: source, useCache: false);
+    }
+  }
+
+  bool get _isMissingGenreId {
+    return state.manga?.tags?.any((e) => e.id == null) ?? false;
+  }
+
+  /// Loads the genre list of [source] one time and gives the genres without an
+  /// id the id of the same name. Returns false when the list did not load.
+  Future<bool> _fillGenreIds({
+    required SourceExternal source,
+    required bool useCache,
+  }) async {
+    final result = await _getTagsUseCase.execute(
+      source: source,
+      useCache: useCache,
+    );
+    if (result is! Success<List<Tag>>) return false;
+
+    // Stored titles can hold names with a comma at the end ("Action,").
+    String? key(String? name) {
+      return name?.trim().replaceFirst(RegExp(r',$'), '').toLowerCase();
+    }
+
+    final ids = {
+      for (final tag in result.data)
+        if (tag.id != null) key(tag.name): tag.id,
+    };
+
+    // The manga of now: the detail request can end during the wait.
+    final manga = state.manga;
+    emit(
+      state.copyWith(
+        manga: manga?.copyWith(
+          tags: manga.tags
+              ?.map((e) => e.id != null ? e : e.copyWith(id: ids[key(e.name)]))
+              .toList(),
+        ),
+      ),
+    );
+    return true;
   }
 
   Future<void> _clearSimilarMangaCache() async {

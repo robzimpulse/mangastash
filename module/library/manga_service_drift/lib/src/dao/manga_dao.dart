@@ -239,8 +239,16 @@ class MangaDao extends DatabaseAccessor<AppDatabase> with _$MangaDaoMixin {
           ),
           incoming.value,
         );
+        // Older scripts, and a user's copy of one, give "Action,": drop the
+        // comma so that both names join and the sync repairs the title (#325).
         final tags = [
-          ...{...entry.value, ...?manga?.tags.map((e) => e.name)},
+          ...{
+            for (final name in [
+              ...entry.value,
+              ...?manga?.tags.map((e) => e.name),
+            ])
+              name.replaceFirst(RegExp(r',$'), ''),
+          },
         ];
 
         if (existing != null &&

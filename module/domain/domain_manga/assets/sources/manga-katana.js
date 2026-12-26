@@ -4,10 +4,17 @@
 //   "name": "Manga Katana",
 //   "baseUrl": "https://mangakatana.com",
 //   "iconUrl": "https://mangakatana.com/favicon.ico",
-//   "version": 3,
+//   "version": 4,
 //   "contract": 1,
 //   "hosts": ["mangakatana.com", "mkcdn.mangakatana.com"],
-//   "timeouts": { "images": 30000 }
+//   "timeouts": { "images": 30000 },
+//   "filters": {
+//     "orders": ["updatedAt", "latestUploadedChapter", "createdAt", "title"],
+//     "status": ["ongoing", "completed", "cancelled"],
+//     "genres": "many",
+//     "genreModes": true,
+//     "excludeGenres": true
+//   }
 // }
 // ==/MangaStashSource==
 
@@ -43,6 +50,9 @@ const source = {
   // Manga widget, leaving zero cards - page 1 is the homepage, then /page/N.
   // A query uses the root route with search_by=m_name (`/search` is a 404); it
   // is paginated as /page/N?search=... (#165).
+  // Without a title, a genre, an excluded genre, a status or a sort other than
+  // the default opens the filter listing /manga[/page/N]?filter=1 (#325). The
+  // title search has no filters. Unsupported values are skipped.
   searchUrl(params, ctx) {
     // Same output as Dart's Uri.encodeQueryComponent: everything except
     // A-Z a-z 0-9 - . _ ~ is percent-encoded, a space becomes '+'.
@@ -51,7 +61,31 @@ const source = {
       .replace(/%20/g, '+');
     const page = params.page ?? 1;
     if (q === '') {
-      return page <= 1 ? 'https://mangakatana.com/' : `https://mangakatana.com/page/${page}`;
+      const sorts = {
+        updatedAt: 'latest',
+        latestUploadedChapter: 'latest',
+        createdAt: 'new',
+        title: 'az',
+      };
+      const statuses = { cancelled: 0, ongoing: 1, completed: 2 };
+      const include = (params.includedTags ?? []).map(encodeURIComponent).join('_');
+      const exclude = (params.excludedTags ?? []).map(encodeURIComponent).join('_');
+      // The site takes one status.
+      const status = (params.status ?? []).map((s) => statuses[s]).find((s) => s !== undefined);
+      const key = Object.keys(params.orders ?? {})[0];
+      const sort = sorts[key];
+      const isDefaultSort = sort === undefined || key === 'updatedAt';
+      if (include === '' && exclude === '' && status === undefined && isDefaultSort) {
+        return page <= 1 ? 'https://mangakatana.com/' : `https://mangakatana.com/page/${page}`;
+      }
+      const query = ['filter=1'];
+      if (include !== '') query.push(`include=${include}`);
+      query.push(`include_mode=${params.includedTagsMode === 'and' ? 'and' : 'or'}`);
+      if (exclude !== '') query.push(`exclude=${exclude}`);
+      query.push('bookmark_opts=off', 'chapters=1', `order=${sort ?? 'latest'}`);
+      if (status !== undefined) query.push(`status=${status}`);
+      const path = page <= 1 ? 'manga' : `manga/page/${page}`;
+      return `https://mangakatana.com/${path}?${query.join('&')}`;
     }
     return page <= 1
       ? `https://mangakatana.com/?search=${q}&search_by=m_name`
@@ -62,7 +96,21 @@ const source = {
   // div.item[data-id] -> h3.title a + img + optional div.status.ongoing. Scope
   // to #book_list: on the homepage the #hot_book sidebar repeats its own
   // .item cards on every page. data-genre is deliberately ignored (see header).
+  // A title search with one match redirects to the series page: it is returned
+  // as one card. A page with neither is not a result (the site sometimes
+  // answers fast requests with an empty page), so it throws and the app does
+  // not cache "no results".
   search(doc, ctx) {
+    if (doc.querySelector('#single_book') !== null) {
+      const { title, coverUrl, status } = source.manga(doc, ctx);
+      const webUrl = ctx.absUrl(
+        doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+      );
+      return { items: [{ title, coverUrl, webUrl, status }], hasNextPage: false };
+    }
+    if (doc.querySelector('#book_list') === null) {
+      throw new Error('Manga list not found: #book_list');
+    }
     const items = [];
     for (const item of doc.querySelectorAll('#book_list div.item[data-id]')) {
       const link = item.querySelector('h3.title a');
@@ -160,7 +208,9 @@ const source = {
   },
 
   // Genres appear as <a href=".../genre/{slug}"> links; any such link is a
-  // valid tag. Deduped by name (the last slug seen wins).
+  // valid tag. Deduped by name (the last slug seen wins). A page without one
+  // throws: the site sometimes answers with an empty page, and an empty list
+  // would be kept for 30 minutes.
   tags(doc, ctx) {
     const byName = new Map();
     for (const link of doc.querySelectorAll('a[href*="/genre/"]')) {
@@ -168,6 +218,9 @@ const source = {
       if (name === '') continue;
       const slugs = (link.getAttribute('href') ?? '').split('/').filter((s) => s !== '');
       byName.set(name, slugs[slugs.length - 1] ?? name.toLowerCase());
+    }
+    if (byName.size === 0) {
+      throw new Error('Genre list not found: a[href*="/genre/"]');
     }
     return [...byName].map(([name, id]) => ({ id, name }));
   },

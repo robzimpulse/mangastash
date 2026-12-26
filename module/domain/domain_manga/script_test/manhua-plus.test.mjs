@@ -35,10 +35,21 @@ describe('identity', () => {
       meta.iconUrl,
       'https://manhuaplus.com/wp-content/uploads/2020/07/cropped-manhua-vuong-den-1-192x192.jpg',
     );
-    assert.equal(meta.version, 6);
+    assert.equal(meta.version, 7);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['manhuaplus.com', 'cdn.mhpcdn.com', 'cdn.manhuaplus.com']);
     assert.deepEqual(meta.timeouts, { chapters: 60000, images: 30000 });
+    assert.deepEqual(meta.filters, {
+      orders: [
+        'updatedAt',
+        'latestUploadedChapter',
+        'createdAt',
+        'title',
+        'rating',
+        'followedCount',
+      ],
+      genres: 'one',
+    });
     for (const fn of ['searchUrl', 'search', 'manga', 'chapters', 'images', 'tagsUrl', 'tags']) {
       assert.equal(typeof source[fn], 'function', fn);
     }
@@ -88,7 +99,96 @@ describe('searchUrl', () => {
   });
 });
 
+describe('searchUrl filters', () => {
+  const B = 'https://manhuaplus.com';
+  const url = (params) => runBlank(SCRIPT, 'searchUrl', params);
+
+  test('a genre opens its archive, with its page path', async () => {
+    assert.equal(
+      await url({ includedTags: ['action'] }),
+      `${B}/manga-genre/action/?m_orderby=latest`,
+    );
+    assert.equal(
+      await url({ includedTags: ['action'], page: 2 }),
+      `${B}/manga-genre/action/page/2/?m_orderby=latest`,
+    );
+  });
+
+  test('a genre with the default sort opens its archive', async () => {
+    assert.equal(
+      await url({ includedTags: ['action'], orders: { updatedAt: 'descending' } }),
+      `${B}/manga-genre/action/?m_orderby=latest`,
+    );
+  });
+
+  test('uses only the first genre, percent-encoded', async () => {
+    assert.equal(
+      await url({ includedTags: ['action', 'comedy'], orders: { rating: 'descending' } }),
+      `${B}/manga-genre/action/?m_orderby=rating`,
+    );
+    assert.equal(
+      await url({ includedTags: ['a/b'] }),
+      `${B}/manga-genre/a%2Fb/?m_orderby=latest`,
+    );
+  });
+
+  test('a sort without a genre opens the manga archive', async () => {
+    assert.equal(
+      await url({ orders: { title: 'ascending' } }),
+      `${B}/manga/?m_orderby=alphabet`,
+    );
+    assert.equal(
+      await url({ orders: { title: 'ascending' }, page: 2 }),
+      `${B}/manga/page/2/?m_orderby=alphabet`,
+    );
+    const sorts = { createdAt: 'new-manga', followedCount: 'views', latestUploadedChapter: 'latest' };
+    for (const [order, value] of Object.entries(sorts)) {
+      assert.equal(
+        await url({ orders: { [order]: 'descending' } }),
+        `${B}/manga/?m_orderby=${value}`,
+        order,
+      );
+    }
+  });
+
+  test('unsupported values and the default sort keep the homepage', async () => {
+    for (const params of [
+      { status: ['ongoing'] },
+      { excludedTags: ['ecchi'] },
+      { orders: { relevance: 'descending' } },
+      { orders: { updatedAt: 'descending' } },
+    ]) {
+      assert.equal(await url(params), `${B}/`, JSON.stringify(params));
+      assert.equal(await url({ ...params, page: 2 }), `${B}/page/2/`);
+    }
+  });
+
+  test('a title search ignores the filters', async () => {
+    assert.equal(
+      await url({ title: 'solo', includedTags: ['action'], orders: { rating: 'descending' } }),
+      `${B}/?s=solo&post_type=wp-manga`,
+    );
+  });
+});
+
 describe('search', () => {
+  test('parses the cards of a genre page', async () => {
+    const { items, hasNextPage } = await page('search', 'genre');
+    assert.deepEqual(items, [
+      {
+        title: '996 At The Start',
+        coverUrl: 'https://manhuaplus.com/wp-content/uploads/2023/03/tub-175x238.jpg',
+        webUrl: 'https://manhuaplus.com/manga/996-at-the-start/',
+      },
+      {
+        title: 'Above Ten Thousand People',
+        coverUrl: 'https://manhuaplus.com/wp-content/uploads/2023/04/420.webp',
+        webUrl: 'https://manhuaplus.com/manga/above-ten-thousand-people/',
+      },
+    ]);
+    assert.equal(hasNextPage, true);
+  });
+
   test('parses a slider__item result block with absolute webUrl', async () => {
     const { items } = await page('search', 'search');
     assert.equal(items.length, 1);
@@ -335,12 +435,23 @@ describe('reader', () => {
 });
 
 describe('tags', () => {
-  test('parses genre page links', async () => {
-    const tags = await page('tags', 'genres');
-    assert.equal(tags.length, 3);
-    assert.equal(tags[0].id, 'action');
-    assert.equal(tags[0].name, 'Action');
-    assert.deepEqual(tags[2], { id: 'comedy', name: 'Comedy' });
+  // The fixture is cut from the real /manga/ page: each name has a title count.
+  test('parses genre page links without the title count', async () => {
+    assert.deepEqual(await page('tags', 'genres'), [
+      { id: 'action', name: 'Action' },
+      { id: 'comedy', name: 'Comedy' },
+      { id: 'drama', name: 'Drama' },
+    ]);
+  });
+
+  test('throws on a page without a genre link', async () => {
+    await assert.rejects(runPage(SCRIPT, 'tags', '<html><body></body></html>'), {
+      message: /Genre list not found/,
+    });
+  });
+
+  test('tagsUrl is the page that lists every genre', async () => {
+    assert.equal(await runBlank(SCRIPT, 'tagsUrl'), 'https://manhuaplus.com/manga/');
   });
 
   test('dedupes by name (last slug wins) and skips blank names', async () => {
@@ -352,7 +463,4 @@ describe('tags', () => {
     ]);
   });
 
-  test('tagsUrl is null: genres come from the page searchUrl already opens', async () => {
-    assert.equal(await runBlank(SCRIPT, 'tagsUrl'), null);
-  });
 });

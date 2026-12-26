@@ -47,7 +47,27 @@ class BrowseMangaScreenState extends Equatable {
     return parameter.orders?.containsKey(SearchOrders.updatedAt) == true;
   }
 
+  /// Whether the source can sort by [order]; true for a source without
+  /// declared filters (issue #325).
+  bool supportsOrder(SearchOrders order) {
+    return source?.filters?.orders.contains(order) ?? true;
+  }
+
+  /// Whether a filter is set. For a source with declared filters, only the
+  /// genres and statuses that it supports count.
   bool get isFilterActive {
+    final filters = source?.filters;
+    if (filters != null) {
+      if (!filters.withTitle && parameter.title?.isNotEmpty == true) {
+        return false;
+      }
+      return [
+        filters.genres != null && parameter.includedTags?.isNotEmpty == true,
+        filters.excludeGenres && parameter.excludedTags?.isNotEmpty == true,
+        parameter.status?.any(filters.status.contains) == true,
+      ].contains(true);
+    }
+
     return [
       parameter.updatedAtSince?.isNotEmpty == true,
       parameter.includes?.isNotEmpty == true,

@@ -58,6 +58,9 @@ class ScriptSourceExternal extends Equatable implements SourceExternal {
   List<String> get hosts => script.hosts;
 
   @override
+  SourceFilters? get filters => script.filters;
+
+  @override
   Future<String> searchUrl({required SearchMangaParameter parameter}) async {
     const function = 'searchUrl';
     final value = await _blank(function, args: [parameter.toJson()]);

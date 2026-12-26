@@ -31,10 +31,17 @@ describe('identity', () => {
     assert.equal(meta.name, 'Manga Katana');
     assert.equal(meta.baseUrl, 'https://mangakatana.com');
     assert.equal(meta.iconUrl, 'https://mangakatana.com/favicon.ico');
-    assert.equal(meta.version, 3);
+    assert.equal(meta.version, 4);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['mangakatana.com', 'mkcdn.mangakatana.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
+    assert.deepEqual(meta.filters, {
+      orders: ['updatedAt', 'latestUploadedChapter', 'createdAt', 'title'],
+      status: ['ongoing', 'completed', 'cancelled'],
+      genres: 'many',
+      genreModes: true,
+      excludeGenres: true,
+    });
     for (const fn of ['searchUrl', 'search', 'manga', 'chapters', 'images', 'tagsUrl', 'tags']) {
       assert.equal(typeof source[fn], 'function', fn);
     }
@@ -98,6 +105,95 @@ describe('searchUrl', () => {
   });
 });
 
+describe('searchUrl filters', () => {
+  const url = (params) => runBlank(SCRIPT, 'searchUrl', params);
+  const listing = (query, page = '') => `https://mangakatana.com/manga${page}?filter=1&${query}`;
+  const action = 'include=action&include_mode=or&bookmark_opts=off&chapters=1&order=latest';
+
+  test('a genre opens the filter listing, with its page path', async () => {
+    assert.equal(await url({ includedTags: ['action'] }), listing(action));
+    assert.equal(await url({ includedTags: ['action'], page: 2 }), listing(action, '/page/2'));
+  });
+
+  test('sends genres, mode, excluded genres, status and sort together', async () => {
+    assert.equal(
+      await url({
+        includedTags: ['action', 'slice-of-life'],
+        includedTagsMode: 'and',
+        excludedTags: ['ecchi'],
+        status: ['completed'],
+        orders: { title: 'ascending' },
+      }),
+      listing(
+        'include=action_slice-of-life&include_mode=and&exclude=ecchi' +
+          '&bookmark_opts=off&chapters=1&order=az&status=2',
+      ),
+    );
+  });
+
+  test('an excluded genre alone opens the filter listing', async () => {
+    assert.equal(
+      await url({ excludedTags: ['ecchi'] }),
+      listing('include_mode=or&exclude=ecchi&bookmark_opts=off&chapters=1&order=latest'),
+    );
+  });
+
+  test('a genre with the default sort opens the filter listing', async () => {
+    assert.equal(
+      await url({ includedTags: ['action'], orders: { updatedAt: 'descending' } }),
+      listing(action),
+    );
+  });
+
+  test('genre ids are percent-encoded', async () => {
+    assert.equal(
+      await url({ includedTags: ['a&b'], excludedTags: ['c d'] }),
+      listing(
+        'include=a%26b&include_mode=or&exclude=c%20d&bookmark_opts=off&chapters=1&order=latest',
+      ),
+    );
+  });
+
+  test('a sort or a status alone opens the filter listing', async () => {
+    const plain = 'include_mode=or&bookmark_opts=off&chapters=1';
+    assert.equal(
+      await url({ orders: { createdAt: 'descending' } }),
+      listing(`${plain}&order=new`),
+    );
+    assert.equal(
+      await url({ orders: { latestUploadedChapter: 'descending' } }),
+      listing(`${plain}&order=latest`),
+    );
+    assert.equal(await url({ status: ['cancelled'] }), listing(`${plain}&order=latest&status=0`));
+  });
+
+  test('sends the first status that the site supports', async () => {
+    assert.equal(
+      await url({ status: ['hiatus', 'ongoing'] }),
+      listing('include_mode=or&bookmark_opts=off&chapters=1&order=latest&status=1'),
+    );
+  });
+
+  test('unsupported values and the default sort keep the homepage', async () => {
+    for (const params of [
+      { status: ['hiatus'] },
+      { orders: { rating: 'descending' } },
+      { orders: { updatedAt: 'descending' } },
+      { includedTags: [], excludedTags: [], status: [], orders: {} },
+    ]) {
+      assert.equal(await url(params), 'https://mangakatana.com/', JSON.stringify(params));
+      assert.equal(await url({ ...params, page: 2 }), 'https://mangakatana.com/page/2');
+    }
+  });
+
+  test('a title search ignores the filters', async () => {
+    assert.equal(
+      await url({ title: 'solo', includedTags: ['action'], status: ['ongoing'] }),
+      'https://mangakatana.com/?search=solo&search_by=m_name',
+    );
+  });
+});
+
 describe('search', () => {
   test('parses root-search .media template items', async () => {
     const { items } = await page('search', 'search-root');
@@ -153,6 +249,43 @@ describe('search', () => {
 
   test('hasNextPage false when the page has no pagination nav', async () => {
     assert.equal((await page('search', 'search')).hasNextPage, false);
+  });
+
+  test('parses the cards of a filter (genre) listing', async () => {
+    const { items, hasNextPage } = await page('search', 'genre');
+    assert.deepEqual(
+      items.map((item) => item.webUrl),
+      [
+        'https://mangakatana.com/manga/murim-login.24856',
+        'https://mangakatana.com/manga/nageki-no-bourei-wa-intai-shitai-saijiyaku-hanta-ni-yoru-saikiyou-patei-ikusei-jutsu.23577',
+      ],
+    );
+    assert.equal(items[0].title, 'Murim Login');
+    assert.equal(items[0].coverUrl, 'https://mangakatana.com/imgs/cover/09c/19/e5874.jpg');
+    assert.equal(hasNextPage, true);
+  });
+
+  test('a title search with one match gives the series page as one card', async () => {
+    assert.deepEqual(await page('search', 'series-redirect'), {
+      items: [
+        {
+          title: 'A Cool Girl and a 12cm Promise',
+          coverUrl: 'https://mangakatana.com/imgs/cover/09c/25/30789.jpg',
+          webUrl: 'https://mangakatana.com/manga/a-cool-girl-and-a-12cm-promise.27318',
+          status: 'Ongoing',
+        },
+      ],
+      hasNextPage: false,
+    });
+  });
+
+  test('rejects a page without the list, so an empty answer is not cached', async () => {
+    await assert.rejects(runPage(SCRIPT, 'search', '<html><body></body></html>'), /book_list/);
+  });
+
+  test('an empty list gives no items', async () => {
+    const { items } = await runPage(SCRIPT, 'search', '<div id="book_list"></div>');
+    assert.deepEqual(items, []);
   });
 });
 
@@ -305,6 +438,12 @@ describe('tags', () => {
       { id: 'action-2', name: 'Action' },
       { id: 'slice-of-life', name: 'Slice of Life' },
     ]);
+  });
+
+  test('throws on a page without a genre link', async () => {
+    await assert.rejects(runPage(SCRIPT, 'tags', '<html><body></body></html>'), {
+      message: /Genre list not found/,
+    });
   });
 
   test('tagsUrl is null: genres come from the page searchUrl already opens', async () => {

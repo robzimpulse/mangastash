@@ -2,6 +2,7 @@
 // Run with `fvm flutter test test/source_script_test.dart` from this module.
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:manga_dex_api/manga_dex_api.dart';
 
 const header = '''// ==MangaStashSource==
 // { "id": "asura-scans", "name": "Asura Scans", "baseUrl": "https://asurascans.com",
@@ -81,6 +82,68 @@ void main() {
     final s = SourceScript.parse(withJson(jsonWith({})));
     expect(s.iconUrl, '');
     expect(s.timeouts, isEmpty);
+  });
+
+  group('filters', () {
+    SourceFilters? filtersOf(String json) {
+      return SourceScript.parse(
+        withJson(jsonWith({'filters': json})),
+      ).filters;
+    }
+
+    test('parses filters', () {
+      final filters = filtersOf(
+        '{"orders": ["title", "updatedAt"], "bothDirections": true, '
+        '"status": ["ongoing", "completed"], "genres": "many", '
+        '"genreModes": true, "excludeGenres": true, "withTitle": true}',
+      );
+
+      expect(
+        filters,
+        const SourceFilters(
+          orders: {SearchOrders.title, SearchOrders.updatedAt},
+          bothDirections: true,
+          status: {MangaStatus.ongoing, MangaStatus.completed},
+          genres: SourceGenreChoice.many,
+          genreModes: true,
+          excludeGenres: true,
+          withTitle: true,
+        ),
+      );
+    });
+
+    test('a script without filters has null', () {
+      expect(SourceScript.parse(withJson(jsonWith({}))).filters, isNull);
+    });
+
+    test('an empty filters object supports nothing', () {
+      expect(filtersOf('{}'), const SourceFilters());
+    });
+
+    group('rejects', () {
+      void rejects(String name, String json, String field) {
+        test(name, () {
+          expect(
+            () => filtersOf(json),
+            throwsA(
+              isA<SourceScriptFormatException>().having(
+                (e) => e.message,
+                'message',
+                contains('"$field"'),
+              ),
+            ),
+          );
+        });
+      }
+
+      rejects('filters is a list', '[]', 'filters');
+      rejects('unknown field', '{"sort": true}', 'sort');
+      rejects('orders is a string', '{"orders": "title"}', 'orders');
+      rejects('unknown order', '{"orders": ["newest"]}', 'orders');
+      rejects('unknown status', '{"status": ["paused"]}', 'status');
+      rejects('unknown genres choice', '{"genres": "two"}', 'genres');
+      rejects('withTitle is a string', '{"withTitle": "yes"}', 'withTitle');
+    });
   });
 
   group('rejects', () {

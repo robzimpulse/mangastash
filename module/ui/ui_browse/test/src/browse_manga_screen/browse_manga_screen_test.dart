@@ -4,7 +4,8 @@
 // the field resets the query to unfiltered browse. Cubit behavior is
 // covered in browse_manga_screen_cubit_test.dart; this file verifies the
 // screen wiring. Also covers the "Fix source" action offered next to a
-// scripted-source parse failure (issue #115).
+// scripted-source parse failure (issue #115), and the quick buttons and the
+// Filter button for the filters of a source (issue #325).
 //
 // Run with: fvm flutter test test/src/browse_manga_screen/browse_manga_screen_test.dart
 import 'dart:async';
@@ -13,6 +14,7 @@ import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:mocktail/mocktail.dart';
@@ -94,6 +96,7 @@ void main() {
   Future<void> pumpScreen(
     WidgetTester tester, {
     ValueSetter<FixSourceTarget>? onTapFixSource,
+    ValueSetter<SourceFilters?>? onTapFilter,
   }) {
     return tester.pumpWidget(
       MaterialApp(
@@ -110,6 +113,10 @@ void main() {
           child: BrowseMangaScreen(
             imagesCacheManager: _NullCacheManager(),
             onTapFixSource: onTapFixSource,
+            onTapFilter: (_, _, filters) async {
+              onTapFilter?.call(filters);
+              return null;
+            },
             onTapMangaMenu: (_) async => MangaMenu.library,
           ),
         ),
@@ -305,6 +312,74 @@ void main() {
       await pumpFrames(tester);
 
       expect(find.text('Fix source'), findsNothing);
+    });
+  });
+
+  group('source filters (#325)', () {
+    Future<void> pumpWithFilters(
+      WidgetTester tester,
+      SourceFilters? filters, {
+      ValueSetter<SourceFilters?>? onTapFilter,
+    }) async {
+      cubit.emit(
+        cubit.state.copyWith(
+          source: FakeScrapedSourceExternal(filters: filters),
+        ),
+      );
+      await pumpScreen(tester, onTapFilter: onTapFilter);
+      await pumpFrames(tester);
+    }
+
+    testWidgets('hides the update button without that sort', (tester) async {
+      await pumpWithFilters(
+        tester,
+        const SourceFilters(
+          orders: {
+            SearchOrders.title,
+            SearchOrders.relevance,
+            SearchOrders.rating,
+          },
+        ),
+      );
+
+      expect(find.byIcon(Icons.update), findsNothing);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+    });
+
+    testWidgets('hides the favorite button without that sort', (tester) async {
+      await pumpWithFilters(
+        tester,
+        const SourceFilters(
+          orders: {SearchOrders.updatedAt, SearchOrders.title},
+        ),
+      );
+
+      expect(find.byIcon(Icons.favorite), findsNothing);
+      expect(find.byIcon(Icons.update), findsOneWidget);
+    });
+
+    testWidgets('shows both buttons without filters', (tester) async {
+      await pumpWithFilters(tester, null);
+
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      expect(find.byIcon(Icons.update), findsOneWidget);
+    });
+
+    testWidgets('a tap on Filter passes the filters of the source', (
+      tester,
+    ) async {
+      const filters = SourceFilters(genres: SourceGenreChoice.one);
+      SourceFilters? tapped;
+      await pumpWithFilters(
+        tester,
+        filters,
+        onTapFilter: (value) => tapped = value,
+      );
+
+      await tester.tap(find.text('Filter'));
+      await pumpFrames(tester);
+
+      expect(tapped, filters);
     });
   });
 }
