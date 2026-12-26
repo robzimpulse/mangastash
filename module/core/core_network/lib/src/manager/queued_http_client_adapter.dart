@@ -22,8 +22,8 @@ class QueuedHttpClientAdapter implements HttpClientAdapter {
   final HttpClientAdapter _inner;
   final RequestQueue _queue;
 
-  /// The last error of each host that gave no answer.
-  final Map<String, DioException> _noAnswer = {};
+  /// The last connection timeout of each host.
+  final Map<String, DioException> _timeouts = {};
 
   @override
   Future<ResponseBody> fetch(
@@ -32,12 +32,12 @@ class QueuedHttpClientAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final host = options.uri.host;
-    final before = _noAnswer[host];
+    final before = _timeouts[host];
     final leave = await _queue.enter(options.uri);
     try {
-      // The host gave no answer while this request waited. To ask again for
-      // each waiting request would take one timeout after the other.
-      final error = _noAnswer[host];
+      // The host could not be reached while this request waited. To try again
+      // for each waiting request would take one timeout after the other.
+      final error = _timeouts[host];
       if (error != null && !identical(error, before)) {
         // With its own options: a retry sends the options of the error.
         throw error.copyWith(requestOptions: options);
@@ -48,7 +48,10 @@ class QueuedHttpClientAdapter implements HttpClientAdapter {
       try {
         body = await _inner.fetch(options, requestStream, cancelFuture);
       } on DioException catch (error) {
-        _noAnswer[host] = error;
+        // Any other error can be the fault of this one address.
+        if (error.type == DioExceptionType.connectionTimeout) {
+          _timeouts[host] = error;
+        }
         rethrow;
       }
       body.stream = _untilEnd(body.stream, leave);

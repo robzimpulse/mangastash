@@ -1,5 +1,5 @@
 /// Unit tests for [QueuedHttpClientAdapter]: a source gets one request at a
-/// time, until its body has ended, and a host that gives no answer does not
+/// time, until its body has ended, and a host that cannot be reached does not
 /// hold up the waiting requests one after the other (#332).
 ///
 /// Usage:
@@ -90,7 +90,7 @@ void main() {
     expect(adapter.sent, ['/1', '/2']);
   });
 
-  testInFakeTime('no answer fails all waiting requests, each with its own address', () async {
+  testInFakeTime('no connection fails all waiting requests, each with its own address', () async {
     final (dio, adapter) = create((options) async {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       throw DioException.connectionTimeout(
@@ -119,14 +119,16 @@ void main() {
     expect(failed, [for (var i = 0; i < 10; i++) '/$i']);
   });
 
-  testInFakeTime('no answer does not fail another host of the source', () async {
+  testInFakeTime('no connection does not fail another host of the source', () async {
     final (dio, adapter) = create((options) async {
       if (options.uri.host == 'site.com') {
         return ResponseBody.fromBytes(bytes, 200);
       }
-      throw DioException.connectionError(
+      // The other request must be waiting when this one fails.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      throw DioException.connectionTimeout(
+        timeout: const Duration(milliseconds: 300),
         requestOptions: options,
-        reason: 'no answer',
       );
     });
 
@@ -139,6 +141,51 @@ void main() {
 
     expect(second.statusCode, 200);
     expect(adapter.sent, ['/1', '/2']);
+  });
+
+  /// One address fails with [error] at each attempt; the others must load.
+  Future<void> expectOthersLoad(
+    DioException Function(RequestOptions options) error,
+  ) async {
+    final (dio, adapter) = create((options) async {
+      if (options.uri.path == '/bad') {
+        // The other requests must be waiting when this one fails.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        throw error(options);
+      }
+      return ResponseBody.fromBytes(bytes, 200);
+    });
+
+    final bad = expectLater(
+      dio.get<ResponseBody>('/bad', options: asStream),
+      throwsA(isA<DioException>()),
+    );
+    final good = await Future.wait([
+      for (var i = 0; i < 3; i++)
+        dio.get<ResponseBody>('/$i', options: asStream),
+    ]);
+    await bad;
+
+    expect(good.map((e) => e.statusCode), everyElement(200));
+    expect(adapter.sent, ['/bad', '/0', '/1', '/2']);
+  }
+
+  testInFakeTime('an address that hangs does not fail the others', () {
+    return expectOthersLoad(
+      (options) => DioException.receiveTimeout(
+        timeout: const Duration(seconds: 30),
+        requestOptions: options,
+      ),
+    );
+  });
+
+  testInFakeTime('a dropped connection does not fail the others', () {
+    return expectOthersLoad(
+      (options) => DioException.connectionError(
+        requestOptions: options,
+        reason: 'Connection closed before full header was received',
+      ),
+    );
   });
 
   testInFakeTime('a refused request does not fail the others', () async {
