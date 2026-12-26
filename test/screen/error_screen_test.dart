@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mangastash/main_path.dart';
 import 'package:mangastash/screen/error_screen.dart';
 
-/// Pumps [frames] of 200ms each. ScaffoldScreen contains an always-animating
-/// shimmer, so pumpAndSettle never settles (see CLAUDE.md known blockers).
+/// Pumps [frames] of 200ms each. pumpAndSettle times out while something on
+/// the screen loads (see CLAUDE.md known blockers).
 Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 200));

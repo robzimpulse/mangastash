@@ -22,8 +22,8 @@ void main() {
     logBox = _MockLogBox();
   });
 
-  /// Pumps several frames: ScaffoldScreen's shimmer animates forever, so
-  /// [WidgetTester.pumpAndSettle] cannot be used.
+  /// Pumps several frames: [WidgetTester.pumpAndSettle] times out while
+  /// something on the screen loads.
   Future<void> pumpFrames(WidgetTester tester, {int count = 4}) async {
     for (var i = 0; i < count; i++) {
       await tester.pump(const Duration(milliseconds: 200));

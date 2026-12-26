@@ -54,7 +54,7 @@ void main() {
   setUp(() => useCase = _FakeListenStatisticUseCase());
   tearDown(() => useCase.controller.close());
 
-  /// `pumpAndSettle` never returns: ScaffoldScreen has an endless shimmer.
+  /// `pumpAndSettle` times out while something on the screen loads.
   Future<void> pumpFrames(WidgetTester tester) async {
     for (var i = 0; i < 3; i++) {
       await tester.pump(const Duration(milliseconds: 200));

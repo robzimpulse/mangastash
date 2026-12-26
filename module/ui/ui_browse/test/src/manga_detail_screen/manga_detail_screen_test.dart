@@ -69,8 +69,8 @@ class _FakeRunOwnWindowUseCase implements RunOwnWindowUseCase {
 /// download menu button is otherwise below the fold and cannot be hit-tested.
 const Size _viewport = Size(800, 2000);
 
-/// Pumps [frames] of 200ms each. ScaffoldScreen contains an always-animating
-/// shimmer, so pumpAndSettle never settles (see CLAUDE.md known blockers).
+/// Pumps [frames] of 200ms each. pumpAndSettle times out while something on
+/// the screen loads (see CLAUDE.md known blockers).
 Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 200));

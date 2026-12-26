@@ -15,8 +15,8 @@ import 'package:ui_updates/src/manga_updates_screen/manga_updates_screen_cubit.d
 
 import '../../mock/mock.dart';
 
-/// Pumps [frames] of 200ms each. ScaffoldScreen contains an always-animating
-/// shimmer, so pumpAndSettle never settles (see CLAUDE.md known blockers).
+/// Pumps [frames] of 200ms each. pumpAndSettle times out while something on
+/// the screen loads (see CLAUDE.md known blockers).
 Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 200));

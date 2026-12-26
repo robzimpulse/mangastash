@@ -30,8 +30,8 @@ import '../../mock/mock.dart';
 /// renders no items in these tests, so no member is invoked.
 class _NullCacheManager extends Mock implements ImagesCacheManager {}
 
-/// Pumps [frames] of 200ms each. ScaffoldScreen contains an always-animating
-/// shimmer, so pumpAndSettle never settles (see CLAUDE.md known blockers).
+/// Pumps [frames] of 200ms each. pumpAndSettle times out while something on
+/// the screen loads (see CLAUDE.md known blockers).
 Future<void> pumpFrames(WidgetTester tester, [int frames = 6]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 200));
