@@ -403,48 +403,75 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     await statement.go();
   }
 
+  /// Returns up to [count] chapters after or before [chapterId], in reading
+  /// order for [direction], so the nearest chapter comes first.
+  ///
+  /// The result stays in the manga and the language of the open chapter, and
+  /// holds one chapter for each number. The group of the open chapter comes
+  /// first; if it lacks a number, the lowest id of another group is used, but
+  /// if the open chapter has a group, chapters without one rank after all
+  /// named groups. The number is the chapter text as SQLite casts it to a
+  /// number (`10v2` is 10). An open chapter without a number counts as 0, but
+  /// the result never holds a chapter without a number. A chapter without a
+  /// manga has no neighbour.
+  /// Usage: `await getNeighbourChapters(chapterId: id, count: 1)`.
   Future<List<ChapterModel>> getNeighbourChapters({
     required String chapterId,
     required int count,
     NextChapterDirection direction = NextChapterDirection.next,
   }) async {
-    final a = select(chapterTables)..where((t) => t.id.equals(chapterId));
-    final current = await a.getSingle();
-    final chapter = current.chapter;
+    final number = chapterTables.chapter.cast<double>();
+    // SQL reads the number of the open chapter too, so both sides agree.
+    final a = select(chapterTables).addColumns([number])
+      ..where(chapterTables.id.equals(chapterId));
+    final open = await a.getSingle();
+    final current = open.readTable(chapterTables);
+    final value = open.read(number) ?? 0;
     final mId = current.mangaId;
-    final value = double.tryParse(chapter ?? '0') ?? 0;
 
     if (mId == null) return [];
 
-    final query = select(chapterTables).join([
-      leftOuterJoin(
-        imageTables,
-        imageTables.chapterId.equalsExp(chapterTables.id),
-      ),
-    ]);
-
-    query.where(chapterTables.mangaId.equals(mId));
-
-    switch (direction) {
-      case NextChapterDirection.previous:
-        query.where(
-          chapterTables.chapter.cast<double>().isSmallerThanValue(value),
-        );
-        query.orderBy([
-          OrderingTerm.desc(chapterTables.chapter.cast<double>()),
-          OrderingTerm.asc(imageTables.order),
-        ]);
-      case NextChapterDirection.next:
-        query.where(
-          chapterTables.chapter.cast<double>().isBiggerThanValue(value),
-        );
-        query.orderBy([
-          OrderingTerm.asc(chapterTables.chapter.cast<double>()),
-          OrderingTerm.asc(imageTables.order),
-        ]);
+    final isNext = direction == NextChapterDirection.next;
+    final ids = <String>[];
+    var from = value;
+    while (ids.length < count) {
+      final query = selectOnly(chapterTables)
+        ..addColumns([chapterTables.id, number])
+        ..where(
+          chapterTables.mangaId.equals(mId) &
+              chapterTables.translatedLanguage.equalsNullable(
+                current.translatedLanguage,
+              ) &
+              (isNext
+                  ? number.isBiggerThanValue(from)
+                  : number.isSmallerThanValue(from)),
+        )
+        ..orderBy([
+          OrderingTerm(
+            expression: number,
+            mode: isNext ? OrderingMode.asc : OrderingMode.desc,
+          ),
+          // The group of the open chapter first.
+          OrderingTerm.desc(
+            chapterTables.scanlationGroup.equalsNullable(
+              current.scanlationGroup,
+            ),
+          ),
+          OrderingTerm.asc(chapterTables.id),
+        ])
+        ..limit(1);
+      final row = await query.getSingleOrNull();
+      if (row == null) break;
+      ids.add(row.read(chapterTables.id)!);
+      from = row.read(number)!;
     }
 
-    return query.get().then(_parse).then((e) => [...e.take(count)]);
+    if (ids.isEmpty) return [];
+
+    final models = await (_aggregate..where(chapterTables.id.isIn(ids)))
+        .get()
+        .then(_parse);
+    return models.sortedBy<num>((e) => ids.indexOf(e.chapter!.id));
   }
 
   Stream<List<ChapterDrift>> listenDownloadedChapterId({
