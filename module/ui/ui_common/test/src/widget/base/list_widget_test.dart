@@ -1,11 +1,50 @@
 // Widget tests for ListWidget errors (issue #322): a failed next page keeps the
 // items and shows an error row under them; an error without items replaces the
-// list as before.
+// list as before. A window that the items do not fill loads the next pages
+// without a gesture (issue #320).
 //
 // Run with: fvm flutter test test/src/widget/base/list_widget_test.dart
 import 'package:core_network/core_network.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
+
+import 'paged_host.dart';
+
+Widget _paged(PagedHostState host) {
+  return ListWidget<String>(
+    itemBuilder: (context, item) => SizedBox(height: 40, child: Text(item)),
+    data: host.items,
+    hasNext: host.hasNext,
+    isLoading: host.isLoading,
+    error: host.error,
+    onLoadNextPage: host.next,
+  );
+}
+
+/// A ListWidget under a collapsing header, as on the detail screen.
+Widget _nested(PagedHostState host, {required double expandedHeight}) {
+  return NestedScrollView(
+    headerSliverBuilder: (context, isInnerBoxScrolled) => [
+      SliverOverlapAbsorber(
+        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+        sliver: SliverAppBar(pinned: true, expandedHeight: expandedHeight),
+      ),
+    ],
+    body: Builder(
+      builder: (context) => ListWidget<String>(
+        itemBuilder: (context, item) {
+          return SizedBox(height: 40, child: Text(item));
+        },
+        absorber: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+        data: host.items,
+        hasNext: host.hasNext,
+        isLoading: host.isLoading,
+        error: host.error,
+        onLoadNextPage: host.next,
+      ),
+    ),
+  );
+}
 
 void main() {
   late int nextPageCalls;
@@ -117,6 +156,71 @@ void main() {
     expect(find.text('a'), findsOneWidget);
     expect(find.textContaining('boom'), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
+  });
+
+  testFillsWindow(
+    _paged,
+    wide: const Size(1440, 2400),
+    wideCalls: 2,
+    onePage: const Size(1440, 1200),
+  );
+
+  testWidgets('fills inside a NestedScrollView', (tester) async {
+    final host = await pumpPagedHost(
+      tester,
+      size: const Size(1440, 2400),
+      builder: (host) => _nested(host, expandedHeight: 200),
+    );
+    await pumpFrames(tester);
+
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListWidget<String>),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    // One call for each page after the first, and no more.
+    expect(host.calls, host.items.length ~/ 20 - 1);
+    expect(host.calls, 2);
+  });
+
+  testWidgets('a collapsing header does not ask again', (tester) async {
+    final host = await pumpPagedHost(
+      tester,
+      size: const Size(1440, 2400),
+      builder: (host) => _nested(host, expandedHeight: 900),
+      answer: PageAnswer.nothingNew,
+    );
+    await pumpFrames(tester);
+    final list = find.byType(ListWidget<String>);
+    final height = tester.getSize(list).height;
+    expect(host.calls, 1);
+
+    // The finger stays down: the end of a scroll asks too (issue #126), and
+    // this case is about the requests without a gesture.
+    final gesture = await tester.startGesture(tester.getCenter(list));
+    Future<void> move(double step) async {
+      for (var i = 0; i < 20; i++) {
+        await gesture.moveBy(Offset(0, step));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await move(-40);
+    // The header collapsed: the list is higher now.
+    expect(tester.getSize(list).height, greaterThan(height));
+    await move(40);
+    await pumpFrames(tester);
+    expect(host.calls, 1);
+
+    await gesture.up();
+    await pumpFrames(tester);
+
+    // Only the end of the scroll asks again.
+    expect(host.calls, 2);
   });
 
   group('a scroll while an error shows, on a phone', () {

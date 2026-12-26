@@ -8,8 +8,9 @@
 // never loaded (`isTransientLoadError`: the script never ran) offers "Retry"
 // (`onRefresh`) instead of "Fix source".
 //
-// The next page is asked for when a scroll ends at the bottom, but not while an
-// error shows.
+// The next page is asked for when a scroll ends at the bottom, and also while
+// the items do not fill the window (issue #320, `NextPageNotificationWidget`).
+// Neither happens while an error shows.
 //
 // Usage: `ListWidget<T>(itemBuilder: ..., data: ..., error: ...,
 // onTapRecrawl: ..., onTapFixSource: ...)`.
@@ -281,6 +282,8 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
       // While an error shows, only "Retry" asks: a scroll to the buttons of
       // the error row must not remove them (issue #322).
       onLoadNextPage: error == null ? widget.onLoadNextPage : null,
+      itemCount: widget.data.length,
+      canLoadNextPage: widget.hasNext && !widget.isLoading && error == null,
       child: ValueListenableBuilder(
         valueListenable: offset,
         builder: (context, value, child) {
