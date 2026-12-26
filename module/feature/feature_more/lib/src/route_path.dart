@@ -14,7 +14,6 @@ class MoreRoutePath {
   // (optional, prefill the editor's Test).
   static const sourceEditor = '$setting/sources/editor';
   static const queue = '$setting/queue';
-  static const general = '$setting/general';
   static const library = '$setting/library';
   static const reader = '$setting/reader';
   static const security = '$setting/security';
@@ -22,6 +21,4 @@ class MoreRoutePath {
   static const tracking = '$setting/tracking';
   static const more = '/more';
   static const setting = '/setting';
-  static const languagePicker = '$setting/language';
-  static const countryPicker = '$setting/country';
 }
