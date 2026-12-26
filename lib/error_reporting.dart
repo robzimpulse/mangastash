@@ -38,7 +38,7 @@ bool reportFatalError(
 ///
 /// Call it once, before `runApp`. The hooks look up the services at the time of
 /// the error, so they also work on the start error screen and after a restart.
-/// Until a crash reporter exists, errors keep the default behaviour of Flutter.
+/// Until a crash reporter exists, errors are only printed, as Flutter does.
 /// Pass no [isolateErrors] on web, which has no isolates. Do not call this in a
 /// widget test: the test framework needs its own hooks.
 void installErrorHooks(
@@ -61,6 +61,16 @@ void installErrorHooks(
   };
 
   isolateErrors?.attach((error, stack) {
-    reportFatalError(locator, error, stack, name: 'Isolate');
+    final isReported = reportFatalError(
+      locator,
+      error,
+      stack,
+      name: 'Isolate',
+    );
+    if (isReported) return;
+    // The engine prints nothing here: this listener has taken the error.
+    FlutterError.presentError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
   });
 }

@@ -7,8 +7,8 @@ import 'reset_locator.dart';
 /// when all are ready.
 ///
 /// Call it for the first start and for each restart: it disposes the services
-/// of the previous start first. An error is sent as one fatal crash report and
-/// then thrown again, so that the caller can show it (#326).
+/// of the previous start first. An error of a registrar is sent as one fatal
+/// crash report and then thrown again, so that the caller can show it (#326).
 Future<ServiceLocator> startServices(
   ServiceLocator locator, {
   required List<Registrar> registrars,

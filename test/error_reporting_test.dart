@@ -7,10 +7,22 @@ import 'package:core_analytics/core_analytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangastash/error_reporting.dart';
+import 'package:mangastash/isolate_error_listener.dart';
 import 'package:mangastash/reset_locator.dart';
 import 'package:service_locator/service_locator.dart';
 
 import 'mock/recording_crash_reporter.dart';
+
+/// Keeps the handler, so that a test can call it. An error in the test isolate
+/// itself would stop the test run.
+class _FakeIsolateErrorListener extends IsolateErrorListener {
+  late void Function(Object error, StackTrace stack) onError;
+
+  @override
+  void attach(void Function(Object error, StackTrace stack) onError) {
+    this.onError = onError;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +62,27 @@ void main() {
 
     expect(presented, ['a']);
     expect(PlatformDispatcher.instance.onError!('b', StackTrace.empty), isFalse);
+  });
+
+  // An error thrown directly in a timer reaches only the isolate listener.
+  test('an isolate error is printed, or reported once there is a crash '
+      'reporter', () async {
+    final isolateErrors = _FakeIsolateErrorListener();
+    final reporter = RecordingCrashReporter();
+    final presented = <Object>[];
+    FlutterError.presentError = (details) => presented.add(details.exception);
+
+    installErrorHooks(locator, isolateErrors: isolateErrors);
+    isolateErrors.onError('a', StackTrace.empty);
+    expect(presented, ['a']);
+
+    await register(reporter);
+    isolateErrors.onError('b', StackTrace.empty);
+    await pumpEventQueue();
+
+    expect(presented, ['a']);
+    expect(reporter.fatals, ['b']);
+    expect(reporter.nonFatals, isEmpty);
   });
 
   test('each error is one fatal report and one log entry', () async {
