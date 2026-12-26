@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show TableUpdate, TableUpdateQuery;
 import 'package:file/file.dart';
 import 'package:file/local.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -258,6 +259,112 @@ void main() {
 
       expect(results.single.tags.map((e) => e.name), ['Action']);
       expect((await dao.all).single.tags.map((e) => e.name), ['Action']);
+    });
+
+    // A source can remove a genre or change the order (#327). The first genre
+    // matters: Similar searches with it.
+    group('genres (#327)', () {
+      List<String> names(List<MangaModel> rows) {
+        return [...rows.single.tags.map((e) => e.name)];
+      }
+
+      for (final (name, title) in [('unchanged', 'Old'), ('changed', 'New')]) {
+        final incoming = stored.copyWith(title: Value(title));
+
+        test('a complete list replaces them and their order, $name row', () async {
+          await dao.adds(values: {stored: const ['Action', 'Drama', 'Horror']});
+
+          final results = await dao.adds(
+            values: {incoming: const ['Drama', 'Comedy', 'Action']},
+            tagsComplete: true,
+          );
+
+          expect(names(results), ['Drama', 'Comedy', 'Action']);
+          expect(names(await dao.all), ['Drama', 'Comedy', 'Action']);
+        });
+
+        test('a partial list goes to the end, $name row', () async {
+          await dao.adds(values: {stored: const ['Action', 'Drama']});
+
+          final results = await dao.adds(
+            values: {incoming: const ['Comedy', 'Drama']},
+          );
+
+          expect(names(results), ['Action', 'Drama', 'Comedy']);
+          expect(names(await dao.all), ['Action', 'Drama', 'Comedy']);
+        });
+
+        // A script that no longer finds the genres also gives an empty list.
+        test('an empty complete list deletes nothing, $name row', () async {
+          await dao.adds(values: {stored: const ['Action', 'Drama']});
+
+          final results = await dao.adds(
+            values: {incoming: const []},
+            tagsComplete: true,
+          );
+
+          expect(names(results), ['Action', 'Drama']);
+          expect(names(await dao.all), ['Action', 'Drama']);
+        });
+
+        // For example a script that splits an empty text at its commas.
+        test('a complete list of blank names deletes nothing, $name '
+            'row', () async {
+          await dao.adds(values: {stored: const ['Action', 'Drama']});
+
+          final results = await dao.adds(
+            values: {incoming: const ['', ' ', ',']},
+            tagsComplete: true,
+          );
+
+          expect(names(results), ['Action', 'Drama']);
+          expect(names(await dao.all), ['Action', 'Drama']);
+        });
+
+        for (final tagsComplete in [true, false]) {
+          test('the same list writes no genre, $name row, '
+              'complete: $tagsComplete', () async {
+            await dao.adds(values: {stored: const ['Action', 'Drama']});
+            await pumpEventQueue();
+            final updates = <Set<TableUpdate>>[];
+            final subscription = db
+                .tableUpdates(
+                  TableUpdateQuery.onAllTables([
+                    db.relationshipTables,
+                    db.tagTables,
+                  ]),
+                )
+                .listen(updates.add);
+            addTearDown(subscription.cancel);
+
+            final results = await dao.adds(
+              values: {incoming: const ['Action', 'Drama']},
+              tagsComplete: tagsComplete,
+            );
+            await pumpEventQueue();
+
+            expect(names(results), ['Action', 'Drama']);
+            expect(updates, isEmpty);
+          });
+        }
+      }
+
+      test('a title that gets its source links the genres of that '
+          'source', () async {
+        await dao.adds(
+          values: {
+            stored.copyWith(source: const Value.absent()): const ['Action'],
+          },
+        );
+
+        final results = await dao.adds(
+          values: {stored: const ['Action']},
+          tagsComplete: true,
+        );
+
+        expect(results.single.tags.single.source, 'S');
+        expect((await dao.all).single.tags.single.source, 'S');
+      });
     });
 
     test('a known web address keeps its id', () async {
