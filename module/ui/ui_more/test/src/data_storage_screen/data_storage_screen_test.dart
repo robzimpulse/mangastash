@@ -117,9 +117,9 @@ void main() {
     );
   });
 
-  /// Pumps several frames: ScaffoldScreen's shimmer animates forever, so
-  /// [WidgetTester.pumpAndSettle] cannot be used, and animations (tile
-  /// expansion, popup menu, snackbar) need an extra frame after finishing.
+  /// Pumps several frames: [WidgetTester.pumpAndSettle] times out while
+  /// something on the screen loads, and animations (tile expansion, popup
+  /// menu, snackbar) need an extra frame after finishing.
   Future<void> pumpFrames(WidgetTester tester, {int count = 4}) async {
     for (var i = 0; i < count; i++) {
       await tester.pump(const Duration(milliseconds: 200));

@@ -6,7 +6,6 @@ class SettingScreen extends StatelessWidget {
   final VoidCallback? onTapAdvancedMenu;
   final VoidCallback? onTapAppearanceMenu;
 
-  final VoidCallback? onTapGeneralMenu;
   final VoidCallback? onTapLibraryMenu;
   final VoidCallback? onTapReaderMenu;
   final VoidCallback? onTapTrackingMenu;
@@ -19,7 +18,6 @@ class SettingScreen extends StatelessWidget {
     super.key,
     this.onTapAdvancedMenu,
     this.onTapAppearanceMenu,
-    this.onTapGeneralMenu,
     this.onTapLibraryMenu,
     this.onTapReaderMenu,
     this.onTapTrackingMenu,
@@ -33,7 +31,6 @@ class SettingScreen extends StatelessWidget {
     required ServiceLocator locator,
     VoidCallback? onTapAdvancedMenu,
     VoidCallback? onTapAppearanceMenu,
-    VoidCallback? onTapGeneralMenu,
     VoidCallback? onTapLibraryMenu,
     VoidCallback? onTapReaderMenu,
     VoidCallback? onTapTrackingMenu,
@@ -45,7 +42,6 @@ class SettingScreen extends StatelessWidget {
     return SettingScreen(
       onTapAdvancedMenu: onTapAdvancedMenu,
       onTapAppearanceMenu: onTapAppearanceMenu,
-      onTapGeneralMenu: onTapGeneralMenu,
       onTapLibraryMenu: onTapLibraryMenu,
       onTapReaderMenu: onTapReaderMenu,
       onTapTrackingMenu: onTapTrackingMenu,
@@ -62,12 +58,6 @@ class SettingScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Setting')),
       body: AdaptivePhysicListView(
         children: [
-          ListTile(
-            leading: const Icon(Icons.tune_outlined),
-            title: const Text('General'),
-            subtitle: const Text('App Language, Notifications'),
-            onTap: () => onTapGeneralMenu?.call(),
-          ),
           ListTile(
             leading: const Icon(Icons.palette_outlined),
             title: const Text('Appearance'),

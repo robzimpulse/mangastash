@@ -44,7 +44,7 @@ void main() {
 
   setUp(() => dateDisplay = _FakeDateDisplay());
 
-  /// `pumpAndSettle` never returns: ScaffoldScreen has an endless shimmer.
+  /// `pumpAndSettle` times out while something on the screen loads.
   Future<void> pumpFrames(WidgetTester tester, {int count = 5}) async {
     for (var i = 0; i < count; i++) {
       await tester.pump(const Duration(milliseconds: 200));

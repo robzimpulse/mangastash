@@ -5,8 +5,8 @@
 /// double-tap re-entry guard.
 ///
 /// Run: `cd module/ui/ui_more && fvm flutter test test/src/add_source_screen`.
-/// ScaffoldScreen shimmers forever, so interactions use [pumpFrames] instead
-/// of pumpAndSettle (see CLAUDE.md).
+/// Interactions use [pumpFrames] instead of pumpAndSettle, which times out
+/// while something on the screen loads (see CLAUDE.md).
 import 'dart:async';
 
 import 'package:domain_manga/domain_manga.dart';

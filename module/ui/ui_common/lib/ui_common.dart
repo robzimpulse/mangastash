@@ -27,7 +27,6 @@ export 'src/widget/base/icon_with_text_widget.dart';
 export 'src/widget/base/image_info_widget.dart';
 export 'src/widget/base/list_widget.dart';
 export 'src/widget/base/next_page_notification_widget.dart';
-export 'src/widget/base/picker_widget.dart';
 export 'src/widget/base/restart_widget.dart';
 export 'src/widget/base/shimmer_loading_widget.dart';
 export 'src/widget/base/size_notifier_widget.dart';
