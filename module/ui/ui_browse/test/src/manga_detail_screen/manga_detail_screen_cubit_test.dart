@@ -1344,7 +1344,7 @@ void main() {
         initialState: MangaDetailScreenState(
           mangaId: 'm-1',
           source: MangaDexSourceExternal(),
-          downloadedChapterIds: const {'a'},
+          downloadedChapters: const [Chapter(id: 'a')],
           downloadingChapterIds: const {'b'},
         ),
       );

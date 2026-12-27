@@ -100,17 +100,13 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
         listenDownloadedChapterUseCase
             .execute(mangaId: id)
             .distinct()
-            .listen((_updateDownloadedChapterIds)),
+            .listen(_updateDownloadedChapters),
       );
     });
   }
 
-  void _updateDownloadedChapterIds(List<Chapter> chapters) {
-    emit(
-      state.copyWith(
-        downloadedChapterIds: chapters.map((e) => e.id).nonNulls.toSet(),
-      ),
-    );
+  void _updateDownloadedChapters(List<Chapter> chapters) {
+    emit(state.copyWith(downloadedChapters: chapters));
   }
 
   void _updateMangaLibrary(Set<String> libraryMangaIds) {
