@@ -30,7 +30,29 @@ class LibraryMangaScreenState extends Equatable {
 
   final Set<String> prefetchedMangaIds;
 
+  /// True while the app setting Downloaded Only is on (#329).
+  final bool isDownloadedOnly;
+
+  /// Titles with a downloaded chapter; null until they are loaded, and while
+  /// [isDownloadedOnly] is false.
+  final Set<String>? downloadedMangaIds;
+
+  /// True while the titles to show are not known yet: the screen must not say
+  /// that there are none.
+  bool get isLoadingDownloads => isDownloadedOnly && downloadedMangaIds == null;
+
+  /// The titles of the library that the Downloaded Only setting lets through.
+  List<Manga> get _visibleMangas {
+    if (!isDownloadedOnly) return mangas;
+    final ids = downloadedMangaIds ?? const {};
+    return mangas.where((manga) => ids.contains(manga.id)).toList();
+  }
+
+  /// True when Downloaded Only is the reason for an empty library.
+  bool get hasNoDownloads => isDownloadedOnly && _visibleMangas.isEmpty;
+
   List<Manga> get filteredMangas {
+    final mangas = _visibleMangas;
     final title = mangaTitle;
     if (isSearchActive && title != null) {
       // Both sides lowercase: the query kept its case, so any uppercase
@@ -53,6 +75,8 @@ class LibraryMangaScreenState extends Equatable {
     this.prefetchedMangaIds = const {},
     this.isSearchActive = false,
     this.mangaTitle,
+    this.isDownloadedOnly = false,
+    this.downloadedMangaIds,
   });
 
   @override
@@ -67,6 +91,8 @@ class LibraryMangaScreenState extends Equatable {
       mangaTitle,
       sources,
       prefetchedMangaIds,
+      isDownloadedOnly,
+      downloadedMangaIds,
     ];
   }
 
@@ -80,6 +106,8 @@ class LibraryMangaScreenState extends Equatable {
     List<SourceExternal>? sources,
     bool? isSearchActive,
     ValueGetter<String?>? mangaTitle,
+    bool? isDownloadedOnly,
+    ValueGetter<Set<String>?>? downloadedMangaIds,
   }) {
     return LibraryMangaScreenState(
       isLoading: isLoading ?? this.isLoading,
@@ -96,6 +124,10 @@ class LibraryMangaScreenState extends Equatable {
       // String? parameter cannot (issue #124).
       mangaTitle: mangaTitle != null ? mangaTitle() : this.mangaTitle,
       prefetchedMangaIds: prefetchedMangaIds ?? this.prefetchedMangaIds,
+      isDownloadedOnly: isDownloadedOnly ?? this.isDownloadedOnly,
+      downloadedMangaIds: downloadedMangaIds != null
+          ? downloadedMangaIds()
+          : this.downloadedMangaIds,
     );
   }
 }

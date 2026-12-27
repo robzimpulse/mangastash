@@ -320,6 +320,86 @@ void main() {
     expect(find.text('Could not add to library'), findsOneWidget);
   });
 
+  group('the Downloaded filter needs no connection (#329)', () {
+    const downloaded = [
+      Chapter(id: 'c-1', chapter: '1'),
+      Chapter(id: 'c-2', chapter: '2'),
+    ];
+
+    MangaDetailScreenState offline({
+      required bool isFiltered,
+      List<Chapter>? downloadedChapters = downloaded,
+      Exception? error,
+      bool isLoading = false,
+    }) {
+      return MangaDetailScreenState(
+        mangaId: 'm-1',
+        manga: manga,
+        source: MangaDexSourceExternal(),
+        config: ChapterConfig(downloaded: isFiltered, unread: false),
+        downloadedChapters: downloadedChapters,
+        errorChapters: error,
+        isLoadingChapters: isLoading,
+        isLoadingManga: isLoading,
+        totalChapter: 40,
+        hasNextPageChapter: true,
+      );
+    }
+
+    testWidgets('a source that fails does not hide the chapters', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: offline(isFiltered: true, error: Exception('no network')),
+      );
+      await pumpScreen(tester);
+
+      expect(find.text('Chapter 1'), findsOneWidget);
+      expect(find.text('Chapter 2'), findsOneWidget);
+      expect(find.text('2 Chapters'), findsOneWidget);
+      expect(find.textContaining('no network'), findsNothing);
+      // No next page of the source: the list is complete.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('without the filter the error shows', (tester) async {
+      cubit = buildCubit(
+        initialState: offline(
+          isFiltered: false,
+          error: Exception('no network'),
+        ),
+      );
+      await pumpScreen(tester);
+
+      expect(find.textContaining('no network'), findsOneWidget);
+      expect(find.text('Chapter 1'), findsNothing);
+    });
+
+    testWidgets('a source that does not answer does not hide the chapters', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: offline(isFiltered: true, isLoading: true),
+      );
+      await pumpScreen(tester);
+
+      expect(find.text('Chapter 1'), findsOneWidget);
+      expect(find.text('2 Chapters'), findsOneWidget);
+    });
+
+    testWidgets('chapters that are not loaded do not look empty', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: offline(isFiltered: true, downloadedChapters: null),
+      );
+      await pumpScreen(tester);
+
+      expect(find.text('No Chapter'), findsNothing);
+      expect(find.byType(ShimmerLoading), findsWidgets);
+    });
+  });
+
   group('download menu (#119)', () {
     // Spec §4: "Chapter-list fetch fails -> abort + snackbar, enqueue
     // nothing". download() has no catch, so without a handler here the error

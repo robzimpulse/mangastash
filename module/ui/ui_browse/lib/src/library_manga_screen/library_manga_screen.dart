@@ -44,6 +44,8 @@ class LibraryMangaScreen extends StatefulWidget {
           downloadUseCase: locator(),
           getMangaFromUrlUseCase: locator(),
           addToLibraryUseCase: locator(),
+          listenSettingDownloadedOnlyUseCase: locator(),
+          listenDownloadedMangaUseCase: locator(),
         );
       },
       child: LibraryMangaScreen(
@@ -273,10 +275,12 @@ class _LibraryMangaScreenState extends State<LibraryMangaScreen> {
           prev.filteredMangas != curr.filteredMangas,
           prev.sources != curr.sources,
           prev.prefetchedMangaIds != curr.prefetchedMangaIds,
+          prev.isDownloadedOnly != curr.isDownloadedOnly,
+          prev.downloadedMangaIds != curr.downloadedMangaIds,
         ].contains(true);
       },
       builder: (context, state) {
-        return GridWidget(
+        final grid = GridWidget(
           itemBuilder: (context, data) {
             return MangaItemWidget(
               manga: data,
@@ -289,11 +293,42 @@ class _LibraryMangaScreenState extends State<LibraryMangaScreen> {
             );
           },
           error: state.error,
-          isLoading: state.isLoading,
+          isLoading: state.isLoading || state.isLoadingDownloads,
           hasNext: false,
           data: state.filteredMangas,
+          emptyText: state.hasNoDownloads
+              ? 'No downloaded titles\n'
+                    'Turn off Downloaded Only in More to see all titles.'
+              : 'Empty Data',
+        );
+        if (!state.isDownloadedOnly) return grid;
+
+        return Column(
+          children: [
+            _downloadedOnlyLine(context: context),
+            Expanded(child: grid),
+          ],
         );
       },
+    );
+  }
+
+  /// Says why titles are missing while Downloaded Only is on (#329).
+  Widget _downloadedOnlyLine({required BuildContext context}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off, size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Downloaded only',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

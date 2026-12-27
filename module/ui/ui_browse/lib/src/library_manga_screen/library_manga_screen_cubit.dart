@@ -3,6 +3,7 @@ import 'package:core_network/core_network.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/foundation.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:safe_bloc/safe_bloc.dart';
 
 import '../util/library_failure.dart';
@@ -28,9 +29,15 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
     required this._getMangaFromUrlUseCase,
     required this._addToLibraryUseCase,
     required ListenSourcesUseCase listenSourcesUseCase,
+    required ListenSettingDownloadedOnlyUseCase
+    listenSettingDownloadedOnlyUseCase,
+    required ListenDownloadedMangaUseCase listenDownloadedMangaUseCase,
   })  : super(
           initialState.copyWith(
             sources: listenSourcesUseCase.sourceStateStream.valueOrNull ?? const [],
+            isDownloadedOnly: listenSettingDownloadedOnlyUseCase
+                .downloadedOnlyState
+                .valueOrNull,
           ),
         ) {
     addSubscription(
@@ -48,10 +55,31 @@ class LibraryMangaScreenCubit extends Cubit<LibraryMangaScreenState>
         (sources) => emit(state.copyWith(sources: sources)),
       ),
     );
+    // The downloaded titles are read only while the setting is on (#329).
+    addSubscription(
+      listenSettingDownloadedOnlyUseCase.downloadedOnlyState
+          .distinct()
+          .switchMap<(bool, Set<String>?)>(
+            (isOn) => isOn
+                ? listenDownloadedMangaUseCase
+                      .execute()
+                      .map<(bool, Set<String>?)>((ids) => (true, ids))
+                      .startWith((true, null))
+                : Stream.value((false, null)),
+          )
+          .listen(_updateDownloadedOnly),
+    );
   }
 
   void _updateLibraryState(List<Manga> libraryState) async {
     emit(state.copyWith(mangas: libraryState));
+  }
+
+  void _updateDownloadedOnly((bool, Set<String>?) value) {
+    final (isOn, ids) = value;
+    emit(
+      state.copyWith(isDownloadedOnly: isOn, downloadedMangaIds: () => ids),
+    );
   }
 
   void _updatePrefetchState(Set<String> prefetchedMangaIds) {

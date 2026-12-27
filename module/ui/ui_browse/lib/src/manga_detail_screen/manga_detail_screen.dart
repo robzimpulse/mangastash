@@ -655,7 +655,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               prev.hasNextPageChapter != curr.hasNextPageChapter,
               prev.prefetchedChapterIds != curr.prefetchedChapterIds,
               prev.downloadingChapterIds != curr.downloadingChapterIds,
-              prev.downloadedChapterIds != curr.downloadedChapterIds,
+              prev.downloadedChapters != curr.downloadedChapters,
               prev.config != curr.config,
               prev.isPrefetchingAll != curr.isPrefetchingAll,
               // Issue #206: movedHost derives from manga, so the chapter tab
@@ -671,6 +671,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
             // view is painted behind the collapsing app bar and never seen.
             // Refresh stays wired: the gated use cases make it a no-op.
             final movedHost = state.movedHost;
+            // Downloaded chapters come from the database, so the state of the
+            // source does not matter for them (#329).
+            final showsDownloads = state.showsDownloads;
+            final downloadedChapterIds = state.downloadedChapterIds;
             return ListWidget(
               itemBuilder: (context, data) {
                 return ChapterTileWidget.chapter(
@@ -686,7 +690,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                   isPrefetching:
                       state.prefetchedChapterIds.contains(data.id) ||
                       state.downloadingChapterIds.contains(data.id),
-                  isDownloaded: state.downloadedChapterIds.contains(data.id),
+                  isDownloaded: downloadedChapterIds.contains(data.id),
                   lastReadAt: data.lastReadAt,
                 );
               },
@@ -698,7 +702,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                       sourceName: state.source?.name ?? '',
                       host: movedHost,
                     ),
-              onLoadNextPage: () => _cubit(context)?.nextChapter(),
+              onLoadNextPage: showsDownloads
+                  ? null
+                  : () => _cubit(context)?.nextChapter(),
               onRefresh: () async {
                 await _cubit(context)?.initChapter(refresh: true);
               },
@@ -712,11 +718,15 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               },
               onTapPrefetch: () => _cubit(context)?.prefetch(),
               isPrefetchingAll: state.isPrefetchingAll,
-              error: state.errorChapters,
-              isLoading: state.isLoadingChapters || state.isLoadingManga,
-              hasNext: state.hasNextPageChapter,
+              error: showsDownloads ? null : state.errorChapters,
+              isLoading: showsDownloads
+                  ? state.downloadedChapters == null
+                  : state.isLoadingChapters || state.isLoadingManga,
+              hasNext: !showsDownloads && state.hasNextPageChapter,
               data: state.filtered,
-              total: state.totalChapter ?? 0,
+              total: showsDownloads
+                  ? downloadedChapterIds.length
+                  : state.totalChapter ?? 0,
             );
           },
         ),

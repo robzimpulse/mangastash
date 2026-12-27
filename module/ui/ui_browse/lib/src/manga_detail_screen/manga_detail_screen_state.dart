@@ -7,7 +7,7 @@ import 'package:ui_common/ui_common.dart';
 
 import '../util/library_failure.dart';
 
-class MangaDetailScreenState extends Equatable {
+class MangaDetailScreenState extends Equatable with SortChaptersMixin {
   final bool isLoadingManga;
   final Exception? errorManga;
   final String? mangaId;
@@ -37,7 +37,18 @@ class MangaDetailScreenState extends Equatable {
   final Set<String> downloadingChapterIds;
   final Set<String> prefetchedMangaIds;
   final Map<String, Chapter> histories;
-  final Set<String> downloadedChapterIds;
+
+  /// The chapters whose pages are all in the image storage, from the database.
+  /// Null until they are loaded.
+  final List<Chapter>? downloadedChapters;
+
+  Set<String> get downloadedChapterIds {
+    return {for (final chapter in downloadedChapters ?? <Chapter>[]) ?chapter.id};
+  }
+
+  /// True while the list shows only downloaded chapters. It then comes from
+  /// [downloadedChapters] and needs no connection (#329).
+  bool get showsDownloads => config.downloaded == true;
 
   /// Manga ids whose library toggle is currently executing (issue #127) —
   /// a repeat tap for an id in here must be a no-op (see
@@ -67,10 +78,34 @@ class MangaDetailScreenState extends Equatable {
   String? get movedHost =>
       source?.name.let(Sources.fromName)?.movedHostOf(manga?.webUrl);
 
+  /// The sort order of [config], as the chapter requests need it.
+  Map<ChapterOrders, OrderDirections> get chapterOrders {
+    final option = switch (config.sortOption) {
+      ChapterSortOptionEnum.chapterNumber => ChapterOrders.chapter,
+      ChapterSortOptionEnum.uploadDate => ChapterOrders.readableAt,
+    };
+
+    final direction = switch (config.sortOrder) {
+      ChapterSortOrderEnum.asc => OrderDirections.ascending,
+      ChapterSortOrderEnum.desc => OrderDirections.descending,
+    };
+
+    return {option: direction};
+  }
+
   List<Chapter> get filtered {
     final List<Chapter> result = [];
+    final downloadedChapterIds = this.downloadedChapterIds;
+    final candidates = showsDownloads
+        ? sortChapters(
+            chapters: downloadedChapters ?? const [],
+            // Not the orders of `chapterParameter`: they are set only after the
+            // title details have loaded.
+            parameter: SearchChapterParameter(orders: chapterOrders),
+          )
+        : chapters;
 
-    for (final chapter in chapters) {
+    for (final chapter in candidates) {
       final history = histories[chapter.id];
       final data = history ?? chapter;
 
@@ -131,7 +166,7 @@ class MangaDetailScreenState extends Equatable {
     this.similarManga = const [],
     this.sourceUrlSimilarManga,
     this.similarMangaParameter,
-    this.downloadedChapterIds = const {},
+    this.downloadedChapters,
     this.pendingLibraryMangaIds = const {},
     this.libraryFailure,
     this.isPrefetchingAll = false,
@@ -165,7 +200,7 @@ class MangaDetailScreenState extends Equatable {
     similarManga,
     sourceUrlSimilarManga,
     similarMangaParameter,
-    downloadedChapterIds,
+    downloadedChapters,
     pendingLibraryMangaIds,
     libraryFailure,
     isPrefetchingAll,
@@ -199,7 +234,7 @@ class MangaDetailScreenState extends Equatable {
     List<Manga>? similarManga,
     ValueGetter<String?>? sourceUrlSimilarManga,
     SearchMangaParameter? similarMangaParameter,
-    Set<String>? downloadedChapterIds,
+    List<Chapter>? downloadedChapters,
     Set<String>? pendingLibraryMangaIds,
     ValueGetter<LibraryFailure?>? libraryFailure,
     bool? isPrefetchingAll,
@@ -244,7 +279,7 @@ class MangaDetailScreenState extends Equatable {
           sourceUrlSimilarManga != null
               ? sourceUrlSimilarManga()
               : this.sourceUrlSimilarManga,
-      downloadedChapterIds: downloadedChapterIds ?? this.downloadedChapterIds,
+      downloadedChapters: downloadedChapters ?? this.downloadedChapters,
       pendingLibraryMangaIds:
           pendingLibraryMangaIds ?? this.pendingLibraryMangaIds,
       libraryFailure:

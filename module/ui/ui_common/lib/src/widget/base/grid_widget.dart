@@ -39,6 +39,7 @@ class GridWidget<T> extends StatefulWidget {
     this.isLoading = false,
     this.hasNext = false,
     this.data = const [],
+    this.emptyText = 'Empty Data',
   });
 
   final PageStorageKey<String>? pageStorageKey;
@@ -62,6 +63,9 @@ class GridWidget<T> extends StatefulWidget {
   final bool hasNext;
 
   final List<T> data;
+
+  /// Shown when there are no items and no error.
+  final String emptyText;
 
   @override
   State<GridWidget<T>> createState() => _GridWidgetState<T>();
@@ -156,7 +160,7 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
                             style: Theme.of(context).textTheme.displayMedium,
                           ),
                           Text(
-                            'Empty Data',
+                            widget.emptyText,
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyLarge,
                           ),

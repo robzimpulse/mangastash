@@ -56,6 +56,9 @@ void main() {
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       downloadUseCase: mockDownloadUseCase(),
       listenSourcesUseCase: mockListenSourcesUseCase(),
+      listenSettingDownloadedOnlyUseCase:
+          mockListenSettingDownloadedOnlyUseCase(),
+      listenDownloadedMangaUseCase: mockListenDownloadedMangaUseCase(),
     );
     addTearDown(cubit.close);
   });
@@ -206,6 +209,7 @@ void main() {
       final subscription = cubit.stream
           .map((e) => e.libraryFailure)
           .distinct()
+          .skipWhile((failure) => failure == null)
           .listen(failures.add);
       addTearDown(subscription.cancel);
 
@@ -213,7 +217,7 @@ void main() {
       await cubit.remove(manga: manga);
       await pumpEventQueue();
 
-      expect(failures, [null, failedRemove, null, failedRemove]);
+      expect(failures, [failedRemove, null, failedRemove]);
     });
 
     test('a failed write after a good url is a library failure', () async {
@@ -320,6 +324,9 @@ void main() {
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         downloadUseCase: mockDownloadUseCase(),
         listenSourcesUseCase: mockListenSourcesUseCase(),
+        listenSettingDownloadedOnlyUseCase:
+            mockListenSettingDownloadedOnlyUseCase(),
+        listenDownloadedMangaUseCase: mockListenDownloadedMangaUseCase(),
       );
       addTearDown(cubit.close);
 
@@ -362,6 +369,9 @@ void main() {
         prefetchChapterUseCase: prefetchChapterUseCase,
         downloadUseCase: mockDownloadUseCase(),
         listenSourcesUseCase: mockListenSourcesUseCase(),
+        listenSettingDownloadedOnlyUseCase:
+            mockListenSettingDownloadedOnlyUseCase(),
+        listenDownloadedMangaUseCase: mockListenDownloadedMangaUseCase(),
       );
       addTearDown(cubit.close);
 
@@ -408,6 +418,9 @@ void main() {
         prefetchChapterUseCase: prefetchChapterUseCase,
         downloadUseCase: downloadUseCase,
         listenSourcesUseCase: mockListenSourcesUseCase(),
+        listenSettingDownloadedOnlyUseCase:
+            mockListenSettingDownloadedOnlyUseCase(),
+        listenDownloadedMangaUseCase: mockListenDownloadedMangaUseCase(),
       );
     }
 
@@ -497,6 +510,86 @@ void main() {
       );
       downloadVerification.called(1);
       expect(downloadVerification.captured, ['m-1']);
+    });
+  });
+
+  group('Downloaded Only (#329)', () {
+    const mangas = [
+      Manga(id: 'm-1', title: 'Solo Leveling'),
+      Manga(id: 'm-2', title: 'Berserk'),
+    ];
+    late BehaviorSubject<bool> setting;
+    late StreamController<Set<String>> ids;
+    late MockListenDownloadedMangaUseCase listenDownloadedManga;
+
+    LibraryMangaScreenCubit buildCubit({required bool isOn}) {
+      setting = BehaviorSubject.seeded(isOn);
+      ids = StreamController<Set<String>>();
+      listenDownloadedManga = mockListenDownloadedMangaUseCase(ids.stream);
+      final result = LibraryMangaScreenCubit(
+        initialState: const LibraryMangaScreenState(mangas: mangas),
+        getMangaFromUrlUseCase: MockGetMangaFromUrlUseCase(),
+        addToLibraryUseCase: MockAddToLibraryUseCase(),
+        listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+        listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+        removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+        prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
+        listenSourcesUseCase: mockListenSourcesUseCase(),
+        listenSettingDownloadedOnlyUseCase:
+            mockListenSettingDownloadedOnlyUseCase(setting),
+        listenDownloadedMangaUseCase: listenDownloadedManga,
+      );
+      addTearDown(result.close);
+      return result;
+    }
+
+    List<String?> shown(LibraryMangaScreenCubit cubit) {
+      return [for (final manga in cubit.state.filteredMangas) manga.id];
+    }
+
+    test('off shows all titles and does not read the downloads', () async {
+      final cubit = buildCubit(isOn: false);
+      await pumpEventQueue();
+
+      expect(shown(cubit), ['m-1', 'm-2']);
+      verifyNever(() => listenDownloadedManga.execute());
+    });
+
+    test('on shows the downloaded titles and follows the downloads', () async {
+      final cubit = buildCubit(isOn: true);
+      ids.add({'m-1'});
+      await pumpEventQueue();
+      expect(shown(cubit), ['m-1']);
+
+      ids.add({'m-1', 'm-2'});
+      await pumpEventQueue();
+      expect(shown(cubit), ['m-1', 'm-2']);
+
+      ids.add({'m-1'});
+      setting.add(false);
+      await pumpEventQueue();
+      expect(shown(cubit), ['m-1', 'm-2']);
+      expect(ids.hasListener, isFalse);
+    });
+
+    test('turned on, it loads until the downloads are known', () async {
+      final cubit = buildCubit(isOn: false);
+      await pumpEventQueue();
+
+      setting.add(true);
+      await pumpEventQueue();
+
+      expect(cubit.state.isLoadingDownloads, isTrue);
+      expect(shown(cubit), isEmpty);
+    });
+
+    test('on is known before the first event', () {
+      final cubit = buildCubit(isOn: true);
+
+      expect(cubit.state.isDownloadedOnly, isTrue);
+      expect(cubit.state.isLoadingDownloads, isTrue);
     });
   });
 }
