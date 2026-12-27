@@ -236,11 +236,18 @@ class JobManager
     // a download is already complete (#321).
     if (await _chapterDao.isDownloaded(chapterId: chapterId)) return;
 
+    // The same for a chapter that is downloaded in part: Manga Dex can give
+    // other addresses each time, and the saved pages would not match (#321).
+    final keepsAddresses =
+        !download &&
+        (await _chapterDao.hasStoredPage(chapterId: chapterId) ||
+            await _jobDao.hasImageDownload(chapterId: chapterId));
+
     final result = await _getChapterUseCase().execute(
       source: source,
       mangaId: mangaId,
       chapterId: chapterId,
-      useCache: false,
+      useCache: keepsAddresses,
     );
 
     if (result is Error<Chapter>) {

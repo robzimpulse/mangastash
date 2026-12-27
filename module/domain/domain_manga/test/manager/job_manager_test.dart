@@ -802,6 +802,52 @@ void main() {
       expect(await db.select(db.jobTables).get(), isEmpty);
     });
 
+    /// How the last job asked for the chapter: true keeps the page addresses.
+    bool usedCache() {
+      return verify(
+            () => getChapterUseCase.execute(
+              source: any(named: 'source'),
+              mangaId: any(named: 'mangaId'),
+              chapterId: any(named: 'chapterId'),
+              useCache: captureAny(named: 'useCache'),
+            ),
+          ).captured.single
+          as bool;
+    }
+
+    test('a prefetch keeps the addresses of a stored page', () async {
+      await store('u1');
+
+      manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      expect(usedCache(), isTrue);
+
+      manager.downloadChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      expect(usedCache(), isFalse);
+    });
+
+    test('a prefetch keeps the addresses of waiting downloads', () async {
+      final saving = Completer<void>();
+      when(() => imagesCacheManager.save('u1')).thenAnswer((_) => saving.future);
+
+      manager.downloadChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      expect(usedCache(), isFalse);
+
+      manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      saving.complete();
+      await drain();
+      expect(usedCache(), isTrue);
+    });
+
+    test('a prefetch of another chapter loads new addresses', () async {
+      manager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      expect(usedCache(), isFalse);
+    });
+
     test('one chapter is complete before the next starts', () async {
       final calls = <String>[];
       await chapterDao.adds(values: {

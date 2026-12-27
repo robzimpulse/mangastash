@@ -423,15 +423,42 @@ void main() {
       expect(await (await fileDao.file(stored.single)).exists(), isTrue);
     });
 
-    test('removeFile drops the stored page', () async {
+    test('refresh replaces a damaged stored page', () async {
       await storageManager.save(url);
+      final damaged = await fileDao.file((await rows()).single);
+      await damaged.writeAsBytes([0]);
 
-      await storageManager.removeFile(url);
+      await storageManager.refresh(url);
+
+      final stored = await rows();
+      expect(stored, hasLength(1));
+      expect(
+        await (await fileDao.file(stored.single)).readAsBytes(),
+        base64.decode(_pngBase64),
+      );
+      expect(await root.childDirectory('file').list().length, 1);
+      expect(await storageManager.getFileFromCache(url), isNull);
+    });
+
+    test('refresh keeps the stored page without a connection', () async {
+      await storageManager.save(url);
+      when(
+        () => service.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer((_) async => throw Exception('offline'));
+
+      await expectLater(storageManager.refresh(url), throwsException);
+
+      expect(await (await fileDao.file((await rows()).single)).exists(), isTrue);
+    });
+
+    test('refresh does not store a page that was only cached', () async {
+      await storageManager.getSingleFile(url);
+
+      await storageManager.refresh(url);
 
       expect(await rows(), isEmpty);
-      expect(await root.childDirectory('file').list().toList(), isEmpty);
-      await storageManager.getSingleFile(url);
-      expect(service.calls, 2);
+      expect(await storageManager.getFileFromCache(url), isNull);
+      expect(service.calls, 1);
     });
   });
 }

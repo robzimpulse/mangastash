@@ -975,6 +975,15 @@ void main() {
       expect(await dao.isDownloaded(chapterId: 'c-1'), isTrue);
     });
 
+    test('hasStoredPage needs one page of the chapter', () async {
+      await store('other');
+      expect(await dao.hasStoredPage(chapterId: 'c-1'), isFalse);
+
+      await store('u1');
+      await store('u2');
+      expect(await dao.hasStoredPage(chapterId: 'c-1'), isTrue);
+    });
+
     test('a repeated page address counts for both pages', () async {
       await dao.adds(values: {
         const ChapterTablesCompanion(

@@ -96,6 +96,21 @@ void main() {
       expect(pending, isTrue);
     });
 
+    test('a mark used up by another tab is set again (#321)', () async {
+      when(() => database.restore(data: any(named: 'data'))).thenAnswer((
+        _,
+      ) async {
+        storage.values.remove(_pendingKey);
+      });
+
+      await RestoreDatabaseUseCase(
+        database: database,
+        storage: storage,
+      ).execute(data: Uint8List(1));
+
+      expect(storage.values[_pendingKey], isTrue);
+    });
+
     test('restore propagates failures', () async {
       when(
         () => database.restore(data: any(named: 'data')),

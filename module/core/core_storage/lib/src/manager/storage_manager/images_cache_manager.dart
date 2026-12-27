@@ -112,17 +112,25 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
     await super.removeFile(url);
   }
 
-  /// Removes both the stored copy and the cache copy of [key].
-  @override
-  Future<void> removeFile(String key) async {
-    final rows = await _fileDao.remove(webUrls: [key]);
+  /// Drops the cache copy of [url], so that the next load gets a new one: the
+  /// copy can be damaged.
+  ///
+  /// A page of a downloaded chapter stays in the image storage (#321): its
+  /// stored copy is replaced only after a new one is loaded. Without a
+  /// connection this throws and keeps the stored copy.
+  Future<void> refresh(String url) async {
+    await super.removeFile(url);
+    final rows = await _fileDao.search(webUrls: [url]);
+    if (rows.isEmpty) return;
+
+    final file = await super.getSingleFile(url);
+    await _fileDao.addFromFile(webUrl: url, file: file);
     for (final row in rows) {
-      final file = await _fileDao.file(row, checkFile: false);
       try {
-        await file.delete();
+        await (await _fileDao.file(row, checkFile: false)).delete();
       } on FileSystemException catch (_) {}
     }
-    await super.removeFile(key);
+    await super.removeFile(url);
   }
 
   @override

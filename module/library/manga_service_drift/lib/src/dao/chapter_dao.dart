@@ -518,6 +518,20 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     return row != null;
   }
 
+  /// True when at least one page of [chapterId] is in the image storage.
+  Future<bool> hasStoredPage({required String chapterId}) async {
+    final query =
+        select(imageTables).join([
+            innerJoin(
+              fileTables,
+              fileTables.webUrl.equalsExp(imageTables.webUrl),
+            ),
+          ])
+          ..where(imageTables.chapterId.equals(chapterId))
+          ..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
+
   Stream<List<ChapterDrift>> listenDownloadedChapterId({
     required String mangaId,
   }) {

@@ -35,6 +35,9 @@ class RestoreDatabaseUseCase {
       // Before the restore: the app can be closed directly after it.
       await _storage.setBool(SyncImageStorageUseCase.pendingKey, true);
       await _database.restore(data: data);
+      // On web, another tab that starts during the restore uses up the first
+      // mark, for the old database.
+      await _storage.setBool(SyncImageStorageUseCase.pendingKey, true);
     } catch (_) {
       _isRunning = false;
       rethrow;

@@ -154,6 +154,18 @@ class JobDao extends DatabaseAccessor<AppDatabase> with _$JobDaoMixin {
     });
   }
 
+  /// True while pages of [chapterId] wait to be downloaded.
+  Future<bool> hasImageDownload({required String chapterId}) async {
+    final selector = _selector
+      ..where(
+        (f) =>
+            f.type.equals(JobTypeEnum.downloadImage.name) &
+            f.chapterId.equals(chapterId),
+      )
+      ..limit(1);
+    return await selector.getSingleOrNull() != null;
+  }
+
   String? _read(Value<String?> field) => field.present ? field.value : null;
 
   Expression<bool> _nullableEquals(Column<String> column, String? value) {
