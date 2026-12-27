@@ -63,4 +63,12 @@ void main() {
       TargetPlatform.linux,
     }),
   );
+
+  testWidgets('no General row', (tester) async {
+    await pumpScreen(tester);
+
+    expect(find.widgetWithText(ListTile, 'General'), findsNothing);
+    expect(find.text('App Language, Notifications'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Appearance'), findsOneWidget);
+  });
 }
