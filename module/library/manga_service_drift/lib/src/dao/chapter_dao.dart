@@ -532,6 +532,20 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     return await query.getSingleOrNull() != null;
   }
 
+  /// The ids of the titles that have at least one downloaded chapter (#329).
+  Stream<Set<String>> get downloadedMangaIds {
+    final query = selectOnly(chapterTables, distinct: true)
+      ..addColumns([chapterTables.mangaId])
+      ..where(
+        chapterTables.mangaId.isNotNull() &
+            chapterTables.id.isInQuery(_downloadedChapterIdsQuery()),
+      );
+
+    return query.watch().map(
+      (rows) => {for (final row in rows) ?row.read(chapterTables.mangaId)},
+    );
+  }
+
   Stream<List<ChapterDrift>> listenDownloadedChapterId({
     required String mangaId,
   }) {

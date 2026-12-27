@@ -39,4 +39,37 @@ void main() {
 
     expect(state.filteredMangas, hasLength(2));
   });
+
+  test('search and Downloaded Only both apply (#329)', () {
+    const state = LibraryMangaScreenState(
+      mangas: [
+        ...mangas,
+        Manga(id: '3', title: 'Solo Max'),
+      ],
+      isSearchActive: true,
+      mangaTitle: 'solo',
+      isDownloadedOnly: true,
+      downloadedMangaIds: {'1', '2'},
+    );
+
+    expect(state.filteredMangas.map((manga) => manga.id), ['1']);
+    expect(state.hasNoDownloads, isFalse);
+  });
+
+  test('Downloaded Only loads until the downloads are known (#329)', () {
+    const loading = LibraryMangaScreenState(
+      mangas: mangas,
+      isDownloadedOnly: true,
+    );
+    const loaded = LibraryMangaScreenState(
+      mangas: mangas,
+      isDownloadedOnly: true,
+      downloadedMangaIds: {},
+    );
+
+    expect(loading.isLoadingDownloads, isTrue);
+    expect(loaded.isLoadingDownloads, isFalse);
+    expect(loaded.hasNoDownloads, isTrue);
+    expect(const LibraryMangaScreenState().isLoadingDownloads, isFalse);
+  });
 }

@@ -41,6 +41,7 @@ import 'use_case/download/download_use_case.dart';
 import 'use_case/history/listen_read_history_use_case.dart';
 import 'use_case/history/listen_unread_history_use_case.dart';
 import 'use_case/library/add_to_library_use_case.dart';
+import 'use_case/library/listen_downloaded_manga_use_case.dart';
 import 'use_case/library/listen_library_update_use_case.dart';
 import 'use_case/library/listen_manga_from_library_use_case.dart';
 import 'use_case/library/remove_from_library_use_case.dart';
@@ -305,6 +306,9 @@ class DomainMangaRegistrar extends Registrar {
 
     locator.registerFactory(
       () => ListenDownloadedChapterUseCase(chapterDao: locator()),
+    );
+    locator.registerFactory(
+      () => ListenDownloadedMangaUseCase(chapterDao: locator()),
     );
 
     locator.registerLazySingleton(

@@ -134,6 +134,32 @@ MockDownloadUseCase mockDownloadUseCase() {
   return mock;
 }
 
+class MockListenSettingDownloadedOnlyUseCase extends Mock
+    implements ListenSettingDownloadedOnlyUseCase {}
+
+/// Stubbed [ListenSettingDownloadedOnlyUseCase]; the setting is off, or
+/// follows [state].
+MockListenSettingDownloadedOnlyUseCase mockListenSettingDownloadedOnlyUseCase([
+  BehaviorSubject<bool>? state,
+]) {
+  final mock = MockListenSettingDownloadedOnlyUseCase();
+  final subject = state ?? BehaviorSubject.seeded(false);
+  when(() => mock.downloadedOnlyState).thenAnswer((_) => subject);
+  return mock;
+}
+
+class MockListenDownloadedMangaUseCase extends Mock
+    implements ListenDownloadedMangaUseCase {}
+
+/// Stubbed [ListenDownloadedMangaUseCase] that reports [ids], or nothing.
+MockListenDownloadedMangaUseCase mockListenDownloadedMangaUseCase([
+  Stream<Set<String>> ids = const Stream.empty(),
+]) {
+  final mock = MockListenDownloadedMangaUseCase();
+  when(() => mock.execute()).thenAnswer((_) => ids);
+  return mock;
+}
+
 class MockAddToLibraryUseCase extends Mock implements AddToLibraryUseCase {}
 
 class MockRemoveFromLibraryUseCase extends Mock

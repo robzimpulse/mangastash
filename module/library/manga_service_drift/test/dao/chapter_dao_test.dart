@@ -998,6 +998,44 @@ void main() {
       expect(await dao.isDownloaded(chapterId: 'c-2'), isTrue);
     });
 
+    test('downloadedMangaIds holds titles with one complete chapter (#329)', () async {
+      await db.mangaDao.adds(values: {
+        const MangaTablesCompanion(
+          id: Value('manga_id_3'),
+          title: Value('manga_id_3'),
+        ): const [],
+      });
+      await dao.adds(values: {
+        const ChapterTablesCompanion(
+          id: Value('c-1b'),
+          mangaId: Value('manga_id_1'),
+          chapter: Value('1.5'),
+        ): ['v1'],
+        const ChapterTablesCompanion(
+          id: Value('c-2'),
+          mangaId: Value('manga_id_new'),
+          chapter: Value('2'),
+        ): ['w1', 'w2'],
+        const ChapterTablesCompanion(
+          id: Value('c-3'),
+          mangaId: Value('manga_id_3'),
+          chapter: Value('3'),
+        ): [],
+      });
+      for (final url in ['u1', 'u2', 'w1']) {
+        await store(url);
+      }
+      final ids = <Set<String>>[];
+      final subscription = dao.downloadedMangaIds.listen(ids.add);
+      addTearDown(() => subscription.cancel());
+      await pumpEventQueue();
+      expect(ids.last, {'manga_id_1'});
+
+      await store('w2');
+      await pumpEventQueue();
+      expect(ids.last, {'manga_id_1', 'manga_id_new'});
+    });
+
     test('listenDownloadedChapterId reports a chapter after its last page is stored', () async {
       final ids = <List<String>>[];
       final subscription = dao

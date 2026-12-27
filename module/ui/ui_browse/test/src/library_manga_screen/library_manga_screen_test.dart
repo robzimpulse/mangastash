@@ -8,6 +8,7 @@ import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/testing.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
@@ -57,6 +58,9 @@ void main() {
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       downloadUseCase: mockDownloadUseCase(),
       listenSourcesUseCase: mockListenSourcesUseCase(),
+      listenSettingDownloadedOnlyUseCase:
+          mockListenSettingDownloadedOnlyUseCase(),
+      listenDownloadedMangaUseCase: mockListenDownloadedMangaUseCase(),
     );
     addTearDown(cubit.close);
   });
@@ -115,6 +119,102 @@ void main() {
       find.textContaining('Failed to add manga: network failed'),
       findsOneWidget,
     );
+  });
+
+  group('Downloaded Only (#329)', () {
+    const emptyText =
+        'No downloaded titles\n'
+        'Turn off Downloaded Only in More to see all titles.';
+
+    Future<void> show(
+      WidgetTester tester, {
+      required bool isOn,
+      Set<String>? ids,
+      String? search,
+    }) async {
+      await pumpScreen(tester);
+      cubit.emit(
+        cubit.state.copyWith(
+          mangas: const [
+            Manga(id: 'm-1', title: 'Solo Leveling'),
+            Manga(id: 'm-2', title: 'Berserk'),
+          ],
+          isDownloadedOnly: isOn,
+          downloadedMangaIds: () => ids,
+          isSearchActive: search != null,
+          mangaTitle: () => search,
+        ),
+      );
+      await pumpFrames(tester);
+    }
+
+    testWidgets('on shows a line and the downloaded titles', (tester) async {
+      await show(tester, isOn: true, ids: {'m-1'});
+
+      expect(find.text('Downloaded only'), findsOneWidget);
+      expect(find.text('Solo Leveling'), findsOneWidget);
+      expect(find.text('Berserk'), findsNothing);
+    });
+
+    testWidgets('off shows no line and all titles', (tester) async {
+      await show(tester, isOn: false);
+
+      expect(find.text('Downloaded only'), findsNothing);
+      expect(find.text('Solo Leveling'), findsOneWidget);
+      expect(find.text('Berserk'), findsOneWidget);
+    });
+
+    testWidgets('no downloads explains the empty library', (tester) async {
+      await show(tester, isOn: true, ids: {});
+
+      expect(find.text(emptyText), findsOneWidget);
+      expect(find.text('Empty Data'), findsNothing);
+    });
+
+    testWidgets('downloads that are not loaded do not look empty', (
+      tester,
+    ) async {
+      await show(tester, isOn: true);
+
+      expect(find.text(emptyText), findsNothing);
+      expect(find.byType(MangaItemWidget), findsNothing);
+      expect(find.byType(ShimmerLoading), findsWidgets);
+    });
+
+    testWidgets('a search without a match keeps the usual text', (
+      tester,
+    ) async {
+      await show(tester, isOn: true, ids: {'m-1'}, search: 'zzz');
+
+      expect(find.text('Empty Data'), findsOneWidget);
+      expect(find.text(emptyText), findsNothing);
+    });
+
+    testWidgets('large text fits on a small screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 3.12;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await show(tester, isOn: true, ids: {});
+
+      expect(tester.takeException(), isNull);
+      for (final text in ['Downloaded only', emptyText]) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text(text),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(
+          paragraph.size.height,
+          greaterThanOrEqualTo(
+            paragraph.getMaxIntrinsicHeight(paragraph.size.width),
+          ),
+        );
+      }
+    });
   });
 
   testWidgets('a failed remove shows a message (#286)', (tester) async {
