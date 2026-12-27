@@ -1,19 +1,22 @@
-// JobManager: drains the persistent prefetch job queue (JobDao) one job at a
-// time — manga details, a chapter's images, a manga's full chapter list, or a
-// single image — resolving each job's source by name through SourceRegistry
-// (issue #115; a job whose source no longer exists fails and is dropped).
+// JobManager: drains the persistent prefetch and download job queue (JobDao)
+// one job at a time — manga details, a chapter's images, a manga's full chapter
+// list, or a single image — resolving each job's source by name through
+// SourceRegistry (issue #115; a job whose source no longer exists fails and is
+// dropped). Download jobs save pages in `file_tables` through
+// `ImagesCacheManager.save`; prefetch jobs only fill the cache (issue #321).
 //
 // Each job runs once: the queue head is followed by id, so a change to the
 // head's manga or chapter rows does not start it again (issue #265). JobDao
-// puts reader jobs (a chapter, its images) before library jobs; one that comes
-// in while another job runs waits for the end of that job (issue #299).
+// puts reader jobs first, then downloads (images before chapters/titles), then
+// the other jobs; one that comes in while another job runs waits for the end
+// of that job (issue #299).
 //
 // A finished chapter list is recorded as the last check of its library title;
 // LibraryUpdateManager reads that time (issue #299).
 //
 // Usage: resolved from the locator as PrefetchMangaUseCase,
-// PrefetchChapterUseCase, ListenPrefetchUseCase, ListenJobUseCase and
-// CancelJobUseCase; `dispose()` on teardown.
+// PrefetchChapterUseCase, DownloadUseCase, ListenPrefetchUseCase,
+// ListenJobUseCase and CancelJobUseCase; `dispose()` on teardown.
 import 'dart:async';
 
 import 'package:core_analytics/core_analytics.dart';
@@ -30,6 +33,7 @@ import 'package:uuid/uuid.dart';
 import '../use_case/cancel_job_use_case.dart';
 import '../use_case/chapter/get_all_chapter_use_case.dart';
 import '../use_case/chapter/get_chapter_use_case.dart';
+import '../use_case/download/download_use_case.dart';
 import '../use_case/manga/get_manga_use_case.dart';
 import '../use_case/parameter/listen_search_parameter_use_case.dart';
 import '../use_case/prefetch/listen_job_use_case.dart';
@@ -43,6 +47,7 @@ class JobManager
     implements
         PrefetchMangaUseCase,
         PrefetchChapterUseCase,
+        DownloadUseCase,
         ListenPrefetchUseCase,
         CancelJobUseCase,
         ListenJobUseCase {
@@ -56,6 +61,7 @@ class JobManager
   final ImagesCacheManager _manager;
   final JobDao _jobDao;
   final LibraryDao _libraryDao;
+  final ChapterDao _chapterDao;
   final LogBox _log;
 
   final Map<String, Future> _ongoingFuture = {};
@@ -70,6 +76,7 @@ class JobManager
     required this._log,
     required this._jobDao,
     required this._libraryDao,
+    required this._chapterDao,
     required this._manager,
     required this._listenSearchParameterUseCase,
     required this._registry,
@@ -147,9 +154,15 @@ class JobManager
         case JobTypeEnum.prefetchChapters:
           await _fetchAllChapter(job);
         case JobTypeEnum.prefetchChapter:
-          await _fetchChapter(job);
+          await _fetchChapter(job, download: false);
         case JobTypeEnum.prefetchImage:
-          await _fetchImage(job);
+          await _fetchImage(job, download: false);
+        case JobTypeEnum.downloadChapters:
+          await _downloadAllChapter(job);
+        case JobTypeEnum.downloadChapter:
+          await _fetchChapter(job, download: true);
+        case JobTypeEnum.downloadImage:
+          await _fetchImage(job, download: true);
       }
 
       _log.log(
@@ -210,7 +223,7 @@ class JobManager
     }
   }
 
-  Future<void> _fetchChapter(JobModel job) async {
+  Future<void> _fetchChapter(JobModel job, {required bool download}) async {
     final mangaId = job.manga?.id;
     final chapterId = job.chapter?.id;
     final source = job.manga?.source?.let(_registry.fromName);
@@ -218,6 +231,10 @@ class JobManager
     if (mangaId == null || chapterId == null || source == null) {
       throw Exception('No Manga ID or Chapter ID or Source');
     }
+
+    // A prefetch must not replace the page addresses of a downloaded chapter;
+    // a download is already complete (#321).
+    if (await _chapterDao.isDownloaded(chapterId: chapterId)) return;
 
     final result = await _getChapterUseCase().execute(
       source: source,
@@ -231,16 +248,54 @@ class JobManager
     }
 
     if (result is Success<Chapter>) {
+      final imageType = download
+          ? JobTypeEnum.downloadImage
+          : JobTypeEnum.prefetchImage;
       for (final image in result.data.images ?? <String>[]) {
         await _jobDao.add(
           JobTablesCompanion.insert(
             mangaId: Value(mangaId),
             chapterId: Value(chapterId),
             imageUrl: Value(image),
-            type: JobTypeEnum.prefetchImage,
+            type: imageType,
           ),
         );
       }
+    }
+  }
+
+  Future<void> _downloadAllChapter(JobModel job) async {
+    final mangaId = job.manga?.id;
+    final source = job.manga?.source?.let(_registry.fromName);
+
+    if (mangaId == null || source == null) {
+      throw Exception('No Manga ID or Source');
+    }
+
+    final stream = _listenSearchParameterUseCase.searchParameterState;
+    final parameter =
+        stream.valueOrNull?.let(SearchChapterParameter.from) ??
+        const SearchChapterParameter();
+    final chapters = await _getAllChapterUseCase().execute(
+      source: source,
+      mangaId: mangaId,
+      parameter: parameter.copyWith(
+        limit: 20,
+        offset: 0,
+        page: 1,
+        orders: {ChapterOrders.chapter: OrderDirections.ascending},
+      ),
+      useCache: false,
+    );
+    // The job itself skips chapters that are downloaded or already queued.
+    for (final chapter in chapters) {
+      final chapterId = chapter.id;
+      if (chapterId == null) continue;
+      downloadChapter(
+        mangaId: mangaId,
+        chapterId: chapterId,
+        source: source,
+      );
     }
   }
 
@@ -268,13 +323,17 @@ class JobManager
     await _libraryDao.markChecked(mangaId: mangaId, at: DateTime.timestamp());
   }
 
-  Future<void> _fetchImage(JobModel job) async {
+  Future<void> _fetchImage(JobModel job, {required bool download}) async {
     final url = job.image;
     if (url == null) {
       throw Exception('No Image URL');
     }
 
-    await _manager.getSingleFile(url);
+    if (download) {
+      await _manager.save(url);
+    } else {
+      await _manager.getSingleFile(url);
+    }
   }
 
   void _ensureExecuted({required Future<void> future}) {
@@ -382,6 +441,53 @@ class JobManager
 
   @override
   Stream<int> get upcomingJobLength => _upcomingJobCount.stream;
+
+  @override
+  void downloadManga({
+    required String mangaId,
+    required SourceExternal source,
+  }) {
+    _ensureExecuted(
+      future: _jobDao.add(
+        JobTablesCompanion.insert(
+          type: JobTypeEnum.downloadChapters,
+          source: Value(source.name),
+          mangaId: Value(mangaId),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void downloadChapter({
+    required String mangaId,
+    required String chapterId,
+    required SourceExternal source,
+  }) {
+    _ensureExecuted(
+      future: _jobDao.add(
+        JobTablesCompanion.insert(
+          type: JobTypeEnum.downloadChapter,
+          source: Value(source.name),
+          mangaId: Value(mangaId),
+          chapterId: Value(chapterId),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Stream<Set<String>> get downloadingChapterIdsStream {
+    return _jobDao.stream.map(
+      (jobs) => {
+        for (final job in jobs)
+          if (job.type == JobTypeEnum.downloadChapter ||
+              job.type == JobTypeEnum.downloadImage ||
+              job.type == JobTypeEnum.downloadChapters)
+            if (job.chapter?.id case final id?) id,
+      },
+    );
+  }
 
   @override
   Stream<int?> get ongoingJobId => _ongoingJob.stream.map((e) => e?.id);

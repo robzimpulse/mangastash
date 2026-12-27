@@ -937,4 +937,65 @@ void main() {
       expect(await neighbours('v10v2', previous, 1), ['v9']);
     });
   });
+
+  group('Downloaded chapters (#321)', () {
+    Future<void> store(String webUrl) => db
+        .into(db.fileTables)
+        .insert(FileTablesCompanion.insert(webUrl: webUrl, relativePath: '$webUrl.png'));
+
+    setUp(() async {
+      await dao.adds(values: {
+        const ChapterTablesCompanion(
+          id: Value('c-1'),
+          mangaId: Value('manga_id_1'),
+          chapter: Value('1'),
+        ): ['u1', 'u2'],
+      });
+    });
+
+    test('isDownloaded needs every page', () async {
+      expect(await dao.isDownloaded(chapterId: 'c-1'), isFalse);
+
+      await store('u1');
+      expect(await dao.isDownloaded(chapterId: 'c-1'), isFalse);
+
+      await store('u2');
+      expect(await dao.isDownloaded(chapterId: 'c-1'), isTrue);
+    });
+
+    test('a repeated page address counts for both pages', () async {
+      await dao.adds(values: {
+        const ChapterTablesCompanion(
+          id: Value('c-2'),
+          mangaId: Value('manga_id_1'),
+          chapter: Value('2'),
+        ): ['same', 'same'],
+      });
+
+      expect(await dao.isDownloaded(chapterId: 'c-2'), isFalse);
+      await store('same');
+      expect(await dao.isDownloaded(chapterId: 'c-2'), isTrue);
+    });
+
+    test('listenDownloadedChapterId reports a chapter after its last page is stored', () async {
+      final ids = <List<String>>[];
+      final subscription = dao
+          .listenDownloadedChapterId(mangaId: 'manga_id_1')
+          .listen((rows) => ids.add(rows.map((e) => e.id).toList()));
+      addTearDown(() => subscription.cancel());
+      await pumpEventQueue();
+
+      await store('u1');
+      await pumpEventQueue();
+      expect(ids.last, isEmpty);
+
+      await store('u2');
+      await pumpEventQueue();
+      expect(ids.last, ['c-1']);
+
+      await (db.delete(db.fileTables)..where((f) => f.webUrl.equals('u2'))).go();
+      await pumpEventQueue();
+      expect(ids.last, isEmpty);
+    });
+  });
 }

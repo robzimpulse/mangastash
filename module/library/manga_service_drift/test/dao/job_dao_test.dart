@@ -180,6 +180,45 @@ void main() {
       expect(count, 1);
     });
 
+    test('downloads run after the reader and before the library (#321)', () async {
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchChapters),
+        mangaId: Value('m1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.downloadChapter),
+        mangaId: Value('m1'),
+        chapterId: Value('c1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.downloadChapters),
+        mangaId: Value('m1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.downloadImage),
+        imageUrl: Value('i1'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchImage),
+        imageUrl: Value('i2'),
+      ));
+      await jobDao.add(const JobTablesCompanion(
+        type: Value(JobTypeEnum.prefetchChapter),
+        mangaId: Value('m1'),
+        chapterId: Value('c1'),
+      ));
+
+      final jobs = await jobDao.stream.first;
+      expect(jobs.map((e) => e.type), [
+        JobTypeEnum.prefetchImage,
+        JobTypeEnum.prefetchChapter,
+        JobTypeEnum.downloadImage,
+        JobTypeEnum.downloadChapter,
+        JobTypeEnum.downloadChapters,
+        JobTypeEnum.prefetchChapters,
+      ]);
+    });
+
     test('job type vocabulary drops the dead persistentImage type', () {
       // `JobDao._parse` resolves a row's stored `type` through
       // `JobTypeEnum.values`, and the v3 -> v4 migration deletes every legacy
@@ -193,6 +232,9 @@ void main() {
           'prefetchChapters',
           'prefetchChapter',
           'prefetchImage',
+          'downloadChapters',
+          'downloadChapter',
+          'downloadImage',
         ]),
       );
     });

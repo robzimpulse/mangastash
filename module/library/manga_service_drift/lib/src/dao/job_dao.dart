@@ -36,12 +36,26 @@ class JobDao extends DatabaseAccessor<AppDatabase> with _$JobDaoMixin {
         chapterTables.id.equalsExp(jobTables.chapterId),
       ),
     ])..orderBy([
-      // A reader waits for these two; library jobs can wait (issue #299).
-      OrderingTerm.desc(
-        jobTables.type.isIn([
-          JobTypeEnum.prefetchChapter.name,
-          JobTypeEnum.prefetchImage.name,
-        ]),
+      // Reader prefetch first, then downloads (images before chapters/titles)
+      // and finally the other jobs (#299, #321). One rank per group so a
+      // download finishes a chapter before the next one starts.
+      OrderingTerm.asc(
+        jobTables.type.caseMatch<int>(
+          when: {
+            for (final type in const [
+              JobTypeEnum.prefetchChapter,
+              JobTypeEnum.prefetchImage,
+            ])
+              Constant(type.name): const Constant(0),
+            Constant(JobTypeEnum.downloadImage.name): const Constant(1),
+            for (final type in const [
+              JobTypeEnum.downloadChapter,
+              JobTypeEnum.downloadChapters,
+            ])
+              Constant(type.name): const Constant(2),
+          },
+          orElse: const Constant(3),
+        ),
       ),
       OrderingTerm.asc(jobTables.id),
     ]);
@@ -109,12 +123,11 @@ class JobDao extends DatabaseAccessor<AppDatabase> with _$JobDaoMixin {
   /// The dedup is row-based, not in-flight: once the executor picks a job up
   /// and its row is removed, a re-enqueue of the same payload inserts again
   /// and may duplicate the work. The downstream layers already tolerate a
-  /// double-run (the image fetch de-dupes by URL, and the only writer of
-  /// `file_tables` — `FileDao.addFromFile`, reached from the cache-rescue
-  /// hook in `core_storage`'s `ImagesCacheManager` rather than from a job
-  /// handler — writes a fresh UUID destination), so the residual cost is one
-  /// orphan file until `FileDao.sync()` deletes the files no row points at —
-  /// a known boundary, not a correctness bug.
+  /// double-run (the image fetch de-dupes by URL, and `FileDao.addFromFile`
+  /// — called by `core_storage`'s `ImagesCacheManager.save` from download
+  /// jobs and by its cache-rescue hook — writes a fresh UUID destination),
+  /// so the residual cost is one orphan file until `FileDao.sync()` deletes
+  /// the files no row points at — a known boundary, not a correctness bug.
   Future<void> add(JobTablesCompanion value) async {
     await transaction(() async {
       final type = value.type.present ? value.type.value : null;
