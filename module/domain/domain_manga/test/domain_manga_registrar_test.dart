@@ -21,7 +21,7 @@ class _FakeSharedPreferencesAsync extends Fake
 class _MockLogBox extends Mock implements analytics.LogBox {}
 
 void main() {
-  test('the request queue knows the source of a host (#332)', () async {
+  test('the network knows the source of a host (#332)', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     ServiceLocatorInitiator.setServiceLocatorFactory(
       () => GetItServiceLocator(),
@@ -33,6 +33,7 @@ void main() {
     final db = AppDatabase(executor: MemoryExecutor());
     addTearDown(db.close);
     final queue = RequestQueue();
+    final referer = RefererInterceptor();
     final locator = ServiceLocator.asNewInstance();
     locator.registerSingleton<analytics.LogBox>(logBox);
     locator.registerSingleton<AppDatabase>(db);
@@ -41,6 +42,7 @@ void main() {
       _MockRunSourceScriptUseCase(),
     );
     locator.registerSingleton<RequestQueue>(queue);
+    locator.registerSingleton<RefererInterceptor>(referer);
     await DomainMangaRegistrar().register(locator);
 
     final registry = await locator.getAsync<SourceRegistry>();
@@ -53,6 +55,7 @@ void main() {
     );
 
     expect(queue.sourceOf!('img.two.com'), 'Two');
+    expect(referer.refererOf!('img.two.com'), 'https://one.com/');
   });
 
   test('restore is one instance, so it can refuse a second one (#296)',
