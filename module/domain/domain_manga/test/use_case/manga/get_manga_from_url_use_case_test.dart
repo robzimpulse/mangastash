@@ -64,7 +64,10 @@ void main() {
       () => mangaDao.search(webUrls: any(named: 'webUrls')),
     ).thenAnswer((_) async => []);
     when(
-      () => mangaDao.adds(values: any(named: 'values')),
+      () => mangaDao.adds(
+        values: any(named: 'values'),
+        tagsComplete: any(named: 'tagsComplete'),
+      ),
     ).thenAnswer((_) async => []);
   });
 
@@ -86,10 +89,30 @@ void main() {
       expect(error.missingFields, ['title']);
       // The null-title manga never reaches the DB sync, and the cached
       // script result behind it is dropped.
-      verifyNever(() => mangaDao.adds(values: any(named: 'values')));
+      verifyNever(
+        () => mangaDao.adds(
+          values: any(named: 'values'),
+          tagsComplete: any(named: 'tagsComplete'),
+        ),
+      );
       verify(() => runner.evict(url: _mangaUrl)).called(1);
     },
   );
+
+  // The DAO then removes the genres that the page no longer has (#327).
+  test('the detail page gives the complete genre list', () async {
+    when(
+      () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+    ).thenAnswer(
+      (_) async => const MangaScrapped(title: 'One Piece', tags: ['Action']),
+    );
+
+    await useCase.execute(source: source, url: _mangaUrl);
+
+    verify(
+      () => mangaDao.adds(values: any(named: 'values'), tagsComplete: true),
+    ).called(1);
+  });
 
   test('runs the code saved after the caller captured its source', () async {
     final edited = mockScrapedSource(name: 'Manga Katana');
@@ -144,7 +167,12 @@ void main() {
     verifyNever(
       () => source.manga(url: any(named: 'url'), useCache: any(named: 'useCache')),
     );
-    verifyNever(() => mangaDao.adds(values: any(named: 'values')));
+    verifyNever(
+      () => mangaDao.adds(
+        values: any(named: 'values'),
+        tagsComplete: any(named: 'tagsComplete'),
+      ),
+    );
   });
 
   test('forwards useCache to the scrape (#220)', () async {

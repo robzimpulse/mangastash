@@ -21,6 +21,7 @@ import 'package:ui_common/ui_common.dart';
 
 import 'manga_reader_screen_cubit.dart';
 import 'manga_reader_screen_state.dart';
+import 'widgets/reader_page_widget.dart';
 
 class MangaReaderScreen extends StatelessWidget {
   const MangaReaderScreen({
@@ -189,7 +190,9 @@ class MangaReaderScreen extends StatelessWidget {
       builder: (context, state) {
         if (state.isLoading) return const SizedBox.shrink();
         return LinearProgressIndicator(
-          value: state.progress,
+          // Without a value the bar moves forever, for example on the error
+          // page (#333).
+          value: state.progress ?? 0,
           color: Colors.grey,
         );
       },
@@ -265,30 +268,10 @@ class MangaReaderScreen extends StatelessWidget {
               onLongPress: () {
                 _onTapMenu(context: context, url: images.elementAt(index));
               },
-              child: CachedNetworkImage(
-                imageUrl: images.elementAt(index),
+              child: ReaderPageWidget(
+                url: images.elementAt(index),
                 cacheManager: imagesCacheManager,
-                // Called only for a loaded image (issue #324). The Image is
-                // the one that CachedNetworkImage builds by default.
-                imageBuilder: (context, provider) {
-                  cubit?.onPageShown();
-                  return Image(
-                    image: provider,
-                    filterQuality: FilterQuality.low,
-                  );
-                },
-                errorWidget: (context, url, error) {
-                  return ImageInfoWidget.error(
-                    url: url,
-                    error: error,
-                  );
-                },
-                progressIndicatorBuilder: (context, url, progress) {
-                  return ImageInfoWidget.loading(
-                    url: url,
-                    progress: progress.progress,
-                  );
-                },
+                onShown: cubit?.onPageShown,
               ),
             );
           },

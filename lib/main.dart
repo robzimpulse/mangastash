@@ -8,12 +8,13 @@ import 'package:flutter/foundation.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
+import 'error_reporting.dart';
 import 'firebase_options.dart';
 import 'isolate_error_listener.dart';
-import 'reset_locator.dart';
 import 'screen/apps_screen.dart';
 import 'screen/splash_screen.dart';
 import 'screen/startup_error_screen.dart';
+import 'start_services.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,80 +22,32 @@ void main() async {
   ServiceLocatorInitiator.setServiceLocatorFactory(() => GetItServiceLocator());
 
   final locator = ServiceLocator.asNewInstance();
-  // Outside runApp: a restart attaches again and must replace the listener.
-  final isolateErrors = IsolateErrorListener();
+  installErrorHooks(
+    locator,
+    isolateErrors: kIsWeb ? null : IsolateErrorListener(),
+  );
   runApp(
     WrapperScreen(
       locatorBuilder: () {
-        return Future(() async {
-          await resetLocator(locator);
-
-          // TODO: register module registrar here
-          await locator.registerRegistrar(
-            CoreAnalyticsRegistrar(
-              firebaseOptionsBuilder: () =>
-                  DefaultFirebaseOptions.currentPlatform,
-            ),
-          );
-          await locator.registerRegistrar(CoreStorageRegistrar());
-          await locator.registerRegistrar(CoreNetworkRegistrar());
-          await locator.registerRegistrar(CoreEnvironmentRegistrar());
-          await locator.registerRegistrar(CoreRouteRegistrar());
-          await locator.registerRegistrar(DomainMangaRegistrar());
-
-          await locator.allReady();
-
-          return locator;
-        });
-      },
-      appScreenBuilder: (_, locator) {
-        return AppsScreen(
-          locator: locator,
-          setupError: (logbox) {
-            FlutterError.onError = (details) {
-              logbox.log(
-                details.exceptionAsString(),
-                name: 'FlutterError',
-                error: details.exception,
-                stackTrace: details.stack,
-              );
-              locator.getOrNull<LogBoxBridge>()?.markFatal(
-                details.exception,
-                details.stack ?? StackTrace.empty,
-              );
-              locator.getOrNull<CrashReporter>()?.reportFatal(
-                details.exception,
-                details.stack ?? StackTrace.empty,
-              );
-            };
-
-            PlatformDispatcher.instance.onError = (error, stack) {
-              logbox.log(
-                error.toString(),
-                name: 'PlatformDispatcher',
-                error: error,
-                stackTrace: stack,
-              );
-              locator.getOrNull<LogBoxBridge>()?.markFatal(error, stack);
-              locator.getOrNull<CrashReporter>()?.reportFatal(error, stack);
-              return true;
-            };
-
-            if (!kIsWeb) {
-              isolateErrors.attach((error, stack) {
-                logbox.log(
-                  error.toString(),
-                  name: 'Isolate',
-                  error: error,
-                  stackTrace: stack,
-                );
-                locator.getOrNull<LogBoxBridge>()?.markFatal(error, stack);
-                locator.getOrNull<CrashReporter>()?.reportFatal(error, stack);
-              });
-            }
-          },
+        return Future(
+          () => startServices(
+            locator,
+            // TODO: register module registrar here
+            registrars: [
+              CoreAnalyticsRegistrar(
+                firebaseOptionsBuilder: () =>
+                    DefaultFirebaseOptions.currentPlatform,
+              ),
+              CoreStorageRegistrar(),
+              CoreNetworkRegistrar(),
+              CoreEnvironmentRegistrar(),
+              CoreRouteRegistrar(),
+              DomainMangaRegistrar(),
+            ],
+          ),
         );
       },
+      appScreenBuilder: (_, locator) => AppsScreen(locator: locator),
       splashScreenBuilder: (_) => const SplashScreen(),
       errorScreenBuilder: (context, error) => StartupErrorScreen(
         text: error.toString(),

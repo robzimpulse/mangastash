@@ -14,15 +14,7 @@ import 'app_lock_gate.dart';
 class AppsScreen extends StatefulWidget {
   final ServiceLocator locator;
 
-  /// expose handler for setting up crash logger since overriding
-  /// [PlatformDispatcher] or [FlutterError] caused issue on unit test
-  final ValueSetter<LogBox> setupError;
-
-  const AppsScreen({
-    super.key,
-    required this.locator,
-    required this.setupError,
-  });
+  const AppsScreen({super.key, required this.locator});
 
   @override
   State<AppsScreen> createState() => _AppsScreenState();
@@ -75,8 +67,6 @@ class _AppsScreenState extends State<AppsScreen> {
       ),
       observers: [logBox.observer, viewer.navigatorObserver],
     );
-
-    widget.setupError(widget.locator.get());
   }
 
   PageTransitionsTheme _transition() {

@@ -11,6 +11,7 @@
 //   - download (#119) — All/Unread scoping, the enqueued-count contract the
 //     screen's snackbars depend on, the synchronous staging of queued ids, the
 //     isPrefetchingAll lane, and downloadManga / downloadChapter.
+//   - prefetchManga (#328) — queues the given title, not the open one.
 //   - failed chapter list (#265) — the bulk actions queue nothing; prefetch
 //     completes, the downloads throw so the screen can say why.
 //   - reload (#268) — a late first load changes nothing, a failed cache clear
@@ -80,6 +81,7 @@ void main() {
         removeFromLibraryUseCase: removeFromLibraryUseCase,
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -156,6 +158,7 @@ void main() {
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
+      prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -199,6 +202,7 @@ void main() {
       removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
       listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
+      prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -254,6 +258,7 @@ void main() {
           removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
           listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
+          prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -304,6 +309,7 @@ void main() {
           removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
           listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
+          prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -385,6 +391,7 @@ void main() {
           removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
           listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
+          prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -430,6 +437,7 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: prefetchChapterUseCase,
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -594,6 +602,7 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -640,6 +649,7 @@ void main() {
   // chapterIdsStream hop.
   group('download (#119)', () {
     late MockGetAllChapterUseCase getAllChapterUseCase;
+    late MockPrefetchMangaUseCase prefetchMangaUseCase;
     late MockPrefetchChapterUseCase prefetchChapterUseCase;
     late MangaDetailScreenCubit downloadCubit;
 
@@ -675,6 +685,7 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: prefetchMangaUseCase,
         prefetchChapterUseCase: prefetchChapterUseCase,
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -692,6 +703,7 @@ void main() {
 
     setUp(() {
       getAllChapterUseCase = MockGetAllChapterUseCase();
+      prefetchMangaUseCase = MockPrefetchMangaUseCase();
       prefetchChapterUseCase = MockPrefetchChapterUseCase();
     });
 
@@ -704,6 +716,71 @@ void main() {
         ),
       ).thenAnswer((_) async => chapters);
     }
+
+    // The menu of a similar title: it queues that title, not the open one.
+    group('prefetchManga (#328)', () {
+      void verifyQueued({required int times}) {
+        verify(
+          () => prefetchMangaUseCase.prefetchManga(
+            mangaId: 's-1',
+            source: any(named: 'source'),
+          ),
+        ).called(times);
+        verify(
+          () => prefetchChapterUseCase.prefetchChapters(
+            mangaId: 's-1',
+            source: any(named: 'source'),
+          ),
+        ).called(times);
+        verifyNoMoreInteractions(prefetchMangaUseCase);
+        verifyNoMoreInteractions(prefetchChapterUseCase);
+      }
+
+      test('queues the details and the chapter list of the given title', () {
+        buildCubit().prefetchManga(manga: const Manga(id: 's-1'));
+
+        expect(downloadCubit.state.prefetchedMangaIds, {'s-1'});
+        expect(downloadCubit.state.isPrefetchingAll, isFalse);
+        verifyQueued(times: 1);
+        verifyZeroInteractions(getAllChapterUseCase);
+      });
+
+      test('a queued title is not queued again', () {
+        buildCubit()
+          ..prefetchManga(manga: const Manga(id: 's-1'))
+          ..prefetchManga(manga: const Manga(id: 's-1'));
+
+        verifyQueued(times: 1);
+      });
+
+      // For example a running Download of that title.
+      test('a title with another job in the queue is not queued', () {
+        buildCubit(
+          initialState: MangaDetailScreenState(
+            mangaId: 'm-1',
+            source: MangaDexSourceExternal(),
+            prefetchedMangaIds: const {'s-1'},
+          ),
+        ).prefetchManga(manga: const Manga(id: 's-1'));
+
+        verifyZeroInteractions(prefetchMangaUseCase);
+        verifyZeroInteractions(prefetchChapterUseCase);
+      });
+
+      test('does nothing without an id or a source', () {
+        buildCubit()
+          ..prefetchManga(manga: const Manga())
+          ..prefetchManga(manga: const Manga(id: ''));
+        expect(downloadCubit.state.prefetchedMangaIds, isEmpty);
+
+        buildCubit(initialState: const MangaDetailScreenState(mangaId: 'm-1'))
+            .prefetchManga(manga: const Manga(id: 's-1'));
+        expect(downloadCubit.state.prefetchedMangaIds, isEmpty);
+
+        verifyZeroInteractions(prefetchMangaUseCase);
+        verifyZeroInteractions(prefetchChapterUseCase);
+      });
+    });
 
     group('a failed chapter list (#265)', () {
       final failure = Exception('page 1 failed');
@@ -1233,6 +1310,7 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
@@ -1759,6 +1837,7 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
+        prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),

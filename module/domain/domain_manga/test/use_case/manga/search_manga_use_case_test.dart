@@ -63,6 +63,7 @@ void main() {
   late MockSourceExternal asura;
   late MockSourceRegistry registry;
   late MockMangaDao mangaDao;
+  late MockMangaRepository mangaRepository;
   late SearchMangaUseCase useCase;
 
   setUpAll(() {
@@ -85,6 +86,7 @@ void main() {
     ).thenAnswer((_) async => browseUrl);
     registry = mockRegistry([asura]);
     mangaDao = MockMangaDao();
+    mangaRepository = MockMangaRepository();
     // LogBox.log is an extension method, so mocktail cannot intercept it —
     // the validator's card-drop log needs a real Storage behind the mock's
     // field (see CLAUDE.md's LogBox entry).
@@ -93,16 +95,19 @@ void main() {
       analytics.Storage(liveDataStorage: analytics.MemoryStorage()),
     );
     useCase = SearchMangaUseCase(
-      mangaRepository: MockMangaRepository(),
+      mangaRepository: mangaRepository,
       runner: runner,
       registry: registry,
       searchMangaCacheManager: cacheManager,
       mangaDao: mangaDao,
       logBox: logBox,
     );
-    when(() => mangaDao.adds(values: any(named: 'values'))).thenAnswer(
-      (_) async => [],
-    );
+    when(
+      () => mangaDao.adds(
+        values: any(named: 'values'),
+        tagsComplete: any(named: 'tagsComplete'),
+      ),
+    ).thenAnswer((_) async => []);
     when(
       () => cacheManager.getFileFromCache(any()),
     ).thenAnswer((_) async => null);
@@ -278,7 +283,12 @@ void main() {
       expect(error.missingFields, ['title', 'webUrl']);
       // The broken page never reaches the DB sync or the 30-minute cache,
       // and the runner's cached script result is dropped.
-      verifyNever(() => mangaDao.adds(values: any(named: 'values')));
+      verifyNever(
+        () => mangaDao.adds(
+          values: any(named: 'values'),
+          tagsComplete: any(named: 'tagsComplete'),
+        ),
+      );
       verify(() => runner.evict(url: browseUrl)).called(1);
       verifyNever(
         () => cacheManager.putFile(
@@ -303,7 +313,10 @@ void main() {
 
       Map<MangaTablesCompanion, List<String>>? syncedValues;
       when(
-        () => mangaDao.adds(values: any(named: 'values')),
+        () => mangaDao.adds(
+          values: any(named: 'values'),
+          tagsComplete: any(named: 'tagsComplete'),
+        ),
       ).thenAnswer((invocation) async {
         syncedValues = invocation.namedArguments[#values]
             as Map<MangaTablesCompanion, List<String>>;
@@ -322,6 +335,49 @@ void main() {
         syncedValues?.keys.single.webUrl.value,
         'https://asurascans.com/comics/valid',
       );
+    });
+
+    // A card has no genres or only some: the stored ones must stay (#327).
+    test('a scraped card gives a partial genre list', () async {
+      stubSearch(const [
+        MangaScrapped(
+          title: 'Title',
+          webUrl: 'https://asurascans.com/comics/title',
+          tags: ['Action'],
+        ),
+      ]);
+
+      await useCase.execute(parameter: buildParameter());
+
+      verify(
+        () => mangaDao.adds(values: any(named: 'values'), tagsComplete: false),
+      ).called(1);
+    });
+
+    test('a Manga Dex result gives the complete genre list', () async {
+      when(
+        () => mangaRepository.search(parameter: any(named: 'parameter')),
+      ).thenAnswer(
+        (_) async => const SearchMangaResponse(
+          'ok',
+          'collection',
+          [MangaData('m-1', 'manga', null, null)],
+          20,
+          0,
+          1,
+        ),
+      );
+
+      await useCase.execute(
+        parameter: const SourceSearchMangaParameter(
+          source: 'Manga Dex',
+          parameter: SearchMangaParameter(page: 1),
+        ),
+      );
+
+      verify(
+        () => mangaDao.adds(values: any(named: 'values'), tagsComplete: true),
+      ).called(1);
     });
 
     test('a page with zero cards stays a genuine no-result success', () async {

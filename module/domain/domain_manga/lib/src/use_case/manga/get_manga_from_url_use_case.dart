@@ -124,6 +124,7 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
           ),
         ],
         logBox: _logBox,
+        tagsComplete: true,
       );
 
       final result = results.firstOrNull;

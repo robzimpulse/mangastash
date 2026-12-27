@@ -9,9 +9,11 @@
 // only a chapter with a shown page counts as read.
 //
 // The cubit is a mocktail double whose `state` is fixed, so the screen is
-// rendered in its error state without the real use cases. ScaffoldScreen
-// animates forever (shimmer, indeterminate progress), so frames are pumped
-// explicitly instead of `pumpAndSettle` (CLAUDE.md §6).
+// rendered in its error state without the real use cases. A loading page
+// animates until it is loaded, so frames are pumped explicitly instead of
+// `pumpAndSettle` (CLAUDE.md §6).
+//
+// Issue #333: a screen on which nothing loads requests no frame.
 import 'dart:async';
 import 'dart:convert';
 
@@ -243,5 +245,18 @@ void main() {
     expect(shown.fit, image.fit);
     expect(shown.width, image.width);
     expect(shown.height, image.height);
+  });
+
+  testWidgets('the error page requests no frame (#333)', (tester) async {
+    await pumpReader(tester, Exception('offline'));
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('the empty page requests no frame (#333)', (tester) async {
+    await pumpReader(tester, null, chapter: const Chapter());
+    expect(find.text('Images Empty'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }

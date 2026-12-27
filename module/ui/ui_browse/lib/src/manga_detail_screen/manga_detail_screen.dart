@@ -81,6 +81,7 @@ class MangaDetailScreen extends StatefulWidget {
           removeFromLibraryUseCase: locator(),
           listenMangaFromLibraryUseCase: locator(),
           listenPrefetchUseCase: locator(),
+          prefetchMangaUseCase: locator(),
           prefetchChapterUseCase: locator(),
           listenReadHistoryUseCase: locator(),
           listenSearchParameterUseCase: locator(),
@@ -249,18 +250,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
       case MangaMenu.library:
         _onTapAddToLibrary(context: context, manga: manga);
       case MangaMenu.prefetch:
-        // This screen's prefetch is parameterless — it prefetches the manga
-        // already in state, not the long-pressed similar-manga entry.
-        //
-        // Deliberately silent, unlike the download case above: prefetch() is
-        // void and reports nothing back, so unlike download() there is no
-        // return value for a handler to turn into feedback. Leaving it alone
-        // keeps this case consistent with the bulk prefetch button, whose only
-        // run signal is isPrefetchingAll — ListWidget uses it to null that
-        // button's onPressed during a run, not to render a progress
-        // indicator. Do not add a count here without first deciding what
-        // prefetch() should report (#119).
-        await _cubit(context)?.prefetch();
+        // The pressed title, not the one on screen (#328). No message: the card
+        // of the title shows the spinner.
+        _cubit(context)?.prefetchManga(manga: manga);
     }
   }
 
