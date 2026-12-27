@@ -284,13 +284,20 @@ class DomainMangaRegistrar extends Registrar {
     );
     // One instance: it refuses a second restore while one runs (#296).
     locator.registerLazySingleton(
-      () => RestoreDatabaseUseCase(database: locator()),
+      () => RestoreDatabaseUseCase(
+        database: locator(),
+        storage: locator(),
+      ),
     );
     locator.registerFactory(
       () => GetImageStorageSizeUseCase(fileDao: locator()),
     );
     locator.registerFactory(
-      () => SyncImageStorageUseCase(fileDao: locator()),
+      () => SyncImageStorageUseCase(
+        fileDao: locator(),
+        storage: locator(),
+        log: locator(),
+      ),
     );
     locator.registerFactory(
       () => ClearImageStorageUseCase(fileDao: locator()),

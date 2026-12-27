@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
@@ -29,8 +31,8 @@ void main() async {
   runApp(
     WrapperScreen(
       locatorBuilder: () {
-        return Future(
-          () => startServices(
+        return Future(() async {
+          await startServices(
             locator,
             // TODO: register module registrar here
             registrars: [
@@ -44,8 +46,11 @@ void main() async {
               CoreRouteRegistrar(),
               DomainMangaRegistrar(),
             ],
-          ),
-        );
+          );
+          // The app does not wait for this check, and it never throws (#321).
+          unawaited(locator<SyncImageStorageUseCase>().executeAfterRestore());
+          return locator;
+        });
       },
       appScreenBuilder: (_, locator) => AppsScreen(locator: locator),
       splashScreenBuilder: (_) => const SplashScreen(),

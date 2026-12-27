@@ -126,8 +126,8 @@ class MoreRouteBuilder extends BaseRouteBuilder {
                 queryParameters: {
                   CommonQueryParam.title: 'Clear Image Cache',
                   CommonQueryParam.content:
-                      'Clear the image cache? Downloaded pages that are still '
-                      'in the cache are removed too.',
+                      'Clear the image cache? Downloaded chapters stay on the '
+                      'device.',
                   CommonQueryParam.negativeButtonText: 'No',
                   CommonQueryParam.positiveButtonText: 'Yes',
                 },
