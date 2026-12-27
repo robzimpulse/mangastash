@@ -130,6 +130,40 @@ void main() {
     });
   });
 
+  group('refererOf', () {
+    test('is the site of the source, also for its image hosts', () async {
+      final registry = await create();
+      await registry.save(
+        script(id: 'one', name: 'One', hosts: ['one.com', 'cdn.two.com']),
+      );
+
+      expect(registry.refererOf('one.com'), 'https://one.com/');
+      expect(registry.refererOf('i1.one.com'), 'https://one.com/');
+      expect(registry.refererOf('cdn.two.com'), 'https://one.com/');
+    });
+
+    test('has no path, also when the address of the source has one', () async {
+      final registry = await create();
+      await registry.save(
+        script(
+          id: 'one',
+          name: 'One',
+        ).replaceFirst('https://one.com', 'https://one.com/en/'),
+      );
+
+      expect(registry.refererOf('one.com'), 'https://one.com/');
+    });
+
+    test('is null for Manga Dex and for an unknown host', () async {
+      final registry = await create();
+
+      expect(registry.refererOf('uploads.mangadex.org'), isNull);
+      expect(registry.refererOf('mangadex.org'), isNull);
+      expect(registry.refererOf('a1.mangadex.network'), isNull);
+      expect(registry.refererOf('unknown.com'), isNull);
+    });
+  });
+
   group('create', () {
     test('with no rows exposes the 4 shipped ids in order', () async {
       final registry = await create();

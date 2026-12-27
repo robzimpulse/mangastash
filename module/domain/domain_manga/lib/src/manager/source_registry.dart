@@ -167,17 +167,26 @@ class SourceRegistry {
   /// Name of the source that [host] belongs to: the one that lists the host,
   /// else the first one that lists a host of the same domain, else null.
   /// `RequestQueue` counts requests by this name (#332).
-  String? sourceNameOf(String host) {
+  String? sourceNameOf(String host) => _ownerOf(host)?.name;
+
+  /// The `Referer` for requests to [host]: the site of the source that [host]
+  /// belongs to (see [sourceNameOf]), as a browser sends it for an image on a
+  /// page of this site. Null for Manga Dex and for a host without a source.
+  String? refererOf(String host) {
+    final source = _ownerOf(host);
+    if (source == null || source.name == _mangaDexName) return null;
+    return '${Uri.parse(source.baseUrl).origin}/';
+  }
+
+  SourceExternal? _ownerOf(String host) {
     final domain = RequestQueue.domainOf(host);
-    final source =
-        fromHost(host) ??
+    return fromHost(host) ??
         _values.firstWhereOrNull(
           (e) => [
             normalizedHostOf(e.baseUrl),
             ...e.hosts.map((h) => normalizedHostOf('https://$h')),
           ].nonNulls.map(RequestQueue.domainOf).contains(domain),
         );
-    return source?.name;
   }
 
   /// Whether saving [code] would create a source or replace an existing one.

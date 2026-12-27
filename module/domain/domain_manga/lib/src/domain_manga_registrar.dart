@@ -15,7 +15,7 @@
 // `await locator.allReady()`.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart'
-    show RequestQueue, UserAgentManager;
+    show RefererInterceptor, RequestQueue, UserAgentManager;
 import 'package:flutter/services.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:service_locator/service_locator.dart';
@@ -85,6 +85,8 @@ class DomainMangaRegistrar extends Registrar {
         );
         Sources.bind(registry);
         locator.getOrNull<RequestQueue>()?.sourceOf = registry.sourceNameOf;
+        locator.getOrNull<RefererInterceptor>()?.refererOf =
+            registry.refererOf;
         return registry;
       },
       dispose: (registry) async {
