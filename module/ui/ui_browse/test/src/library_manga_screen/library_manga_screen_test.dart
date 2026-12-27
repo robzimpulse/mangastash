@@ -55,6 +55,7 @@ void main() {
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
       removeFromLibraryUseCase: removeFromLibraryUseCase,
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenSourcesUseCase: mockListenSourcesUseCase(),
     );
     addTearDown(cubit.close);

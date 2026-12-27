@@ -81,6 +81,7 @@ void main() {
   late MockGetAllChapterUseCase getAllChapterUseCase;
   late MockPrefetchMangaUseCase prefetchMangaUseCase;
   late MockPrefetchChapterUseCase prefetchChapterUseCase;
+  late MockDownloadUseCase downloadUseCase;
   late _NullCacheManager imagesCacheManager;
   late _MockLogBox logBox;
   late _FakeRunOwnWindowUseCase runOwnWindowUseCase;
@@ -115,6 +116,7 @@ void main() {
     getAllChapterUseCase = MockGetAllChapterUseCase();
     prefetchMangaUseCase = MockPrefetchMangaUseCase();
     prefetchChapterUseCase = MockPrefetchChapterUseCase();
+    downloadUseCase = mockDownloadUseCase();
     imagesCacheManager = _NullCacheManager();
     logBox = _MockLogBox();
     runOwnWindowUseCase = _FakeRunOwnWindowUseCase();
@@ -182,6 +184,7 @@ void main() {
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
       prefetchMangaUseCase: prefetchMangaUseCase,
       prefetchChapterUseCase: prefetchChapterUseCase,
+      downloadUseCase: downloadUseCase,
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: getAllChapterUseCase,
@@ -241,10 +244,10 @@ void main() {
     await pumpFrames(tester);
   }
 
-  /// Chapter ids passed to prefetchChapter, in call order.
+  /// Chapter ids passed to downloadChapter, in call order.
   List<String?> enqueuedChapterIds() {
     final verification = verify(
-      () => prefetchChapterUseCase.prefetchChapter(
+      () => downloadUseCase.downloadChapter(
         mangaId: any(named: 'mangaId'),
         source: any(named: 'source'),
         chapterId: captureAny(named: 'chapterId'),
@@ -337,7 +340,7 @@ void main() {
         await tapDownloadOption(tester, 'All');
 
         verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: any(named: 'mangaId'),
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -402,7 +405,7 @@ void main() {
           source: MangaDexSourceExternal(),
           chapters: chapters,
           totalChapter: 2,
-          prefetchedChapterIds: const {'a', 'b'},
+          downloadingChapterIds: const {'a', 'b'},
         ),
       );
       await pumpScreen(tester);
@@ -410,7 +413,7 @@ void main() {
       await tapDownloadOption(tester, 'All');
 
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -443,7 +446,7 @@ void main() {
       await tapDownloadOption(tester, 'All');
 
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -490,7 +493,7 @@ void main() {
           mangaId: 'm-1',
           manga: manga,
           source: MangaDexSourceExternal(),
-          prefetchedChapterIds: const {'a', 'b'},
+          downloadingChapterIds: const {'a', 'b'},
           similarManga: const [similarManga],
         ),
       );
@@ -499,7 +502,7 @@ void main() {
       await longPressSimilarManga(tester);
 
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),

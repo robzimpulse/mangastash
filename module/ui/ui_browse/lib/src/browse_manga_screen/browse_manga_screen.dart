@@ -80,6 +80,7 @@ class BrowseMangaScreen extends StatefulWidget {
           prefetchMangaUseCase: locator(),
           listenPrefetchMangaUseCase: locator(),
           prefetchChapterUseCase: locator(),
+          downloadUseCase: locator(),
           listenSearchParameterUseCase: locator(),
           getTagsUseCase: locator(),
           recrawlUseCase: locator(),

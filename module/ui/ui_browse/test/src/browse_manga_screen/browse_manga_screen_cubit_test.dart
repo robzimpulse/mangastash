@@ -15,6 +15,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rxdart/rxdart.dart';
 
 import 'package:ui_browse/src/browse_manga_screen/browse_manga_screen_cubit.dart';
 import 'package:ui_browse/src/browse_manga_screen/browse_manga_screen_state.dart';
@@ -60,6 +61,7 @@ void main() {
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: MockGetTagsUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
@@ -152,6 +154,7 @@ void main() {
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: recrawlUseCase,
@@ -213,6 +216,7 @@ void main() {
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: recrawlUseCase,
@@ -273,6 +277,7 @@ void main() {
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
         prefetchChapterUseCase: prefetchChapterUseCase,
+        downloadUseCase: mockDownloadUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: getTagsUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
@@ -738,6 +743,7 @@ void main() {
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: getTagsUseCase,
         recrawlUseCase: MockRecrawlUseCase(),
@@ -792,6 +798,7 @@ void main() {
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: MockGetTagsUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
@@ -835,20 +842,21 @@ void main() {
     });
   });
 
-  // Issue #119: the Download menu item used to be an inert stub. It now
-  // enqueues the same two jobs as prefetch() — the manga record and its full
-  // chapter list — resolving the source by name like prefetch() does, because
-  // Manga.source holds the source *name*, not the SourceExternal the use cases
-  // take.
-  group('BrowseMangaScreenCubit.download (#119)', () {
+  // Issue #321: Download queues the manga record and one download job for the
+  // chapter list, and saves the pages in the image storage. It resolves the
+  // source by name, because Manga.source holds the source *name*, not the
+  // SourceExternal the use cases take. A title that is already in the job queue
+  // is not skipped: it can be there for a prefetch only.
+  group('BrowseMangaScreenCubit.download (#321)', () {
     late MockPrefetchMangaUseCase prefetchMangaUseCase;
     late MockPrefetchChapterUseCase prefetchChapterUseCase;
+    late MockDownloadUseCase downloadUseCase;
     late BrowseMangaScreenCubit downloadCubit;
 
-    setUp(() {
-      prefetchMangaUseCase = MockPrefetchMangaUseCase();
-      prefetchChapterUseCase = MockPrefetchChapterUseCase();
-      downloadCubit = BrowseMangaScreenCubit(
+    BrowseMangaScreenCubit buildCubit({
+      ListenPrefetchUseCase? listenPrefetch,
+    }) {
+      return BrowseMangaScreenCubit(
         initialState: BrowseMangaScreenState(
           source: MangaDexSourceExternal(),
         ),
@@ -857,50 +865,72 @@ void main() {
         removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
         listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
         prefetchMangaUseCase: prefetchMangaUseCase,
-        listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+        listenPrefetchMangaUseCase:
+            listenPrefetch ?? mockListenPrefetchUseCase(),
         prefetchChapterUseCase: prefetchChapterUseCase,
+        downloadUseCase: downloadUseCase,
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getTagsUseCase: MockGetTagsUseCase(),
         recrawlUseCase: MockRecrawlUseCase(),
         logBox: mockLogBox(),
       );
+    }
+
+    setUp(() {
+      prefetchMangaUseCase = MockPrefetchMangaUseCase();
+      prefetchChapterUseCase = MockPrefetchChapterUseCase();
+      downloadUseCase = mockDownloadUseCase();
+      downloadCubit = buildCubit();
       addTearDown(downloadCubit.close);
     });
 
-    test('enqueues the manga and its chapters with the resolved source', () {
-      downloadCubit.download(
-        manga: const Manga(id: 'm-1', source: 'Manga Dex'),
-      );
-
+    void expectQueued(String mangaId) {
       final mangaVerification = verify(
         () => prefetchMangaUseCase.prefetchManga(
-          mangaId: 'm-1',
+          mangaId: mangaId,
           source: captureAny(named: 'source'),
         ),
       );
       mangaVerification.called(1);
-      expect(
-        mangaVerification.captured[0],
-        isA<MangaDexSourceExternal>(),
-      );
-      final chapterVerification = verify(
-        () => prefetchChapterUseCase.prefetchChapters(
-          mangaId: 'm-1',
+      expect(mangaVerification.captured[0], isA<MangaDexSourceExternal>());
+      final downloadVerification = verify(
+        () => downloadUseCase.downloadManga(
+          mangaId: mangaId,
           source: captureAny(named: 'source'),
         ),
       );
-      chapterVerification.called(1);
-      expect(
-        chapterVerification.captured[0],
-        isA<MangaDexSourceExternal>(),
+      downloadVerification.called(1);
+      expect(downloadVerification.captured[0], isA<MangaDexSourceExternal>());
+      verifyZeroInteractions(prefetchChapterUseCase);
+    }
+
+    test('download queues the details and all chapters', () {
+      downloadCubit.download(
+        manga: const Manga(id: 'm-1', source: 'Manga Dex'),
       );
+
+      expectQueued('m-1');
+      expect(downloadCubit.state.prefetchedMangaIds, {'m-1'});
     });
 
-    // Enqueues are all-or-nothing per manga: an unknown source name resolves to
-    // null (the job would carry no source to fetch from) and a null id cannot
-    // key the job, so neither may enqueue. The valid download first proves the
-    // path is live — otherwise these count as 0 and pass for the wrong reason.
-    test('enqueues nothing for an unknown source or a missing id', () {
+    test('download queues the details and all chapters when prefetchedMangaIds already holds the title', () async {
+      final listenPrefetch = MockListenPrefetchUseCase();
+      when(
+        () => listenPrefetch.mangaIdsStream,
+      ).thenAnswer((_) => BehaviorSubject<Set<String>>.seeded({'m-1'}));
+      downloadCubit = buildCubit(listenPrefetch: listenPrefetch);
+      addTearDown(downloadCubit.close);
+      await pumpEventQueue();
+      expect(downloadCubit.state.prefetchedMangaIds, {'m-1'});
+
+      downloadCubit.download(
+        manga: const Manga(id: 'm-1', source: 'Manga Dex'),
+      );
+
+      expectQueued('m-1');
+    });
+
+    test('download enqueues nothing for an unknown source or a missing id', () {
       downloadCubit.download(
         manga: const Manga(id: 'm-1', source: 'Manga Dex'),
       );
@@ -909,7 +939,6 @@ void main() {
       );
       downloadCubit.download(manga: const Manga(source: 'Manga Dex'));
 
-      // Only the first manga's two jobs — m-2 and the id-less manga skipped.
       final mangaVerification = verify(
         () => prefetchMangaUseCase.prefetchManga(
           mangaId: captureAny(named: 'mangaId'),
@@ -918,38 +947,14 @@ void main() {
       );
       mangaVerification.called(1);
       expect(mangaVerification.captured, ['m-1']);
-      final chapterVerification = verify(
-        () => prefetchChapterUseCase.prefetchChapters(
+      final downloadVerification = verify(
+        () => downloadUseCase.downloadManga(
           mangaId: captureAny(named: 'mangaId'),
           source: any(named: 'source'),
         ),
       );
-      chapterVerification.called(1);
-      expect(chapterVerification.captured, ['m-1']);
-    });
-
-    // JobDao.add skips a duplicate only while the first job is still queued, so
-    // the cubit itself must drop the second tap. mangaIdsStream is stubbed to an empty stream — it never emits, so the
-    // queued set can only come from download's own synchronous emit. Without
-    // that staging the second tap reads a stale set and duplicates the work.
-    test('a double tap enqueues once', () {
-      const manga = Manga(id: 'm-1', source: 'Manga Dex');
-      downloadCubit.download(manga: manga);
-      downloadCubit.download(manga: manga);
-
-      verify(
-        () => prefetchMangaUseCase.prefetchManga(
-          mangaId: 'm-1',
-          source: any(named: 'source'),
-        ),
-      ).called(1);
-      verify(
-        () => prefetchChapterUseCase.prefetchChapters(
-          mangaId: 'm-1',
-          source: any(named: 'source'),
-        ),
-      ).called(1);
-      expect(downloadCubit.state.prefetchedMangaIds, {'m-1'});
+      downloadVerification.called(1);
+      expect(downloadVerification.captured, ['m-1']);
     });
   });
 }

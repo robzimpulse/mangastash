@@ -970,6 +970,11 @@ void main() {
       ).execute(mangaId: 'm-1').listen(downloaded.add);
       await drain();
 
+      e2eManager.prefetchChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
+      await drain();
+      expect(await realManager.getFileFromCache('u1'), isNotNull);
+      expect(downloaded.last, isEmpty);
+
       e2eManager.downloadChapter(mangaId: 'm-1', chapterId: 'c-1', source: source);
       await drain();
       expect(downloaded.last.map((e) => e.id), ['c-1']);

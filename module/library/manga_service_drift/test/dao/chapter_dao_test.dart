@@ -953,6 +953,18 @@ void main() {
       });
     });
 
+    test('isDownloaded is false for a chapter without pages', () async {
+      await dao.adds(values: {
+        const ChapterTablesCompanion(
+          id: Value('c-0'),
+          mangaId: Value('manga_id_1'),
+          chapter: Value('0'),
+        ): [],
+      });
+
+      expect(await dao.isDownloaded(chapterId: 'c-0'), isFalse);
+    });
+
     test('isDownloaded needs every page', () async {
       expect(await dao.isDownloaded(chapterId: 'c-1'), isFalse);
 
