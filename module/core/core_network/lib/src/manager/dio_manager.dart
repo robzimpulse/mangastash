@@ -15,6 +15,7 @@ import 'package:universal_io/io.dart';
 
 import '../interceptor/dio_reject_interceptor.dart';
 import '../interceptor/mangadex_edge_interceptor.dart';
+import '../interceptor/referer_interceptor.dart';
 import '../mixin/user_agent_mixin.dart';
 import 'queued_http_client_adapter.dart';
 import 'request_queue.dart';
@@ -44,8 +45,9 @@ class DioManager {
   }
 
   /// [requestQueue] is shared with the hidden browser; without it the client
-  /// gets its own queue.
-  static Dio create({required LogBox log, List<Duration> retryDelays = const [Duration(milliseconds: 500), Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)], UserAgentManager? userAgentManager, RequestQueue? requestQueue}) {
+  /// gets its own queue. [refererInterceptor] names the site of a source to its
+  /// image servers; without it no request gets a `Referer`.
+  static Dio create({required LogBox log, List<Duration> retryDelays = const [Duration(milliseconds: 500), Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)], UserAgentManager? userAgentManager, RequestQueue? requestQueue, RefererInterceptor? refererInterceptor}) {
     final dio = Dio(
       BaseOptions(
         headers: {HttpHeaders.userAgentHeader: userAgentManager?.current ?? UserAgentMixin.staticUserAgent},
@@ -66,6 +68,7 @@ class DioManager {
 
     dio.interceptors.addAll([
       MangaDexEdgeInterceptor(),
+      ?refererInterceptor,
       DioRejectInterceptor(
         rejector: (options) {
           if (options.uri.pathSegments.isEmpty) {

@@ -2,7 +2,8 @@
 ///
 /// Purpose: wires the headless webview runtime (`HeadlessWebviewManager`,
 /// exposed as both `HeadlessWebviewUseCase` and `RunSourceScriptUseCase`),
-/// the `UserAgentManager`, the `RequestQueue` and the shared Dio client.
+/// the `UserAgentManager`, the `RequestQueue`, the `RefererInterceptor` and the
+/// shared Dio client.
 /// Usage: `await CoreNetworkRegistrar().register(locator)` during bootstrap,
 /// after `CoreAnalyticsRegistrar` (LogBox) and `CoreStorageRegistrar`
 /// (`HtmlCacheManager`) — see `WrapperScreen` in `lib/main.dart`.
@@ -11,6 +12,7 @@ library;
 import 'package:core_analytics/core_analytics.dart';
 import 'package:service_locator/service_locator.dart';
 
+import 'interceptor/referer_interceptor.dart';
 import 'manager/dio_manager.dart';
 import 'manager/headless_webview_manager.dart';
 import 'manager/user_agent_manager.dart';
@@ -39,11 +41,13 @@ class CoreNetworkRegistrar extends Registrar {
     locator.registerLazySingleton(
       () => DioManager.createQueue(log: locator()),
     );
+    locator.registerLazySingleton(() => RefererInterceptor());
     locator.registerLazySingleton(
       () => DioManager.create(
         log: locator(),
         userAgentManager: locator(),
         requestQueue: locator(),
+        refererInterceptor: locator(),
       ),
       dispose: (e) => e.close(force: true),
     );

@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/src/exception/bot_challenge_exception.dart';
 import 'package:core_network/src/exception/map_dio_error.dart';
+import 'package:core_network/src/interceptor/referer_interceptor.dart';
 import 'package:core_network/src/manager/dio_manager.dart';
 import 'package:core_network/src/manager/request_queue.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
@@ -91,6 +92,44 @@ void main() {
 
     // Without the queue, the HTTP client of the test answers 400 at once.
     expect(isDone, isFalse);
+  });
+
+  group('Referer', () {
+    late _CountingAdapter adapter;
+    late Dio dio;
+
+    setUp(() {
+      adapter = _CountingAdapter([200]);
+      dio = DioManager.create(
+        log: log,
+        refererInterceptor: RefererInterceptor()
+          ..refererOf = (host) => switch (host) {
+            'i1.one.com' => 'https://one.com/',
+            _ => null,
+          },
+      )..httpClientAdapter = adapter;
+    });
+
+    test('names the site of the source', () async {
+      await dio.get<Object>('https://i1.one.com/page');
+
+      expect(adapter.lastOptions?.headers['referer'], 'https://one.com/');
+    });
+
+    test('is not sent to a host without a source', () async {
+      await dio.get<Object>('https://unknown.com/page');
+
+      expect(adapter.lastOptions?.headers.containsKey('referer'), isFalse);
+    });
+
+    test('of the caller stays', () async {
+      await dio.get<Object>(
+        'https://i1.one.com/page',
+        options: Options(headers: {'Referer': 'https://other.com/'}),
+      );
+
+      expect(adapter.lastOptions?.headers['referer'], 'https://other.com/');
+    });
   });
 
   test('does not set sendTimeout (no request sends a body)', () {
