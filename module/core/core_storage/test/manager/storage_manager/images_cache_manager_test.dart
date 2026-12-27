@@ -15,8 +15,10 @@ import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart'
     show
         Dio,
+        DioException,
         HeadlessWebviewUseCase,
         HttpClientAdapter,
+        HttpStatusException,
         RequestOptions,
         ResponseBody;
 import 'package:core_storage/src/manager/storage_manager/file_service/custom_file_service.dart';
@@ -449,6 +451,44 @@ void main() {
       await expectLater(storageManager.refresh(url), throwsException);
 
       expect(await (await fileDao.file((await rows()).single)).exists(), isTrue);
+    });
+
+    test('refresh drops a stored page that the server refuses', () async {
+      await storageManager.save(url);
+      when(
+        () => service.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async =>
+            throw HttpStatusException(
+              statusCode: 404,
+              cause: DioException(requestOptions: RequestOptions()),
+            ),
+      );
+
+      await expectLater(
+        storageManager.refresh(url),
+        throwsA(isA<HttpStatusException>()),
+      );
+
+      expect(await rows(), isEmpty);
+      expect(await root.childDirectory('file').list().length, 0);
+    });
+
+    test('refresh keeps the stored page when the server is busy', () async {
+      await storageManager.save(url);
+      when(
+        () => service.get(any(), headers: any(named: 'headers')),
+      ).thenAnswer(
+        (_) async =>
+            throw HttpStatusException(
+              statusCode: 503,
+              cause: DioException(requestOptions: RequestOptions()),
+            ),
+      );
+
+      await expectLater(storageManager.refresh(url), throwsException);
+
+      expect(await rows(), hasLength(1));
     });
 
     test('refresh does not store a page that was only cached', () async {

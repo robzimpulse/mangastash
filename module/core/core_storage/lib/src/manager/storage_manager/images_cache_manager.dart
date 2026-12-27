@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core_analytics/core_analytics.dart';
+import 'package:core_network/core_network.dart' show HttpStatusException;
 import 'package:file/file.dart' show File, FileSystemException;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -117,20 +118,35 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
   ///
   /// A page of a downloaded chapter stays in the image storage (#321): its
   /// stored copy is replaced only after a new one is loaded. Without a
-  /// connection this throws and keeps the stored copy.
+  /// connection this throws and keeps the stored copy. It also throws when the
+  /// server refuses the address (4xx), but then it deletes the stored copy: the
+  /// chapter is not downloaded any more, and Download gets new addresses.
   Future<void> refresh(String url) async {
     await super.removeFile(url);
     final rows = await _fileDao.search(webUrls: [url]);
     if (rows.isEmpty) return;
 
-    final file = await super.getSingleFile(url);
+    final File file;
+    try {
+      file = await super.getSingleFile(url);
+    } on HttpStatusException catch (e) {
+      if (e.statusCode >= 400 && e.statusCode < 500) {
+        await _deleteFiles(await _fileDao.remove(webUrls: [url]));
+      }
+      rethrow;
+    }
+
     await _fileDao.addFromFile(webUrl: url, file: file);
+    await _deleteFiles(rows);
+    await super.removeFile(url);
+  }
+
+  Future<void> _deleteFiles(List<FileDrift> rows) async {
     for (final row in rows) {
       try {
         await (await _fileDao.file(row, checkFile: false)).delete();
       } on FileSystemException catch (_) {}
     }
-    await super.removeFile(url);
   }
 
   @override
