@@ -5,7 +5,8 @@
 /// the request falls back to [HeadlessWebviewUseCase.image] rather than caching HTML as images.
 /// A MangaDex image has no fallback: its servers accept Dio's User-Agent, but on Android they
 /// refuse the webview's browser one, so the error is thrown as a typed exception of
-/// `mapDioError` (issue #205).
+/// `mapDioError` (issue #205). The same holds for a site that gives no answer: the webview
+/// would only wait for it once more (issue #332).
 ///
 /// Usage:
 /// Instantiate with Dio and HeadlessWebviewUseCase getters, optionally setting [rejectHtml] to true
@@ -31,7 +32,12 @@ class CustomFileService extends FileService {
     required this._dio,
     required this._headlessWebviewUseCase,
     this._rejectHtml = false,
-  });
+  }) {
+    // Also counts the files that wait in the `RequestQueue`, which sets the
+    // real limits. With the default of 10, the waiting files of one source
+    // hold back all others.
+    concurrentFetches = 50;
+  }
 
   /// A copy of this service that rejects `text/html` bodies (falling back to
   /// the headless webview), or this service itself when it already does.
@@ -56,6 +62,10 @@ class CustomFileService extends FileService {
     } catch (error) {
       // On Android the webview is refused, and its error hides this one.
       if (MangaDexEdgeInterceptor.isEdgeHost(Uri.parse(url).host)) {
+        throw mapDioError(error);
+      }
+      if (error is DioException &&
+          error.type == DioExceptionType.connectionTimeout) {
         throw mapDioError(error);
       }
       return _getUsingBrowser(url, headers: headers);

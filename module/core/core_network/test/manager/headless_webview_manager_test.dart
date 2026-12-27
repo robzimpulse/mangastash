@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/src/exception/page_load_exception.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
+import 'package:core_network/src/manager/request_queue.dart';
 import 'package:core_network/src/manager/user_agent_manager.dart';
 import 'package:core_network/src/mixin/user_agent_mixin.dart';
 import 'package:core_storage/core_storage.dart';
@@ -376,6 +377,53 @@ void main() {
           source: any(named: 'source', that: contains('toDataURL')),
         ),
       ).called(1);
+    });
+  });
+
+  group('HeadlessWebviewManager.image waits its turn (#332)', () {
+    final uri = Uri.parse('https://cdn.example.com/image.png');
+
+    HeadlessWebviewManager create(
+      FakeWebviewFactory factory,
+      RequestQueue queue,
+    ) {
+      factory.loadStopNever = true;
+      return HeadlessWebviewManager(
+        log: log,
+        htmlCacheManager: FakeHtmlCacheManager(),
+        webviewFactory: factory.call,
+        requestQueue: queue,
+      );
+    }
+
+    testInFakeTime('an image waits for the running request of its '
+        'source', () async {
+      final factory = FakeWebviewFactory();
+      final queue = RequestQueue();
+      final manager = create(factory, queue);
+      final leave = await queue.enter(Uri.parse('https://example.com/page'));
+
+      manager
+          .image('$uri', timeout: const Duration(milliseconds: 100))
+          .ignore();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(factory.calls, 0);
+
+      leave();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(factory.calls, greaterThan(0));
+    });
+
+    testInFakeTime('a failed image frees its source', () async {
+      final queue = RequestQueue();
+      final manager = create(FakeWebviewFactory(), queue);
+
+      await expectLater(
+        manager.image('$uri', timeout: const Duration(milliseconds: 100)),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      await queue.enter(uri);
     });
   });
 

@@ -3,7 +3,8 @@
 /// Verifies that when [rejectHtml] is enabled, HTML responses (such as POWBlock challenge pages
 /// or Cloudflare walls) are rejected and fall back to [HeadlessWebviewUseCase.image],
 /// while image responses, responses without content-type, and services with [rejectHtml] disabled
-/// continue using Dio. MangaDex images never use the webview (issue #205).
+/// continue using Dio. MangaDex images never use the webview (issue #205), and neither does a
+/// site that gives no answer (issue #332).
 ///
 /// Usage:
 /// Run via `fvm flutter test test/manager/storage_manager/file_service/custom_file_service_test.dart`.
@@ -188,6 +189,23 @@ void main() {
     );
 
     expect(await service.get(testUrl), isA<ImageBase64GetResponse>());
+  });
+
+  test('a site that gives no answer is not opened in the webview (#332)', () async {
+    final dio = Dio()
+      ..httpClientAdapter = _StubAdapter(
+        error: DioException.connectionTimeout(
+          timeout: const Duration(seconds: 15),
+          requestOptions: RequestOptions(path: testUrl),
+        ),
+      );
+    final service = CustomFileService(
+      dio: () => dio,
+      headlessWebviewUseCase: () => webview,
+    );
+
+    await expectLater(service.get(testUrl), throwsA(isA<NetworkException>()));
+    verifyNever(() => webview.image(any(), headers: any(named: 'headers')));
   });
 
   group('MangaDex images never use the webview (#205)', () {
