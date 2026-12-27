@@ -395,7 +395,8 @@ void main() {
       );
       await pumpScreen(tester);
 
-      expect(find.text('Empty Data'), findsNothing);
+      expect(find.text('No Chapter'), findsNothing);
+      expect(find.byType(ShimmerLoading), findsWidgets);
     });
   });
 

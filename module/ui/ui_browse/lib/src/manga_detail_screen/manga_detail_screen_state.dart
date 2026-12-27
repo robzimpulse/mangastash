@@ -78,13 +78,30 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
   String? get movedHost =>
       source?.name.let(Sources.fromName)?.movedHostOf(manga?.webUrl);
 
+  /// The sort order of [config], as the chapter requests need it.
+  Map<ChapterOrders, OrderDirections> get chapterOrders {
+    final option = switch (config.sortOption) {
+      ChapterSortOptionEnum.chapterNumber => ChapterOrders.chapter,
+      ChapterSortOptionEnum.uploadDate => ChapterOrders.readableAt,
+    };
+
+    final direction = switch (config.sortOrder) {
+      ChapterSortOrderEnum.asc => OrderDirections.ascending,
+      ChapterSortOrderEnum.desc => OrderDirections.descending,
+    };
+
+    return {option: direction};
+  }
+
   List<Chapter> get filtered {
     final List<Chapter> result = [];
     final downloadedChapterIds = this.downloadedChapterIds;
     final candidates = showsDownloads
         ? sortChapters(
             chapters: downloadedChapters ?? const [],
-            parameter: chapterParameter,
+            // Not the orders of `chapterParameter`: they are set only after the
+            // title details have loaded.
+            parameter: SearchChapterParameter(orders: chapterOrders),
           )
         : chapters;
 

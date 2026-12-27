@@ -167,16 +167,6 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     ChapterConfig? config,
     bool refresh = false,
   }) async {
-    final option = switch ((config ?? state.config).sortOption) {
-      ChapterSortOptionEnum.chapterNumber => ChapterOrders.chapter,
-      ChapterSortOptionEnum.uploadDate => ChapterOrders.readableAt,
-    };
-
-    final direction = switch ((config ?? state.config).sortOrder) {
-      ChapterSortOrderEnum.asc => OrderDirections.ascending,
-      ChapterSortOrderEnum.desc => OrderDirections.descending,
-    };
-
     final seq = ++_chapterSeq;
 
     emit(
@@ -185,7 +175,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
           offset: 0,
           page: 1,
           limit: 20,
-          orders: {option: direction},
+          orders: state.copyWith(config: config).chapterOrders,
         ),
         chapters: [],
         isLoadingChapters: true,
