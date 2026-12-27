@@ -23,6 +23,7 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
   final RecrawlUseCase _recrawlUseCase;
   final PrefetchMangaUseCase _prefetchMangaUseCase;
   final PrefetchChapterUseCase _prefetchChapterUseCase;
+  final DownloadUseCase _downloadUseCase;
   final RemoveFromLibraryUseCase _removeFromLibraryUseCase;
   final AddToLibraryUseCase _addToLibraryUseCase;
 
@@ -42,6 +43,7 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
     required this._recrawlUseCase,
     required this._prefetchMangaUseCase,
     required this._prefetchChapterUseCase,
+    required this._downloadUseCase,
     required this._removeFromLibraryUseCase,
     required this._addToLibraryUseCase,
   }) : super(
@@ -255,25 +257,21 @@ class MangaGridWidgetCubit extends Cubit<MangaGridWidgetState>
     }
   }
 
-  /// Enqueues [manga] and its full chapter list for prefetching — the same
-  /// two jobs prefetch() enqueues (#119). Resolves the source by name because
-  /// [Manga.source] holds the source *name*, not the SourceExternal the use
-  /// cases take; an unknown name has no source to enqueue against, so the
-  /// action no-ops.
+  /// Enqueues the manga details and a download job for its chapters (#321).
+  /// Resolves the source by name because [Manga.source] holds the source
+  /// *name*, not the SourceExternal the use cases take; an unknown name has no
+  /// source to enqueue against, so the action no-ops.
   ///
-  /// Skips a manga already sitting in the job queue, and stages the enqueued
-  /// id into state synchronously (issue #127 / review on #175):
-  /// mangaIdsStream refreshes prefetchedMangaIds through an async hop, so
-  /// without the emit a second tap before it fires reads a stale set.
-  /// JobDao.add also skips a duplicate, but only while the first job is still
-  /// queued; after that a second enqueue runs the whole work again.
+  /// No `prefetchedMangaIds` guard: `JobDao.add` refuses a duplicate while the
+  /// first job is still queued, and the download job skips chapters that are
+  /// already downloaded. Stages the id into state synchronously so the card
+  /// shows its spinner before mangaIdsStream emits.
   void download({required Manga manga}) {
     final id = manga.id;
     final source = manga.source?.let(Sources.fromName);
     if (id == null || source == null) return;
-    if (state.prefetchedMangaIds.contains(id)) return;
     _prefetchMangaUseCase.prefetchManga(mangaId: id, source: source);
-    _prefetchChapterUseCase.prefetchChapters(mangaId: id, source: source);
+    _downloadUseCase.downloadManga(mangaId: id, source: source);
     emit(state.copyWith(prefetchedMangaIds: {...state.prefetchedMangaIds, id}));
   }
 }

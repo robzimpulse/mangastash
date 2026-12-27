@@ -121,6 +121,7 @@ void main() {
       ..registerSingleton<RecrawlUseCase>(MockRecrawlUseCase())
       ..registerSingleton<PrefetchMangaUseCase>(MockPrefetchMangaUseCase())
       ..registerSingleton<PrefetchChapterUseCase>(MockPrefetchChapterUseCase())
+      ..registerSingleton<DownloadUseCase>(mockDownloadUseCase())
       ..registerSingleton<RemoveFromLibraryUseCase>(
         MockRemoveFromLibraryUseCase(),
       )
@@ -232,6 +233,7 @@ void main() {
                 recrawlUseCase: MockRecrawlUseCase(),
                 prefetchMangaUseCase: MockPrefetchMangaUseCase(),
                 prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+                downloadUseCase: mockDownloadUseCase(),
                 removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
                 addToLibraryUseCase: MockAddToLibraryUseCase(),
               )..init(),

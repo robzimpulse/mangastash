@@ -474,40 +474,71 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     return models.sortedBy<num>((e) => ids.indexOf(e.chapter!.id));
   }
 
-  Stream<List<ChapterDrift>> listenDownloadedChapterId({
-    required String mangaId,
-  }) {
-    // Define the "Fully Downloaded" condition
+  /// Selects the ids of chapters that have at least one page and whose every
+  /// page is in `file_tables` (matched by web address). A repeated page
+  /// address counts once per page because the join multiplies both counts.
+  JoinedSelectStatement<$ChapterTablesTable, ChapterDrift>
+      _downloadedChapterIdsQuery({String? mangaId, String? chapterId}) {
     final imageCount = imageTables.id.count();
     final fileCount = fileTables.id.count();
 
-    // Define the Subquery (The Logic)
-    // This part calculates which IDs are fully downloaded.
-    final downloadedIdsQuery =
-        selectOnly(chapterTables)
-          ..addColumns([chapterTables.id])
-          ..join([
+    final scope =
+        (mangaId == null
+            ? const Constant<bool>(true)
+            : chapterTables.mangaId.equals(mangaId)) &
+        (chapterId == null
+            ? const Constant<bool>(true)
+            : chapterTables.id.equals(chapterId));
+
+    return selectOnly(chapterTables)
+      ..addColumns([chapterTables.id])
+      ..join([
+        innerJoin(
+          imageTables,
+          imageTables.chapterId.equalsExp(chapterTables.id),
+        ),
+        leftOuterJoin(
+          fileTables,
+          fileTables.webUrl.equalsExp(imageTables.webUrl),
+        ),
+      ])
+      ..where(scope)
+      ..groupBy(
+        [chapterTables.id],
+        having:
+            imageCount.isBiggerThanValue(0) & imageCount.equalsExp(fileCount),
+      );
+  }
+
+  /// True when [chapterId] has pages and all of them are in the image storage.
+  Future<bool> isDownloaded({required String chapterId}) async {
+    final row = await _downloadedChapterIdsQuery(
+      chapterId: chapterId,
+    ).getSingleOrNull();
+    return row != null;
+  }
+
+  /// True when at least one page of [chapterId] is in the image storage.
+  Future<bool> hasStoredPage({required String chapterId}) async {
+    final query =
+        select(imageTables).join([
             innerJoin(
-              imageTables,
-              imageTables.chapterId.equalsExp(chapterTables.id),
-            ),
-            leftOuterJoin(
               fileTables,
               fileTables.webUrl.equalsExp(imageTables.webUrl),
             ),
           ])
-          ..where(chapterTables.mangaId.equals(mangaId))
-          ..groupBy(
-            [chapterTables.id],
-            having:
-                imageCount.isBiggerThanValue(0) &
-                imageCount.equalsExp(fileCount),
-          );
+          ..where(imageTables.chapterId.equals(chapterId))
+          ..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
 
-    // 2. Define the Main Query (The Fetch)
-    // This selects the actual full rows based on the subquery above.
+  Stream<List<ChapterDrift>> listenDownloadedChapterId({
+    required String mangaId,
+  }) {
     final query = select(chapterTables)
-      ..where((t) => t.id.isInQuery(downloadedIdsQuery));
+      ..where(
+        (t) => t.id.isInQuery(_downloadedChapterIdsQuery(mangaId: mangaId)),
+      );
 
     return query.watch();
   }

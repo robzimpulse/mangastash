@@ -83,6 +83,7 @@ class MangaDetailScreen extends StatefulWidget {
           listenPrefetchUseCase: locator(),
           prefetchMangaUseCase: locator(),
           prefetchChapterUseCase: locator(),
+          downloadUseCase: locator(),
           listenReadHistoryUseCase: locator(),
           listenSearchParameterUseCase: locator(),
           getAllChapterUseCase: locator(),
@@ -653,6 +654,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               prev.totalChapter != curr.totalChapter,
               prev.hasNextPageChapter != curr.hasNextPageChapter,
               prev.prefetchedChapterIds != curr.prefetchedChapterIds,
+              prev.downloadingChapterIds != curr.downloadingChapterIds,
               prev.downloadedChapterIds != curr.downloadedChapterIds,
               prev.config != curr.config,
               prev.isPrefetchingAll != curr.isPrefetchingAll,
@@ -681,7 +683,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                   },
                   chapter: data,
                   opacity: data.lastReadAt != null ? 0.5 : 1,
-                  isPrefetching: state.prefetchedChapterIds.contains(data.id),
+                  isPrefetching:
+                      state.prefetchedChapterIds.contains(data.id) ||
+                      state.downloadingChapterIds.contains(data.id),
                   isDownloaded: state.downloadedChapterIds.contains(data.id),
                   lastReadAt: data.lastReadAt,
                 );

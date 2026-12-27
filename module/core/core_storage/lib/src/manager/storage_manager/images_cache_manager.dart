@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:core_analytics/core_analytics.dart';
-import 'package:file/file.dart' show File;
+import 'package:core_network/core_network.dart' show HttpStatusException;
+import 'package:file/file.dart' show File, FileSystemException;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:manga_service_drift/manga_service_drift.dart';
@@ -91,6 +92,61 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
     final results = await _fileDao.search(webUrls: [url]);
     if (results.isEmpty) return null;
     return _fileDao.file(results.first);
+  }
+
+  /// Keeps [url] in the image storage and drops its cache copy (#321).
+  ///
+  /// Does nothing if the page is already stored. A stored row whose file is
+  /// gone counts as not stored: [FileDao.file] deletes the row before throwing
+  /// [FileSystemException], so the page is loaded again. A failed copy leaves
+  /// no row and no half file ([FileDao.addFromFile] cleans up) and keeps the
+  /// cache copy.
+  Future<void> save(String url) async {
+    try {
+      if (await getFromDatabase(url: url) != null) return;
+    } on FileSystemException {
+      // The stored file vanished; its row is already gone.
+    }
+
+    final file = await super.getSingleFile(url);
+    await _fileDao.addFromFile(webUrl: url, file: file);
+    await super.removeFile(url);
+  }
+
+  /// Drops the cache copy of [url], so that the next load gets a new one: the
+  /// copy can be damaged.
+  ///
+  /// A page of a downloaded chapter stays in the image storage (#321): its
+  /// stored copy is replaced only after a new one is loaded. Without a
+  /// connection this throws and keeps the stored copy. It also throws when the
+  /// server refuses the address (4xx), but then it deletes the stored copy: the
+  /// chapter is not downloaded any more, and Download gets new addresses.
+  Future<void> refresh(String url) async {
+    await super.removeFile(url);
+    final rows = await _fileDao.search(webUrls: [url]);
+    if (rows.isEmpty) return;
+
+    final File file;
+    try {
+      file = await super.getSingleFile(url);
+    } on HttpStatusException catch (e) {
+      if (e.statusCode >= 400 && e.statusCode < 500) {
+        await _deleteFiles(await _fileDao.remove(webUrls: [url]));
+      }
+      rethrow;
+    }
+
+    await _fileDao.addFromFile(webUrl: url, file: file);
+    await _deleteFiles(rows);
+    await super.removeFile(url);
+  }
+
+  Future<void> _deleteFiles(List<FileDrift> rows) async {
+    for (final row in rows) {
+      try {
+        await (await _fileDao.file(row, checkFile: false)).delete();
+      } on FileSystemException catch (_) {}
+    }
   }
 
   @override

@@ -37,6 +37,7 @@ import 'use_case/chapter/get_neighbour_chapter_use_case.dart';
 import 'use_case/chapter/listen_downloaded_chapter_use_case.dart';
 import 'use_case/chapter/search_chapter_use_case.dart';
 import 'use_case/chapter/update_chapter_use_case.dart';
+import 'use_case/download/download_use_case.dart';
 import 'use_case/history/listen_read_history_use_case.dart';
 import 'use_case/history/listen_unread_history_use_case.dart';
 import 'use_case/library/add_to_library_use_case.dart';
@@ -114,6 +115,7 @@ class DomainMangaRegistrar extends Registrar {
         log: locator(),
         jobDao: locator(),
         libraryDao: locator(),
+        chapterDao: locator(),
         manager: locator(),
         getChapterUseCase: () => locator(),
         getMangaUseCase: () => locator(),
@@ -125,6 +127,7 @@ class DomainMangaRegistrar extends Registrar {
     );
     locator.alias<PrefetchMangaUseCase, JobManager>();
     locator.alias<PrefetchChapterUseCase, JobManager>();
+    locator.alias<DownloadUseCase, JobManager>();
     locator.alias<ListenPrefetchUseCase, JobManager>();
     locator.alias<ListenJobUseCase, JobManager>();
     locator.alias<CancelJobUseCase, JobManager>();
@@ -283,13 +286,20 @@ class DomainMangaRegistrar extends Registrar {
     );
     // One instance: it refuses a second restore while one runs (#296).
     locator.registerLazySingleton(
-      () => RestoreDatabaseUseCase(database: locator()),
+      () => RestoreDatabaseUseCase(
+        database: locator(),
+        storage: locator(),
+      ),
     );
     locator.registerFactory(
       () => GetImageStorageSizeUseCase(fileDao: locator()),
     );
     locator.registerFactory(
-      () => SyncImageStorageUseCase(fileDao: locator()),
+      () => SyncImageStorageUseCase(
+        fileDao: locator(),
+        storage: locator(),
+        log: locator(),
+      ),
     );
     locator.registerFactory(
       () => ClearImageStorageUseCase(fileDao: locator()),

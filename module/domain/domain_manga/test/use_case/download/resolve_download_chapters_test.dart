@@ -20,6 +20,7 @@ void main() {
       chapters: [chapter('a'), chapter('b'), chapter('c')],
       readChapterIds: {'a'},
       queuedChapterIds: {'b'},
+      downloadedChapterIds: {},
       unreadOnly: false,
     );
     expect(result, ['a', 'c']);
@@ -30,6 +31,7 @@ void main() {
       chapters: [chapter('a'), chapter('b'), chapter('c')],
       readChapterIds: {'a'},
       queuedChapterIds: {'b'},
+      downloadedChapterIds: {},
       unreadOnly: true,
     );
     expect(result, ['c']);
@@ -40,6 +42,7 @@ void main() {
       chapters: [chapter('a')],
       readChapterIds: {'a'},
       queuedChapterIds: {},
+      downloadedChapterIds: {},
       unreadOnly: true,
     );
     expect(result, isEmpty);
@@ -55,6 +58,7 @@ void main() {
       chapters: [chapter('a'), chapter('b'), chapter('c')],
       readChapterIds: {},
       queuedChapterIds: {},
+      downloadedChapterIds: {},
       unreadOnly: true,
     );
     expect(result, ['a', 'b', 'c']);
@@ -65,8 +69,29 @@ void main() {
       chapters: [const Chapter()],
       readChapterIds: {},
       queuedChapterIds: {},
+      downloadedChapterIds: {},
       unreadOnly: false,
     );
     expect(result, isEmpty);
+  });
+
+  test('downloaded chapters are skipped in both scopes', () {
+    final all = resolveDownloadChapterIds(
+      chapters: [chapter('a'), chapter('b'), chapter('c')],
+      readChapterIds: {'a'},
+      queuedChapterIds: {'b'},
+      downloadedChapterIds: {'c'},
+      unreadOnly: false,
+    );
+    expect(all, ['a']);
+
+    final unread = resolveDownloadChapterIds(
+      chapters: [chapter('a'), chapter('b'), chapter('c')],
+      readChapterIds: {'a'},
+      queuedChapterIds: {'b'},
+      downloadedChapterIds: {'c'},
+      unreadOnly: true,
+    );
+    expect(unread, isEmpty);
   });
 }

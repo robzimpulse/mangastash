@@ -1,11 +1,13 @@
 // Tests for the storage use cases that let ui_more reach Drift through
 // domain_manga instead of importing AppDatabase/FileDao directly (#222):
 // backup, restore, image-directory size, image sync and image clear delegation.
+// Also: a restore asks for one image check at the next start (#321).
 //
 // Run with: fvm flutter test test/use_case/storage/storage_use_cases_test.dart
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:core_analytics/core_analytics.dart' as analytics;
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/src/exception/restore_running_exception.dart';
 import 'package:domain_manga/src/use_case/storage/backup_database_use_case.dart';
@@ -21,9 +23,27 @@ class _MockAppDatabase extends Mock implements AppDatabase {}
 
 class _MockFileDao extends Mock implements FileDao {}
 
+class _MockLogBox extends Mock implements analytics.LogBox {}
+
+class _FakeStorage extends Fake implements SharedPreferencesAsync {
+  final Map<String, Object> values = {};
+
+  @override
+  Future<bool?> getBool(String key) async => values[key] as bool?;
+
+  @override
+  Future<void> setBool(String key, bool value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
+}
+
+const _pendingKey = 'image_storage_check_pending';
+
 void main() {
   late _MockAppDatabase database;
   late _MockFileDao fileDao;
+  late _FakeStorage storage;
 
   setUpAll(() {
     registerFallbackValue(Uint8List(0));
@@ -32,6 +52,7 @@ void main() {
   setUp(() {
     database = _MockAppDatabase();
     fileDao = _MockFileDao();
+    storage = _FakeStorage();
   });
 
   group('BackupDatabaseUseCase', () {
@@ -53,9 +74,41 @@ void main() {
       ).thenAnswer((_) async {});
       final bytes = Uint8List.fromList([3, 4]);
 
-      await RestoreDatabaseUseCase(database: database).execute(data: bytes);
+      await RestoreDatabaseUseCase(database: database, storage: storage).execute(data: bytes);
 
       verify(() => database.restore(data: bytes)).called(1);
+    });
+
+    test('a restore asks for a check before it changes the database (#321)',
+        () async {
+      Object? pending;
+      when(() => database.restore(data: any(named: 'data'))).thenAnswer((
+        _,
+      ) async {
+        pending = storage.values[_pendingKey];
+      });
+
+      await RestoreDatabaseUseCase(
+        database: database,
+        storage: storage,
+      ).execute(data: Uint8List(1));
+
+      expect(pending, isTrue);
+    });
+
+    test('a mark used up by another tab is set again (#321)', () async {
+      when(() => database.restore(data: any(named: 'data'))).thenAnswer((
+        _,
+      ) async {
+        storage.values.remove(_pendingKey);
+      });
+
+      await RestoreDatabaseUseCase(
+        database: database,
+        storage: storage,
+      ).execute(data: Uint8List(1));
+
+      expect(storage.values[_pendingKey], isTrue);
     });
 
     test('restore propagates failures', () async {
@@ -64,7 +117,7 @@ void main() {
       ).thenAnswer((_) async => throw Exception('restore failed'));
 
       expect(
-        RestoreDatabaseUseCase(database: database).execute(data: Uint8List(0)),
+        RestoreDatabaseUseCase(database: database, storage: storage).execute(data: Uint8List(0)),
         throwsA(isA<Exception>()),
       );
     });
@@ -75,7 +128,7 @@ void main() {
       when(
         () => database.restore(data: any(named: 'data')),
       ).thenAnswer((_) => first.future);
-      final useCase = RestoreDatabaseUseCase(database: database);
+      final useCase = RestoreDatabaseUseCase(database: database, storage: storage);
       final running = useCase.execute(data: Uint8List(1));
 
       await expectLater(
@@ -115,12 +168,61 @@ void main() {
   });
 
   group('SyncImageStorageUseCase', () {
+    late analytics.MemoryStorage logs;
+    late SyncImageStorageUseCase useCase;
+
+    setUp(() {
+      logs = analytics.MemoryStorage();
+      final logBox = _MockLogBox();
+      when(
+        () => logBox.storage,
+      ).thenReturn(analytics.Storage(liveDataStorage: logs));
+      useCase = SyncImageStorageUseCase(
+        fileDao: fileDao,
+        storage: storage,
+        log: logBox,
+      );
+    });
+
     test('sync delegates to FileDao.sync', () async {
       when(() => fileDao.sync()).thenAnswer((_) async {});
 
-      await SyncImageStorageUseCase(fileDao: fileDao).execute();
+      await useCase.execute();
 
       verify(() => fileDao.sync()).called(1);
+    });
+
+    test('the check runs once after a restore (#321)', () async {
+      when(() => fileDao.sync()).thenAnswer((_) async {});
+      storage.values[_pendingKey] = true;
+
+      await useCase.executeAfterRestore();
+      await useCase.executeAfterRestore();
+
+      verify(() => fileDao.sync()).called(1);
+      expect(storage.values, isEmpty);
+    });
+
+    test('no restore, no check (#321)', () async {
+      await useCase.executeAfterRestore();
+
+      verifyNever(() => fileDao.sync());
+    });
+
+    test('a failed check is logged and runs again at the next start (#321)',
+        () async {
+      when(
+        () => fileDao.sync(),
+      ).thenAnswer((_) async => throw StateError('disk'));
+      storage.values[_pendingKey] = true;
+
+      await useCase.executeAfterRestore();
+
+      expect(storage.values[_pendingKey], isTrue);
+      expect(
+        logs.data.whereType<analytics.LogEntryModel>().map((e) => e.message),
+        contains('Failed to check the image storage after a restore'),
+      );
     });
   });
 

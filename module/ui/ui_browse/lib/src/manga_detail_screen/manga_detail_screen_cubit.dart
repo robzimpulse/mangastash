@@ -27,6 +27,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   final AddToLibraryUseCase _addToLibraryUseCase;
   final PrefetchMangaUseCase _prefetchMangaUseCase;
   final PrefetchChapterUseCase _prefetchChapterUseCase;
+  final DownloadUseCase _downloadUseCase;
   final GetAllChapterUseCase _getAllChapterUseCase;
   final SearchMangaUseCase _searchMangaUseCase;
   final RecrawlUseCase _recrawlUseCase;
@@ -52,6 +53,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     required ListenPrefetchUseCase listenPrefetchUseCase,
     required this._prefetchMangaUseCase,
     required this._prefetchChapterUseCase,
+    required this._downloadUseCase,
     required ListenReadHistoryUseCase listenReadHistoryUseCase,
     required ListenSearchParameterUseCase listenSearchParameterUseCase,
     required this._getAllChapterUseCase,
@@ -76,6 +78,11 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     addSubscription(
       listenPrefetchUseCase.chapterIdsStream.distinct().listen(
         _updatePrefetchChapterId,
+      ),
+    );
+    addSubscription(
+      _downloadUseCase.downloadingChapterIdsStream.distinct().listen(
+        _updateDownloadingChapterIds,
       ),
     );
     addSubscription(
@@ -112,6 +119,10 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
 
   void _updatePrefetchChapterId(Set<String> prefetchedChapterIds) {
     emit(state.copyWith(prefetchedChapterIds: prefetchedChapterIds));
+  }
+
+  void _updateDownloadingChapterIds(Set<String> downloadingChapterIds) {
+    emit(state.copyWith(downloadingChapterIds: downloadingChapterIds));
   }
 
   void _updatePrefetchMangaId(Set<String> prefetchedMangaIds) {
@@ -604,8 +615,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
   }
 
-  /// Enqueues chapters of the manga on the prefetch pipeline, scoped by
-  /// [option]: unread chapters only, or every chapter.
+  /// Enqueues chapters of the manga as download jobs, scoped by [option]:
+  /// unread chapters only, or every chapter.
   ///
   /// "All" means every chapter the fetch below returns, and that fetch is
   /// bounded: `state.chapterParameter` is re-pinned to `limit: 20` per page
@@ -628,12 +639,13 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// empty-target snackbar on 0 (#119). Throws when the chapter list cannot be
   /// fetched (issue #265), so the screen can say why.
   ///
-  /// Reuses prefetch()'s #127 guards (one run at a time, chapters already in
-  /// the job queue skipped) and additionally stages the enqueued ids into
-  /// state *synchronously*: chapterIdsStream only refreshes
-  /// [MangaDetailScreenState.prefetchedChapterIds] through an async hop, so
-  /// without the synchronous emit a double tap re-enqueues everything before
-  /// the stream emits.
+  /// Reuses prefetch()'s #127 guard (one run at a time) and stages the
+  /// enqueued ids into [MangaDetailScreenState.downloadingChapterIds] and
+  /// [MangaDetailScreenState.prefetchedChapterIds] *synchronously*: the job
+  /// streams only refresh those sets through an async hop, so without the
+  /// synchronous emit a double tap re-enqueues everything before the streams
+  /// emit. Prefetched chapters are not skipped — a download must be able to
+  /// save a chapter that is only in the cache pipeline (#321).
   ///
   /// Unlike the bulk cubits' download, no prefetchManga job is enqueued: this
   /// screen already holds the manga, loaded and DB-synced by init(), and that
@@ -654,21 +666,27 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       final targets = resolveDownloadChapterIds(
         chapters: chapters,
         readChapterIds: state.histories.keys.toSet(),
-        queuedChapterIds: state.prefetchedChapterIds,
+        queuedChapterIds: state.downloadingChapterIds,
+        downloadedChapterIds: state.downloadedChapterIds,
         unreadOnly: option == DownloadOption.unread,
       );
       if (targets.isEmpty) return 0;
-      final queued = {...state.prefetchedChapterIds};
+      final queued = {...state.downloadingChapterIds};
       for (final chapterId in targets) {
         if (queued.contains(chapterId)) continue;
-        _prefetchChapterUseCase.prefetchChapter(
+        _downloadUseCase.downloadChapter(
           mangaId: mangaId,
           source: source,
           chapterId: chapterId,
         );
         queued.add(chapterId);
       }
-      emit(state.copyWith(prefetchedChapterIds: queued));
+      emit(
+        state.copyWith(
+          downloadingChapterIds: queued,
+          prefetchedChapterIds: {...state.prefetchedChapterIds, ...targets},
+        ),
+      );
       return targets.length;
     } finally {
       emit(state.copyWith(isPrefetchingAll: false));
@@ -696,9 +714,8 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
   /// Deliberately does NOT stage the enqueued ids into
   /// [MangaDetailScreenState.prefetchedChapterIds]: that set renders the
   /// on-screen chapter rows' spinners, and another series' ids would light up
-  /// rows that belong elsewhere. Dedup instead reads that same set, which
-  /// ListenPrefetchUseCase feeds from the whole job table, so it still covers
-  /// [manga]'s chapters.
+  /// rows that belong elsewhere. Passes no downloaded ids to the resolver:
+  /// the download job skips complete chapters itself (#321).
   ///
   /// Shares download()'s isPrefetchingAll lane, so only one bulk run holds the
   /// chapter list at a time and a repeat long-press re-enqueues nothing.
@@ -723,11 +740,12 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
       final targets = resolveDownloadChapterIds(
         chapters: chapters,
         readChapterIds: const {},
-        queuedChapterIds: state.prefetchedChapterIds,
+        queuedChapterIds: state.downloadingChapterIds,
+        downloadedChapterIds: const {},
         unreadOnly: false,
       );
       for (final chapterId in targets) {
-        _prefetchChapterUseCase.prefetchChapter(
+        _downloadUseCase.downloadChapter(
           mangaId: mangaId,
           source: source,
           chapterId: chapterId,
@@ -757,29 +775,30 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     emit(state.copyWith(prefetchedMangaIds: {...state.prefetchedMangaIds, id}));
   }
 
-  /// Enqueues a single chapter — the chapter row's long-press action (#119).
-  /// Same path as the bulk [download] without the scoping step: one id, no
-  /// resolver.
+  /// Enqueues a single chapter as a download job — the chapter row's
+  /// long-press action (#119, #321). Same path as the bulk [download] without
+  /// the scoping step: one id, no resolver. A chapter that is only being
+  /// prefetched is not skipped, so a download can still save it.
   ///
-  /// Stages the id into [MangaDetailScreenState.prefetchedChapterIds]
-  /// synchronously for the reason download() does — chapterIdsStream only
-  /// refreshes that set through an async hop, so a repeat long-press would
-  /// otherwise enqueue a duplicate job. The chapter row renders its spinner
-  /// from that same set (manga_detail_screen.dart passes
-  /// isPrefetching: prefetchedChapterIds.contains(id)), so the user sees the
-  /// tap land and the already-queued long-press above is a no-op.
+  /// Stages the id into [MangaDetailScreenState.downloadingChapterIds] and
+  /// [MangaDetailScreenState.prefetchedChapterIds] synchronously for the
+  /// reason download() does — the job streams only refresh those sets through
+  /// an async hop, so a repeat long-press would otherwise enqueue a duplicate
+  /// job. The chapter row renders its spinner from those sets, so the user
+  /// sees the tap land and the already-queued long-press above is a no-op.
   void downloadChapter({required String chapterId}) {
     final mangaId = state.manga?.id ?? state.mangaId;
     final source = state.source;
     if (mangaId == null || mangaId.isEmpty || source == null) return;
-    if (state.prefetchedChapterIds.contains(chapterId)) return;
-    _prefetchChapterUseCase.prefetchChapter(
+    if (state.downloadingChapterIds.contains(chapterId)) return;
+    _downloadUseCase.downloadChapter(
       mangaId: mangaId,
       source: source,
       chapterId: chapterId,
     );
     emit(
       state.copyWith(
+        downloadingChapterIds: {...state.downloadingChapterIds, chapterId},
         prefetchedChapterIds: {...state.prefetchedChapterIds, chapterId},
       ),
     );

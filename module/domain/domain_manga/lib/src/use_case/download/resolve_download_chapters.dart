@@ -12,8 +12,10 @@ import 'package:entity_manga/entity_manga.dart';
 
 /// Returns the ids of [chapters] to queue, preserving the incoming order.
 ///
-/// Already-queued ids are always skipped, in both scopes: the prefetch pipeline
-/// is keyed by chapter id, so re-queueing one would enqueue a duplicate job.
+/// Already-downloaded and download-queued ids are always skipped, in both
+/// scopes: the job skips a complete chapter, and `JobDao.add` refuses a
+/// duplicate download job. Prefetched chapters are NOT skipped — a download
+/// must be able to save a chapter that is only being prefetched (#321).
 /// [readChapterIds] is only consulted when [unreadOnly] is true — "All" means
 /// every chapter, read or not. Chapters without an id cannot be queued (the
 /// pipeline is keyed by id), so they are dropped.
@@ -21,6 +23,7 @@ List<String> resolveDownloadChapterIds({
   required List<Chapter> chapters,
   required Set<String> readChapterIds,
   required Set<String> queuedChapterIds,
+  required Set<String> downloadedChapterIds,
   required bool unreadOnly,
 }) {
   final ids = <String>[];
@@ -28,7 +31,9 @@ List<String> resolveDownloadChapterIds({
     final id = chapter.id;
     if (id == null) continue;
     if (unreadOnly && readChapterIds.contains(id)) continue;
-    if (queuedChapterIds.contains(id)) continue;
+    if (queuedChapterIds.contains(id) || downloadedChapterIds.contains(id)) {
+      continue;
+    }
     ids.add(id);
   }
   return ids;

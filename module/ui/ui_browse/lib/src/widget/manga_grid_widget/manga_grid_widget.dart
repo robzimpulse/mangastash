@@ -38,6 +38,7 @@ class MangaGridWidget extends StatefulWidget {
           listenSearchParameterUseCase: locator(),
           recrawlUseCase: locator(),
           prefetchChapterUseCase: locator(),
+          downloadUseCase: locator(),
           prefetchMangaUseCase: locator(),
           removeFromLibraryUseCase: locator(),
           addToLibraryUseCase: locator(),

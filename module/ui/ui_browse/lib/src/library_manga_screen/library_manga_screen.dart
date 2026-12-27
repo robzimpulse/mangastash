@@ -41,6 +41,7 @@ class LibraryMangaScreen extends StatefulWidget {
           listenPrefetchMangaUseCase: locator(),
           removeFromLibraryUseCase: locator(),
           prefetchChapterUseCase: locator(),
+          downloadUseCase: locator(),
           getMangaFromUrlUseCase: locator(),
           addToLibraryUseCase: locator(),
         );

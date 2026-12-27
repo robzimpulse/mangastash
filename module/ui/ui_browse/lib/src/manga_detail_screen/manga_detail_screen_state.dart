@@ -34,6 +34,7 @@ class MangaDetailScreenState extends Equatable {
 
   final Set<String> libraryMangaIds;
   final Set<String> prefetchedChapterIds;
+  final Set<String> downloadingChapterIds;
   final Set<String> prefetchedMangaIds;
   final Map<String, Chapter> histories;
   final Set<String> downloadedChapterIds;
@@ -116,6 +117,7 @@ class MangaDetailScreenState extends Equatable {
     this.config = const ChapterConfig(),
     this.libraryMangaIds = const {},
     this.prefetchedChapterIds = const {},
+    this.downloadingChapterIds = const {},
     this.prefetchedMangaIds = const {},
     this.chapterParameter = const SearchChapterParameter(),
     this.hasNextPageChapter = false,
@@ -152,6 +154,7 @@ class MangaDetailScreenState extends Equatable {
     isPagingNextPageChapter,
     sourceUrlChapter,
     prefetchedChapterIds,
+    downloadingChapterIds,
     prefetchedMangaIds,
     histories,
     totalChapter,
@@ -181,6 +184,7 @@ class MangaDetailScreenState extends Equatable {
     ChapterConfig? config,
     Set<String>? libraryMangaIds,
     Set<String>? prefetchedChapterIds,
+    Set<String>? downloadingChapterIds,
     Set<String>? prefetchedMangaIds,
     SearchChapterParameter? chapterParameter,
     bool? hasNextPageChapter,
@@ -219,6 +223,7 @@ class MangaDetailScreenState extends Equatable {
       sourceUrlChapter:
           sourceUrlChapter != null ? sourceUrlChapter() : this.sourceUrlChapter,
       prefetchedChapterIds: prefetchedChapterIds ?? this.prefetchedChapterIds,
+      downloadingChapterIds: downloadingChapterIds ?? this.downloadingChapterIds,
       prefetchedMangaIds: prefetchedMangaIds ?? this.prefetchedMangaIds,
       histories: histories ?? this.histories,
       totalChapter: totalChapter ?? this.totalChapter,

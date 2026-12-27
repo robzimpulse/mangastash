@@ -3,6 +3,8 @@
 //
 // The pages are inside a real MangaPageView, because it builds each page once
 // and keeps it: a new state of the screen cannot refresh a failed page.
+import 'dart:async';
+
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_page_view/manga_page_view.dart';
@@ -21,8 +23,8 @@ void main() {
   setUp(() {
     calls = [];
     cacheManager = _MockImagesCacheManager();
-    when(() => cacheManager.removeFile(any())).thenAnswer((call) async {
-      calls.add('remove ${call.positionalArguments.first}');
+    when(() => cacheManager.refresh(any())).thenAnswer((call) async {
+      calls.add('refresh ${call.positionalArguments.first}');
     });
     // Every load fails. The image widget calls this method, and never
     // `getFileStream`, on an ImageCacheManager.
@@ -80,7 +82,7 @@ void main() {
     await tester.tap(find.text('Retry').at(1));
     await pumpFrames(tester);
 
-    expect(calls, ['remove https://h/1.png', 'load https://h/1.png']);
+    expect(calls, ['refresh https://h/1.png', 'load https://h/1.png']);
   });
 
   testWidgets('Retry keeps the reading position', (tester) async {
@@ -110,11 +112,11 @@ void main() {
     expect(calls.where((e) => e == 'load https://h/0.png'), hasLength(2));
   });
 
-  testWidgets('Retry loads the page when the cached file cannot be removed', (
+  testWidgets('Retry loads the page when the saved file cannot be replaced', (
     tester,
   ) async {
     await pumpPages(tester);
-    when(() => cacheManager.removeFile(any())).thenAnswer(
+    when(() => cacheManager.refresh(any())).thenAnswer(
       (_) async => throw Exception('database is locked'),
     );
     calls.clear();
@@ -123,5 +125,23 @@ void main() {
     await pumpFrames(tester);
 
     expect(calls, ['load https://h/0.png']);
+  });
+
+  testWidgets('Retry shows the loading state while a new copy loads (#321)', (
+    tester,
+  ) async {
+    await pumpPages(tester);
+    final done = Completer<void>();
+    when(() => cacheManager.refresh(any())).thenAnswer((_) => done.future);
+    final errors = find.text('Retry').evaluate().length;
+
+    await tester.tap(find.text('Retry').first);
+    await pumpFrames(tester);
+    expect(find.text('Retry'), findsNWidgets(errors - 1));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    done.complete();
+    await pumpFrames(tester);
+    expect(find.text('Retry'), findsNWidgets(errors));
   });
 }

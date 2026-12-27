@@ -85,6 +85,7 @@ void main() {
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getTagsUseCase: getTagsUseCase,
       recrawlUseCase: MockRecrawlUseCase(),

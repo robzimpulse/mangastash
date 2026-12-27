@@ -3,4 +3,7 @@ enum JobTypeEnum {
   prefetchChapters,
   prefetchChapter,
   prefetchImage,
+  downloadChapters,
+  downloadChapter,
+  downloadImage,
 }

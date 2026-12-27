@@ -15,6 +15,9 @@ class _MockRunSourceScriptUseCase extends Mock
 
 class _MockAppDatabase extends Mock implements AppDatabase {}
 
+class _FakeSharedPreferencesAsync extends Fake
+    implements SharedPreferencesAsync {}
+
 class _MockLogBox extends Mock implements analytics.LogBox {}
 
 void main() {
@@ -67,6 +70,9 @@ void main() {
     final locator = ServiceLocator.asNewInstance();
     locator.registerSingleton<analytics.LogBox>(logBox);
     locator.registerSingleton<AppDatabase>(_MockAppDatabase());
+    locator.registerSingleton<SharedPreferencesAsync>(
+      _FakeSharedPreferencesAsync(),
+    );
     await DomainMangaRegistrar().register(locator);
 
     expect(

@@ -123,6 +123,17 @@ class MockPrefetchMangaUseCase extends Mock implements PrefetchMangaUseCase {}
 class MockPrefetchChapterUseCase extends Mock
     implements PrefetchChapterUseCase {}
 
+class MockDownloadUseCase extends Mock implements DownloadUseCase {}
+
+/// Stubbed [DownloadUseCase] with an empty downloading-chapters stream.
+MockDownloadUseCase mockDownloadUseCase() {
+  final mock = MockDownloadUseCase();
+  when(
+    () => mock.downloadingChapterIdsStream,
+  ).thenAnswer((_) => const Stream.empty());
+  return mock;
+}
+
 class MockAddToLibraryUseCase extends Mock implements AddToLibraryUseCase {}
 
 class MockRemoveFromLibraryUseCase extends Mock

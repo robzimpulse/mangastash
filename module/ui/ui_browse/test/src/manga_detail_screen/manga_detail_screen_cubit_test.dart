@@ -83,6 +83,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -160,6 +161,7 @@ void main() {
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -204,6 +206,7 @@ void main() {
       listenPrefetchUseCase: mockListenPrefetchUseCase(),
       prefetchMangaUseCase: MockPrefetchMangaUseCase(),
       prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
       listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
       listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
       getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -260,6 +263,7 @@ void main() {
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
           prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+          downloadUseCase: mockDownloadUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -311,6 +315,7 @@ void main() {
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
           prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+          downloadUseCase: mockDownloadUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -393,6 +398,7 @@ void main() {
           listenPrefetchUseCase: mockListenPrefetchUseCase(),
           prefetchMangaUseCase: MockPrefetchMangaUseCase(),
           prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+          downloadUseCase: mockDownloadUseCase(),
           listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
           listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
           getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -439,6 +445,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: prefetchChapterUseCase,
+        downloadUseCase: mockDownloadUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: getAllChapterUseCase,
@@ -604,6 +611,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -647,10 +655,11 @@ void main() {
   // separates "queued work" from "nothing to queue", and a second tap must not
   // re-enqueue chapters whose ids are still travelling back through the async
   // chapterIdsStream hop.
-  group('download (#119)', () {
+  group('download (#321)', () {
     late MockGetAllChapterUseCase getAllChapterUseCase;
     late MockPrefetchMangaUseCase prefetchMangaUseCase;
     late MockPrefetchChapterUseCase prefetchChapterUseCase;
+    late MockDownloadUseCase downloadUseCase;
     late MangaDetailScreenCubit downloadCubit;
 
     /// Builds the subject, publishes it as [downloadCubit], and registers its
@@ -687,6 +696,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: prefetchMangaUseCase,
         prefetchChapterUseCase: prefetchChapterUseCase,
+        downloadUseCase: downloadUseCase,
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: getAllChapterUseCase,
@@ -705,6 +715,7 @@ void main() {
       getAllChapterUseCase = MockGetAllChapterUseCase();
       prefetchMangaUseCase = MockPrefetchMangaUseCase();
       prefetchChapterUseCase = MockPrefetchChapterUseCase();
+      downloadUseCase = mockDownloadUseCase();
     });
 
     void stubChapters(List<Chapter> chapters) {
@@ -799,7 +810,7 @@ void main() {
       void expectNothingQueued() {
         expect(downloadCubit.state.isPrefetchingAll, isFalse);
         verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: any(named: 'mangaId'),
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -835,7 +846,7 @@ void main() {
           mangaId: 'm-1',
           manga: const Manga(id: 'm-1', source: 'Manga Dex'),
           source: MangaDexSourceExternal(),
-          prefetchedChapterIds: const {'a'},
+          downloadingChapterIds: const {'a'},
         ),
       );
       stubChapters(const [Chapter(id: 'a'), Chapter(id: 'b')]);
@@ -846,14 +857,14 @@ void main() {
 
       expect(enqueued, 1);
       verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: 'm-1',
           source: any(named: 'source'),
           chapterId: 'b',
         ),
       ).called(1);
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: 'a',
@@ -879,7 +890,7 @@ void main() {
 
       expect(enqueued, 0);
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -908,7 +919,7 @@ void main() {
 
       expect(enqueued, 1);
       verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: 'b',
@@ -922,7 +933,7 @@ void main() {
           mangaId: 'm-1',
           manga: const Manga(id: 'm-1', source: 'Manga Dex'),
           source: MangaDexSourceExternal(),
-          prefetchedChapterIds: const {'a', 'b'},
+          downloadingChapterIds: const {'a', 'b'},
         ),
       );
       stubChapters(const [Chapter(id: 'a'), Chapter(id: 'b')]);
@@ -933,7 +944,7 @@ void main() {
 
       expect(enqueued, 0);
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -954,7 +965,7 @@ void main() {
       expect(first, 2);
       expect(second, 0);
       final verification = verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: captureAny(named: 'chapterId'),
@@ -963,6 +974,7 @@ void main() {
       verification.called(2);
       expect(verification.captured, ['a', 'b']);
       expect(downloadCubit.state.prefetchedChapterIds, {'a', 'b'});
+      expect(downloadCubit.state.downloadingChapterIds, {'a', 'b'});
     });
 
     test('download is ignored while another run is already in flight', () async {
@@ -993,7 +1005,7 @@ void main() {
       gate.complete(const [Chapter(id: 'a')]);
       expect(await first, 1);
       verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -1026,7 +1038,7 @@ void main() {
           ),
         );
         verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: any(named: 'mangaId'),
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -1062,7 +1074,7 @@ void main() {
           ),
         );
         verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: any(named: 'mangaId'),
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -1091,7 +1103,7 @@ void main() {
 
       expect(enqueued, 2);
       verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: 'm-1',
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -1110,7 +1122,7 @@ void main() {
       downloadCubit.downloadChapter(chapterId: 'a');
 
       verify(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: 'm-1',
           source: any(named: 'source'),
           chapterId: 'a',
@@ -1132,7 +1144,7 @@ void main() {
       downloadCubit.downloadChapter(chapterId: 'a');
 
       verifyNever(
-        () => prefetchChapterUseCase.prefetchChapter(
+        () => downloadUseCase.downloadChapter(
           mangaId: any(named: 'mangaId'),
           source: any(named: 'source'),
           chapterId: any(named: 'chapterId'),
@@ -1164,7 +1176,7 @@ void main() {
         fetched.called(1);
         expect(fetched.captured, ['s-1']);
         verify(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: 's-1',
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -1192,7 +1204,7 @@ void main() {
             mangaId: 'm-1',
             manga: const Manga(id: 'm-1', source: 'Manga Dex'),
             source: MangaDexSourceExternal(),
-            prefetchedChapterIds: const {'a'},
+            downloadingChapterIds: const {'a'},
           ),
         );
         stubChapters(const [Chapter(id: 'a'), Chapter(id: 'b')]);
@@ -1201,7 +1213,7 @@ void main() {
 
         expect(enqueued, 1);
         verify(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: 's-1',
             source: any(named: 'source'),
             chapterId: 'b',
@@ -1225,7 +1237,7 @@ void main() {
           ),
         );
         verifyNever(
-          () => prefetchChapterUseCase.prefetchChapter(
+          () => downloadUseCase.downloadChapter(
             mangaId: any(named: 'mangaId'),
             source: any(named: 'source'),
             chapterId: any(named: 'chapterId'),
@@ -1278,6 +1290,79 @@ void main() {
         expect(downloadCubit.state.isPrefetchingAll, isFalse);
       });
     });
+
+    test('download queues a chapter that is only being prefetched', () async {
+      downloadCubit = buildCubit(
+        initialState: MangaDetailScreenState(
+          mangaId: 'm-1',
+          manga: const Manga(id: 'm-1', source: 'Manga Dex'),
+          source: MangaDexSourceExternal(),
+          prefetchedChapterIds: const {'a'},
+        ),
+      );
+      stubChapters(const [Chapter(id: 'a')]);
+
+      final enqueued = await downloadCubit.download(
+        option: DownloadOption.all,
+      );
+      expect(enqueued, 1);
+      verify(
+        () => downloadUseCase.downloadChapter(
+          mangaId: 'm-1',
+          source: any(named: 'source'),
+          chapterId: 'a',
+        ),
+      ).called(1);
+      verifyZeroInteractions(prefetchChapterUseCase);
+    });
+
+    test('downloadChapter queues a chapter that is only being prefetched', () {
+      downloadCubit = buildCubit(
+        initialState: MangaDetailScreenState(
+          mangaId: 'm-1',
+          source: MangaDexSourceExternal(),
+          prefetchedChapterIds: const {'a'},
+        ),
+      );
+
+      downloadCubit.downloadChapter(chapterId: 'a');
+
+      verify(
+        () => downloadUseCase.downloadChapter(
+          mangaId: 'm-1',
+          source: any(named: 'source'),
+          chapterId: 'a',
+        ),
+      ).called(1);
+      verifyZeroInteractions(prefetchChapterUseCase);
+      expect(downloadCubit.state.prefetchedChapterIds, {'a'});
+      expect(downloadCubit.state.downloadingChapterIds, {'a'});
+    });
+
+    test('download returns 0 when every chapter is downloaded or downloading', () async {
+      downloadCubit = buildCubit(
+        initialState: MangaDetailScreenState(
+          mangaId: 'm-1',
+          source: MangaDexSourceExternal(),
+          downloadedChapterIds: const {'a'},
+          downloadingChapterIds: const {'b'},
+        ),
+      );
+      stubChapters(const [Chapter(id: 'a'), Chapter(id: 'b')]);
+
+      final enqueued = await downloadCubit.download(
+        option: DownloadOption.all,
+      );
+
+      expect(enqueued, 0);
+      verifyNever(
+        () => downloadUseCase.downloadChapter(
+          mangaId: any(named: 'mangaId'),
+          source: any(named: 'source'),
+          chapterId: any(named: 'chapterId'),
+        ),
+      );
+    });
   });
 
   group('request-generation guards (#216)', () {
@@ -1312,6 +1397,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),
@@ -1839,6 +1925,7 @@ void main() {
         listenPrefetchUseCase: mockListenPrefetchUseCase(),
         prefetchMangaUseCase: MockPrefetchMangaUseCase(),
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+        downloadUseCase: mockDownloadUseCase(),
         listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
         listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
         getAllChapterUseCase: MockGetAllChapterUseCase(),

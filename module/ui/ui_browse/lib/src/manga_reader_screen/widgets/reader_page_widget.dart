@@ -32,18 +32,28 @@ class ReaderPageWidget extends StatefulWidget {
 class _ReaderPageWidgetState extends State<ReaderPageWidget> {
   int _attempt = 0;
 
+  /// True while Retry loads a new copy of a downloaded page (#321).
+  bool _isRefreshing = false;
+
   Future<void> _retry() async {
+    setState(() => _isRefreshing = true);
     try {
-      // The cached file can be the problem, for example a damaged one.
-      await widget.cacheManager.removeFile(widget.url);
+      // The saved file can be the problem, for example a damaged one.
+      await widget.cacheManager.refresh(widget.url);
     } catch (_) {
       // The page loads again anyway, and shows its own error if it fails.
     }
-    if (mounted) setState(() => _attempt++);
+    if (!mounted) return;
+    setState(() {
+      _attempt++;
+      _isRefreshing = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isRefreshing) return ImageInfoWidget.loading(url: widget.url);
+
     return CachedNetworkImage(
       // A new key starts a new load.
       key: ValueKey(_attempt),
