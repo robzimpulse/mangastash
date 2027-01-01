@@ -298,6 +298,8 @@ class DomainMangaRegistrar extends Registrar {
     locator.registerFactory(
       () => SyncImageStorageUseCase(
         fileDao: locator(),
+        searchMangaCacheManager: locator(),
+        searchChapterCacheManager: locator(),
         storage: locator(),
         log: locator(),
       ),
