@@ -121,6 +121,44 @@ void main() {
 
       expect(completer.future, completion(data));
     });
+
+    // The log keeps its entries in memory, so an image must not be in it
+    // (#355).
+    for (final (name, data, extra) in [
+      (
+        'a good image',
+        'data:image/png;base64,AAAA',
+        {'format': 'png', 'length': 26},
+      ),
+      (
+        'an unsupported format',
+        'data:image/tiff;base64,AAAA',
+        {'format': 'tiff', 'length': 27},
+      ),
+      (
+        'an answer that is not a text',
+        const ['AAAA'],
+        {'type': 'List<String>'},
+      ),
+    ]) {
+      test('logs no data of $name', () {
+        final logs = MemoryStorage();
+        when(() => log.storage).thenReturn(Storage(liveDataStorage: logs));
+        final completer = Completer<String>()..future.ignore();
+
+        handleResolvedImage(
+          log,
+          completer,
+          args: [data],
+          url: 'https://example.com/image',
+        );
+
+        expect(logs.data.whereType<LogEntryModel>().single.extra, {
+          'url': 'https://example.com/image',
+          ...extra,
+        });
+      });
+    }
   });
 
   group('handleRejectedImage', () {

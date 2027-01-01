@@ -10,6 +10,9 @@
 // `source` only carries the name: `execute` re-resolves it through the
 // SourceRegistry, so a screen that captured the adapter before the user saved
 // an edited script (Fix source) still runs the saved code.
+//
+// Connection errors (issue #358): the same rule as in GetMangaUseCase, a
+// stored copy without all details is returned when the connection fails.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_environment/core_environment.dart';
 import 'package:core_network/core_network.dart';
@@ -17,6 +20,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 
+import '../../extension/connection_error.dart';
 import '../../extension/data_scrapped_extension.dart';
 import '../../extension/map_network_error.dart';
 import '../../extension/scrapped_validation_extension.dart';
@@ -86,6 +90,7 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
     required String url,
     bool useCache = true,
   }) async {
+    Manga? manga;
     try {
       final resolved = _registry.fromName(source.name) ?? source;
 
@@ -98,7 +103,7 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
       }
 
       final raw = await _mangaDao.search(webUrls: [url]);
-      final manga = Manga.fromDatabase(raw.firstOrNull);
+      manga = Manga.fromDatabase(raw.firstOrNull);
 
       // Moved-source freeze (issue #206), the same gate GetMangaUseCase
       // applies first: a stored manga whose webUrl the resolved source no
@@ -135,7 +140,11 @@ class GetMangaFromUrlUseCase with SyncMangasMixin {
 
       return Success(result);
     } catch (e) {
-      return Error(mapNetworkError(e));
+      final error = mapNetworkError(e);
+      if (manga != null && useCache && isConnectionError(error)) {
+        return Success(manga);
+      }
+      return Error(error);
     }
   }
 }

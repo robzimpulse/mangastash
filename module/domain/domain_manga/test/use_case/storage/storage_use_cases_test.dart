@@ -1,7 +1,8 @@
 // Tests for the storage use cases that let ui_more reach Drift through
 // domain_manga instead of importing AppDatabase/FileDao directly (#222):
 // backup, restore, image-directory size, image sync and image clear delegation.
-// Also: a restore asks for one image check at the next start (#321).
+// Also: a restore asks for one image check at the next start (#321), which
+// first empties the cached lists (#356).
 //
 // Run with: fvm flutter test test/use_case/storage/storage_use_cases_test.dart
 import 'dart:async';
@@ -22,6 +23,12 @@ import 'package:mocktail/mocktail.dart';
 class _MockAppDatabase extends Mock implements AppDatabase {}
 
 class _MockFileDao extends Mock implements FileDao {}
+
+class _MockSearchMangaCacheManager extends Mock
+    implements SearchMangaCacheManager {}
+
+class _MockSearchChapterCacheManager extends Mock
+    implements SearchChapterCacheManager {}
 
 class _MockLogBox extends Mock implements analytics.LogBox {}
 
@@ -169,6 +176,8 @@ void main() {
 
   group('SyncImageStorageUseCase', () {
     late analytics.MemoryStorage logs;
+    late _MockSearchMangaCacheManager mangaCache;
+    late _MockSearchChapterCacheManager chapterCache;
     late SyncImageStorageUseCase useCase;
 
     setUp(() {
@@ -177,8 +186,14 @@ void main() {
       when(
         () => logBox.storage,
       ).thenReturn(analytics.Storage(liveDataStorage: logs));
+      mangaCache = _MockSearchMangaCacheManager();
+      when(() => mangaCache.emptyCache()).thenAnswer((_) async {});
+      chapterCache = _MockSearchChapterCacheManager();
+      when(() => chapterCache.emptyCache()).thenAnswer((_) async {});
       useCase = SyncImageStorageUseCase(
         fileDao: fileDao,
+        searchMangaCacheManager: mangaCache,
+        searchChapterCacheManager: chapterCache,
         storage: storage,
         log: logBox,
       );
@@ -190,6 +205,8 @@ void main() {
       await useCase.execute();
 
       verify(() => fileDao.sync()).called(1);
+      verifyNever(() => mangaCache.emptyCache());
+      verifyNever(() => chapterCache.emptyCache());
     });
 
     test('the check runs once after a restore (#321)', () async {
@@ -207,6 +224,43 @@ void main() {
       await useCase.executeAfterRestore();
 
       verifyNever(() => fileDao.sync());
+      verifyNever(() => mangaCache.emptyCache());
+      verifyNever(() => chapterCache.emptyCache());
+    });
+
+    // The lists hold row ids of the old database.
+    test('a restore empties the cached lists once, first of all (#356)',
+        () async {
+      when(() => fileDao.sync()).thenAnswer((_) async {});
+      storage.values[_pendingKey] = true;
+
+      await useCase.executeAfterRestore();
+      await useCase.executeAfterRestore();
+
+      verifyInOrder([
+        () => mangaCache.emptyCache(),
+        () => chapterCache.emptyCache(),
+        () => fileDao.sync(),
+      ]);
+      verifyNoMoreInteractions(mangaCache);
+      verifyNoMoreInteractions(chapterCache);
+    });
+
+    test('a list that stays is logged and emptied at the next start (#356)',
+        () async {
+      when(() => fileDao.sync()).thenAnswer((_) async {});
+      when(
+        () => chapterCache.emptyCache(),
+      ).thenAnswer((_) async => throw StateError('disk'));
+      storage.values[_pendingKey] = true;
+
+      await useCase.executeAfterRestore();
+
+      expect(storage.values[_pendingKey], isTrue);
+      expect(
+        logs.data.whereType<analytics.LogEntryModel>().map((e) => e.message),
+        contains('Failed to check the stored data after a restore'),
+      );
     });
 
     test('a failed check is logged and runs again at the next start (#321)',
@@ -221,7 +275,7 @@ void main() {
       expect(storage.values[_pendingKey], isTrue);
       expect(
         logs.data.whereType<analytics.LogEntryModel>().map((e) => e.message),
-        contains('Failed to check the image storage after a restore'),
+        contains('Failed to check the stored data after a restore'),
       );
     });
   });

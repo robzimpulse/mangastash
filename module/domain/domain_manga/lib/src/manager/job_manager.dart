@@ -30,6 +30,7 @@ import 'package:manga_dex_api/manga_dex_api.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:uuid/uuid.dart';
 
+import '../extension/connection_error.dart';
 import '../use_case/cancel_job_use_case.dart';
 import '../use_case/chapter/get_all_chapter_use_case.dart';
 import '../use_case/chapter/get_chapter_use_case.dart';
@@ -174,17 +175,14 @@ class JobManager
       // LogBoxBridge sends an entry with an error as a crash report. A lost
       // connection is not a fault of the app, and an update fails once per
       // title (issue #299).
-      final isConnectionError =
-          error is NetworkException ||
-          error is PageLoadException ||
-          isTransientLoadError(error);
+      final isOffline = isConnectionError(error);
       _log.log(
         'Failed execute job ${job.id} - ${job.type}',
-        error: isConnectionError ? null : error,
-        stackTrace: isConnectionError ? null : stackTrace,
+        error: isOffline ? null : error,
+        stackTrace: isOffline ? null : stackTrace,
         extra: {
           ...job.toExtra(),
-          if (isConnectionError) 'error': error.toString(),
+          if (isOffline) 'error': error.toString(),
         },
         name: runtimeType.toString(),
       );

@@ -104,6 +104,9 @@ const List<String> _imgExt = [
 /// data-url payload in [args]; every malformed shape (empty args, non-string
 /// data, missing mime segment, unsupported extension) completes with an
 /// error instead of leaving the caller hanging.
+///
+/// [log] gets only the format and the length: it keeps its entries in memory,
+/// and a payload is often several megabytes (#355).
 void handleResolvedImage(
   LogBox log,
   Completer<String> completer, {
@@ -113,7 +116,7 @@ void handleResolvedImage(
   if (args.isEmpty) {
     log.log(
       'Failed to download image [$url]',
-      extra: {'url': url, 'args': args},
+      extra: {'url': url},
       name: 'HeadlessWebviewManager',
     );
     completer.safeCompleteError(Exception('Empty response'));
@@ -124,7 +127,7 @@ void handleResolvedImage(
   if (data is! String) {
     log.log(
       'Failed to download image [$url]',
-      extra: {'url': url, 'args': args},
+      extra: {'url': url, 'type': data.runtimeType.toString()},
       name: 'HeadlessWebviewManager',
     );
     completer.safeCompleteError(Exception('Invalid response'));
@@ -140,7 +143,7 @@ void handleResolvedImage(
     log.log(
       'Success download image [$url]',
       name: 'HeadlessWebviewManager',
-      extra: {'url': url, 'data': data},
+      extra: {'url': url, 'format': ext, 'length': data.length},
     );
     completer.safeComplete(data);
   } else {
@@ -148,7 +151,7 @@ void handleResolvedImage(
       'Failed download image [$url]',
       name: 'HeadlessWebviewManager',
       error: Exception('Image format $ext not supported'),
-      extra: {'url': url, 'args': args},
+      extra: {'url': url, 'format': ext, 'length': data.length},
     );
     completer.safeCompleteError(Exception('Image format $ext not supported'));
   }
