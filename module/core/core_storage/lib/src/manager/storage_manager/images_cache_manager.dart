@@ -120,7 +120,9 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
   /// stored copy is replaced only after a new one is loaded. Without a
   /// connection this throws and keeps the stored copy. It also throws when the
   /// server refuses the address (4xx), but then it deletes the stored copy: the
-  /// chapter is not downloaded any more, and Download gets new addresses.
+  /// chapter is not downloaded any more, and Download gets new addresses. After
+  /// 408 (timeout) and 429 (too many requests) a later try can work, so they
+  /// keep the stored copy (#353).
   Future<void> refresh(String url) async {
     await super.removeFile(url);
     final rows = await _fileDao.search(webUrls: [url]);
@@ -130,7 +132,8 @@ class ImagesCacheManager extends CustomCacheManager with ImageCacheManager {
     try {
       file = await super.getSingleFile(url);
     } on HttpStatusException catch (e) {
-      if (e.statusCode >= 400 && e.statusCode < 500) {
+      final canWorkLater = e.statusCode == 408 || e.statusCode == 429;
+      if (e.statusCode >= 400 && e.statusCode < 500 && !canWorkLater) {
         await _deleteFiles(await _fileDao.remove(webUrls: [url]));
       }
       rethrow;

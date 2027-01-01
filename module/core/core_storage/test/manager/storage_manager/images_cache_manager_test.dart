@@ -19,6 +19,7 @@ import 'package:core_network/core_network.dart'
         HeadlessWebviewUseCase,
         HttpClientAdapter,
         HttpStatusException,
+        RateLimitException,
         RequestOptions,
         ResponseBody;
 import 'package:core_storage/src/manager/storage_manager/file_service/custom_file_service.dart';
@@ -490,6 +491,28 @@ void main() {
 
       expect(await rows(), hasLength(1));
     });
+
+    // A timeout or too many requests: a later try can work (#353).
+    for (final error in [
+      HttpStatusException(
+        statusCode: 408,
+        cause: DioException(requestOptions: RequestOptions()),
+      ),
+      RateLimitException(cause: DioException(requestOptions: RequestOptions())),
+    ]) {
+      test('refresh keeps the stored page after ${error.statusCode}', () async {
+        await storageManager.save(url);
+        when(
+          () => service.get(any(), headers: any(named: 'headers')),
+        ).thenAnswer((_) async => throw error);
+
+        await expectLater(storageManager.refresh(url), throwsA(same(error)));
+
+        final stored = await rows();
+        expect(stored, hasLength(1));
+        expect(await (await fileDao.file(stored.single)).exists(), isTrue);
+      });
+    }
 
     test('refresh does not store a page that was only cached', () async {
       await storageManager.getSingleFile(url);
