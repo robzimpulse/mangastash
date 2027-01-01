@@ -203,7 +203,10 @@ void main() {
       await tester.tap(formatList);
       await pumpFrames(tester);
       await tester.tap(
-        find.text(DateDisplayFormat.dayMonthYear.format(DateTime.now())).last,
+        find.byWidgetPredicate((e) {
+          return e is DropdownMenuItem<DateDisplayFormat> &&
+              e.value == DateDisplayFormat.dayMonthYear;
+        }).last,
       );
       await pumpFrames(tester);
 
