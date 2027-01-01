@@ -186,6 +186,85 @@ void main() {
     verifyNever(() => source.manga(url: _mangaUrl, useCache: true));
   });
 
+  // Issue #358: the same rule as in GetMangaUseCase.
+  group('stored title without all details', () {
+    // The stored address must be on the host of the mocked source (#206).
+    const url = 'https://scraped.example.com/manga/one-piece.49';
+    const offline = SourceScriptException(
+      function: 'manga',
+      message: 'offline',
+      loadFailed: true,
+    );
+
+    void store(List<MangaModel> rows) {
+      when(
+        () => mangaDao.search(webUrls: any(named: 'webUrls')),
+      ).thenAnswer((_) async => rows);
+    }
+
+    void fail(Object error) {
+      when(
+        () => source.manga(url: url, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async => throw error);
+    }
+
+    setUp(() {
+      store([
+        MangaModel(
+          manga: MangaDrift(
+            id: 'm-1',
+            title: 'One Piece',
+            webUrl: url,
+            createdAt: DateTime(2026),
+            updatedAt: DateTime(2026),
+          ),
+        ),
+      ]);
+    });
+
+    test('gives the stored title when the connection fails', () async {
+      fail(offline);
+
+      final result = await useCase.execute(source: source, url: url);
+
+      expect(result, isA<Success<Manga>>());
+      expect((result as Success<Manga>).data.id, 'm-1');
+      verify(
+        () => source.manga(url: url, useCache: any(named: 'useCache')),
+      ).called(1);
+    });
+
+    test('a refresh gives the error when the connection fails', () async {
+      fail(offline);
+
+      final result = await useCase.execute(
+        source: source,
+        url: url,
+        useCache: false,
+      );
+
+      expect((result as Error<Manga>).error, offline);
+    });
+
+    test('gives the error of a script fault', () async {
+      const fault = SourceScriptException(function: 'manga', message: 'boom');
+      fail(fault);
+
+      final result = await useCase.execute(source: source, url: url);
+
+      expect((result as Error<Manga>).error, fault);
+    });
+
+    test('gives the error when no title is stored', () async {
+      store([]);
+      fail(offline);
+
+      final result = await useCase.execute(source: source, url: url);
+
+      expect((result as Error<Manga>).error, offline);
+    });
+  });
+
   group('MangaDex links (#267)', () {
     const id = 'a1c7c817-4e59-43b7-9365-09675a149a6f';
 

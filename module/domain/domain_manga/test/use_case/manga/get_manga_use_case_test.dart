@@ -33,6 +33,7 @@ const _mangaUrl = 'https://scraped.example.com/manga/one-piece.49';
 
 void main() {
   late MockMangaDao mangaDao;
+  late MockMangaService mangaService;
   late MockRunSourceScriptUseCase runner;
   late MockSourceExternal source;
   late MockSourceRegistry registry;
@@ -44,6 +45,7 @@ void main() {
 
   setUp(() {
     mangaDao = MockMangaDao();
+    mangaService = MockMangaService();
     runner = mockRunner();
     source = mockScrapedSource(name: 'Manga Katana');
     registry = mockRegistry([source]);
@@ -54,7 +56,7 @@ void main() {
     useCase = GetMangaUseCase(
       runner: runner,
       registry: registry,
-      mangaService: MockMangaService(),
+      mangaService: mangaService,
       mangaDao: mangaDao,
       logBox: logBox,
     );
@@ -221,6 +223,98 @@ void main() {
       final result = await useCase.execute(source: source, mangaId: _mangaId);
 
       expect(result, isA<Error<Manga>>());
+    });
+  });
+
+  // Issue #358: a stored title without an author or genres gave an error
+  // without a connection, although its downloaded chapters can be read.
+  group('stored title without all details', () {
+    const offline = SourceScriptException(
+      function: 'manga',
+      message: 'offline',
+      loadFailed: true,
+    );
+
+    test('gives the stored title when the connection fails', () async {
+      when(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async => throw offline);
+
+      final result = await useCase.execute(source: source, mangaId: _mangaId);
+
+      expect(result, isA<Success<Manga>>());
+      expect((result as Success<Manga>).data.id, _mangaId);
+      // It still asks the site first, so the details are added later.
+      verify(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).called(1);
+    });
+
+    test('gives the stored Manga Dex title when the connection fails',
+        () async {
+      when(() => source.builtIn).thenReturn(true);
+      when(
+        () => mangaService.detail(
+          id: any(named: 'id'),
+          includes: any(named: 'includes'),
+        ),
+      ).thenAnswer(
+        (_) async => throw DioException.connectionError(
+          requestOptions: RequestOptions(),
+          reason: 'offline',
+        ),
+      );
+
+      final result = await useCase.execute(source: source, mangaId: _mangaId);
+
+      expect((result as Success<Manga>).data.id, _mangaId);
+    });
+
+    test('a refresh gives the error when the connection fails', () async {
+      when(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async => throw offline);
+
+      final result = await useCase.execute(
+        source: source,
+        mangaId: _mangaId,
+        useCache: false,
+      );
+
+      expect((result as Error<Manga>).error, offline);
+    });
+
+    test('gives the error of a script fault', () async {
+      const fault = SourceScriptException(function: 'manga', message: 'boom');
+      when(
+        () => source.manga(url: _mangaUrl, useCache: any(named: 'useCache')),
+      ).thenAnswer((_) async => throw fault);
+
+      final result = await useCase.execute(source: source, mangaId: _mangaId);
+
+      expect((result as Error<Manga>).error, fault);
+    });
+
+    test('gives the error when no title is stored', () async {
+      when(() => source.builtIn).thenReturn(true);
+      when(
+        () => mangaDao.search(ids: any(named: 'ids')),
+      ).thenAnswer((_) async => []);
+      when(
+        () => mangaService.detail(
+          id: any(named: 'id'),
+          includes: any(named: 'includes'),
+        ),
+      ).thenAnswer(
+        (_) async => throw DioException.connectionError(
+          requestOptions: RequestOptions(),
+          reason: 'offline',
+        ),
+      );
+
+      final result = await useCase.execute(source: source, mangaId: _mangaId);
+
+      expect((result as Error<Manga>).error, isA<NetworkException>());
     });
   });
 

@@ -13,6 +13,10 @@
 // served by the resolved source any more (`movedHostOf` != null), the stored
 // copy is returned as-is — `useCache` and `propertiesFilled` are ignored and
 // no scrape runs, so a new-domain result can never attach to it.
+//
+// Connection errors (issue #358): a stored copy without all details is read
+// again from the site at each call. When the connection fails, that copy is
+// returned, or the error with `useCache: false`.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
@@ -20,6 +24,7 @@ import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
 import 'package:manga_dex_api/manga_dex_api.dart';
 
+import '../../extension/connection_error.dart';
 import '../../extension/data_scrapped_extension.dart';
 import '../../extension/map_network_error.dart';
 import '../../extension/scrapped_validation_extension.dart';
@@ -91,10 +96,11 @@ class GetMangaUseCase with SyncMangasMixin {
     required String mangaId,
     bool useCache = true,
   }) async {
+    Manga? manga;
     try {
       final resolved = _registry.fromName(source.name) ?? source;
       final raw = await _mangaDao.search(ids: [mangaId]);
-      final manga = Manga.fromDatabase(raw.firstOrNull);
+      manga = Manga.fromDatabase(raw.firstOrNull);
 
       // Issue #206: a stored manga whose webUrl lives on a host the resolved
       // source no longer serves is frozen — the stored copy is served
@@ -132,7 +138,11 @@ class GetMangaUseCase with SyncMangasMixin {
 
       return Success(result);
     } catch (e) {
-      return Error(mapNetworkError(e));
+      final error = mapNetworkError(e);
+      if (manga != null && useCache && isConnectionError(error)) {
+        return Success(manga);
+      }
+      return Error(error);
     }
   }
 }
