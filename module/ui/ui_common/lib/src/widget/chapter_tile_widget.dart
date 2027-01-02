@@ -149,14 +149,23 @@ class ChapterTileWidget extends StatelessWidget {
                           ),
                           IconWithTextWidget(
                             icon: const Icon(Icons.people, size: 20),
-                            text: Text(groups ?? ' - '),
+                            text: Flexible(
+                              child: Text(
+                                groups ?? ' - ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ),
                           IconWithTextWidget(
                             icon: const Icon(Icons.access_time, size: 20),
-                            text: Text(
-                              uploadedAt == null
-                                  ? ' - '
-                                  : dateDisplay.text(uploadedAt),
+                            // A date is never cut, it takes another line.
+                            text: Flexible(
+                              child: Text(
+                                uploadedAt == null
+                                    ? ' - '
+                                    : dateDisplay.text(uploadedAt),
+                              ),
                             ),
                           ),
                           if (lastReadAt != null)
@@ -165,7 +174,9 @@ class ChapterTileWidget extends StatelessWidget {
                                 Icons.menu_book_outlined,
                                 size: 20,
                               ),
-                              text: Text(dateDisplay.text(lastReadAt)),
+                              text: Flexible(
+                                child: Text(dateDisplay.text(lastReadAt)),
+                              ),
                             ),
                         ].intersperse(const SizedBox(height: 4)).toList(),
                   ),

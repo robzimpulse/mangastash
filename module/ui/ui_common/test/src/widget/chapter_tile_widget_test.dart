@@ -1,9 +1,11 @@
 // ChapterTileWidget: its two dates follow the DateDisplayScope above (#120), and
-// its title names a chapter without a number (#205).
+// its title names a chapter without a number (#205). A long group name and large
+// dates fit into the row (#370).
 //
 // Run with: fvm flutter test test/src/widget/chapter_tile_widget_test.dart
 import 'package:core_environment/core_environment.dart';
 import 'package:entity_manga/entity_manga.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
 
@@ -67,4 +69,46 @@ void main() {
     expect(find.text('2024-03-05'), findsOneWidget);
     expect(find.text('2024-04-06'), findsOneWidget);
   });
+
+  for (final textScale in [1.0, 3.12]) {
+    testWidgets('a long group and the dates fit, text size $textScale (#370)', (
+      tester,
+    ) async {
+      final group = List.filled(20, 'Scans').join(' ');
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                child: ChapterTileWidget(
+                  groups: group,
+                  uploadedAt: uploadedAt,
+                  lastReadAt: lastReadAt,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      // A date is never cut: it takes a second line.
+      for (final date in [uploadedAt, lastReadAt]) {
+        final text = tester.renderObject<RenderParagraph>(
+          find
+              .descendant(
+                of: find.text(date.readableFormat),
+                matching: find.byType(RichText),
+              )
+              .first,
+        );
+        expect(text.didExceedMaxLines, isFalse);
+        expect(text.size.width, lessThanOrEqualTo(300));
+      }
+    });
+  }
 }
