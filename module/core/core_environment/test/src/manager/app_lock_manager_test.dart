@@ -46,6 +46,15 @@ class _FakeAuthentication extends Fake implements LocalAuthentication {
   @override
   Future<bool> isDeviceSupported() async => isSupported();
 
+  /// Calls of [stopAuthentication].
+  int stops = 0;
+
+  @override
+  Future<bool> stopAuthentication() async {
+    stops++;
+    return true;
+  }
+
   Future<void> answer(bool value) async {
     _open.removeLast().complete(value);
     await pumpEventQueue();
@@ -90,7 +99,8 @@ void main() {
     await pumpEventQueue();
   }
 
-  Future<AppLockManager> create({bool? isEnabled}) async {
+  /// With [isShown] false, the lock page is not there yet.
+  Future<AppLockManager> create({bool? isEnabled, bool isShown = true}) async {
     when(() => storage.getBool('app_lock_enabled'))
         .thenAnswer((_) async => isEnabled);
     final log = _MockLogBox();
@@ -102,6 +112,7 @@ void main() {
       clock: () => now,
     );
     addTearDown(manager.dispose);
+    if (isShown) manager.start();
     await pumpEventQueue();
     return manager;
   }
@@ -255,6 +266,35 @@ void main() {
       expect(authentication.questions, [unlock]);
     });
 
+    test('nothing asks before the lock page is there (#366)', () async {
+      final manager = await create(isEnabled: true, isShown: false);
+      expect(manager.appLockStream.value.isLocked, true);
+      await send(AppLifecycleState.paused);
+      await send(AppLifecycleState.resumed);
+      expect(authentication.questions, isEmpty);
+
+      manager.start();
+      await pumpEventQueue();
+
+      expect(authentication.questions, [unlock]);
+    });
+
+    test('a lock page that comes again does not ask again (#366)', () async {
+      final manager = await create(isEnabled: true);
+      await authentication.failWith(LocalAuthExceptionCode.userCanceled);
+
+      manager.start();
+      await pumpEventQueue();
+
+      expect(authentication.questions, [unlock]);
+    });
+
+    test('the lock page without a lock asks nothing (#366)', () async {
+      await create(isEnabled: false);
+
+      expect(authentication.questions, isEmpty);
+    });
+
     test('a window above the app does not lock', () async {
       final manager = await createUnlocked();
 
@@ -306,6 +346,26 @@ void main() {
       await manager.dispose();
 
       await authentication.answer(true);
+    });
+
+    test('dispose closes an open question, and none follows (#366)', () async {
+      final manager = await create(isEnabled: true);
+      await send(AppLifecycleState.paused);
+      await send(AppLifecycleState.resumed);
+
+      await manager.dispose();
+      expect(authentication.stops, 1);
+      await authentication.failWith(LocalAuthExceptionCode.systemCanceled);
+
+      expect(authentication.questions, [unlock]);
+    });
+
+    test('dispose without a question closes nothing (#366)', () async {
+      final manager = await createUnlocked();
+
+      await manager.dispose();
+
+      expect(authentication.stops, 0);
     });
   });
 
