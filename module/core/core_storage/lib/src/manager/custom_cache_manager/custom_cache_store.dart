@@ -52,8 +52,12 @@ class CustomCacheStore implements CacheStore {
   DateTime lastCleanupRun = DateTime.now();
   Timer? _scheduledCleanup;
 
-  /// Completes when the last started cleanup has finished. Never fails.
+  /// Completes when the last started cleanup or [emptyCache] has finished.
+  /// Never fails.
   Future<void> _cleanup = Future.value();
+
+  /// True while [emptyCache] waits for a running cleanup to stop.
+  bool _stopCleanup = false;
 
   bool _disposed = false;
 
@@ -204,27 +208,36 @@ class CustomCacheStore implements CacheStore {
     return provider.updateOrInsert(cacheObject);
   }
 
+  /// Removes the objects over capacity and the old ones, one at a time: each
+  /// rescue is a database transaction, and if all start at once, every other
+  /// query of the app waits until the last one has finished (#359).
   Future<void> _cleanupCache() async {
     final toRemove = <int>[];
     final provider = await _cacheInfoRepository;
-    final futures = <Future<void>>[];
+    final objects = [
+      ...await provider.getObjectsOverCapacity(_capacity),
+      ...await provider.getOldObjects(_maxAge),
+    ];
 
-    final overCapacity = await provider.getObjectsOverCapacity(_capacity);
-    for (final cacheObject in overCapacity) {
-      futures.add(_removeCachedFile(cacheObject, toRemove, rescue: true));
+    for (final cacheObject in objects) {
+      if (_stopCleanup) break;
+      await _removeCachedFile(cacheObject, toRemove, rescue: true);
     }
-
-    final oldObjects = await provider.getOldObjects(_maxAge);
-    for (final cacheObject in oldObjects) {
-      futures.add(_removeCachedFile(cacheObject, toRemove, rescue: true));
-    }
-
-    await Future.wait(futures);
     await provider.deleteAll(toRemove);
   }
 
+  /// Deletes every file and index row. A running cleanup stops after its
+  /// current file, so it does not rescue what the caller wants gone (#359).
   @override
-  Future<void> emptyCache() async {
+  Future<void> emptyCache() {
+    _stopCleanup = true;
+    final result = _cleanup.then((_) => _emptyCache());
+    _cleanup = result.catchError((_) {});
+    return result;
+  }
+
+  Future<void> _emptyCache() async {
+    _stopCleanup = false;
     final provider = await _cacheInfoRepository;
     final toRemove = <int>[];
     final allObjects = await provider.getAllObjects();
@@ -263,8 +276,11 @@ class CustomCacheStore implements CacheStore {
     }
 
     // A pending lookup writes its result to _memCache, so it must finish
-    // before the memory entry is removed.
-    await _futureCache[cacheObject.key];
+    // before the memory entry is removed. A failed one writes nothing, and its
+    // caller gets the error.
+    try {
+      await _futureCache[cacheObject.key];
+    } catch (_) {}
     _memCache.remove(cacheObject.key);
 
     final file = await fileSystem.createFile(cacheObject.relativePath);
