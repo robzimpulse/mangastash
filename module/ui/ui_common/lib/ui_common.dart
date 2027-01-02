@@ -22,6 +22,7 @@ export 'src/util/window_size.dart';
 export 'src/widget/base/adaptive_physic_list_view.dart';
 export 'src/widget/base/confirmation_widget.dart';
 export 'src/widget/base/decorated_preferred_size_widget.dart';
+export 'src/widget/base/error_actions_widget.dart';
 export 'src/widget/base/flexible_app_bar_builder.dart';
 export 'src/widget/base/grid_widget.dart';
 export 'src/widget/base/icon_with_text_widget.dart';

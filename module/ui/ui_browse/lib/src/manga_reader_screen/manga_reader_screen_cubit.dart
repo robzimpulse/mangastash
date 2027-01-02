@@ -112,12 +112,15 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
           isLoadingNeighbourChapters: false,
         ),
       );
-    } catch (e) {
-      if (seq != _seq) return;
-      // Only a DB error under the neighbour lookup can land here
-      // (#215 triage): surface it and let finally reset the flag, or the
-      // edge-drag spinners strand forever.
-      emit(state.copyWith(error: () => e is Exception ? e : Exception(e)));
+    } catch (e, st) {
+      // Only logged: an error in the state takes the place of the pages (#368).
+      _logBox.log(
+        'Failed to find the neighbour chapters',
+        extra: {'chapterId': chapterId, 'mangaId': state.mangaId},
+        name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
+      );
     } finally {
       if (seq == _seq) {
         emit(state.copyWith(isLoadingNeighbourChapters: false));
