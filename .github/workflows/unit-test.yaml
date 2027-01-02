@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 'Git Checkout'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.ref }}
@@ -69,7 +69,7 @@ jobs:
           if [ -n "$runs_json" ]; then
             run_id=$(printf '%s' "$runs_json" | jq -r '[.check_runs[] | select(.app.slug=="github-actions" and .conclusion=="success")] | sort_by(.completed_at) | last | .id // empty' 2>/dev/null || true)
             if [ -n "$run_id" ]; then
-              ann_json=$(gh api "repos/$REPO/check-runs/$run_id/annotations" 2>/dev/null || true)
+              ann_json=$(gh api "repos/$REPO/check-runs/$run_id/annotations?per_page=100" 2>/dev/null || true)
               if [ -n "$ann_json" ]; then
                 candidate=$(printf '%s' "$ann_json" | jq -r '[.[] | select(.title=="coverage-baseline") | .message] | last // empty' 2>/dev/null || true)
                 if printf '%s' "$candidate" | grep -Eq '^[0-9]+\.[0-9]{2}$'; then
@@ -89,7 +89,7 @@ jobs:
       # change the baseline of this PR. The annotation above uses the same commit.
       - name: 'Git Checkout Baseline (PR Base)'
         if: steps.annotated.outputs.pct == ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           clean: true
@@ -140,7 +140,7 @@ jobs:
       pct: ${{ steps.calc.outputs.pct }}
     steps:
       - name: 'Git Checkout PR'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.ref }}
@@ -166,7 +166,7 @@ jobs:
         run: melos get
 
       - name: 'Setup Node (JS source script tests)'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 

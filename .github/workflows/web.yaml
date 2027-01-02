@@ -29,7 +29,7 @@ jobs:
             arguments: '--wasm'
     steps:
       - name: 'Git Checkout'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.ref }}
@@ -50,7 +50,7 @@ jobs:
         run: zip -r "web-${{ matrix.target }}.zip" web
       - name: 'Save Artifact'
         id: upload_artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-web-${{ matrix.target }}
           path: build/web-${{ matrix.target }}.zip

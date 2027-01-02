@@ -88,6 +88,65 @@ assert_rejected patch 0.2.1+5
 assert_rejected patch 0.2
 assert_rejected patch 0.2.x
 
+# assert_out_of_range <level> <version> — a next version that build_number.sh
+# refuses must stop the release before the tag (#381). The pubspec stays as it was.
+assert_out_of_range() {
+  local level="$1" old="$2" output rc
+  make_fixture "$old"
+  cp "$FIXTURE" "$FIXTURE.before"
+  output="$(bash "$SUBJECT" "$FIXTURE" "$level" 2>&1)"
+  rc=$?
+  if [ $rc -ne 0 ] && printf '%s' "$output" | grep -q 'must be below' && cmp -s "$FIXTURE" "$FIXTURE.before"; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    printf 'FAIL out of range %s of %s: rc=%d, output=%q\n' "$level" "$old" "$rc" "$output"
+  fi
+  rm -f "$FIXTURE" "$FIXTURE.before"
+}
+
+assert_out_of_range patch 0.3.999
+assert_out_of_range minor 0.999.4
+assert_out_of_range major 2099.1.1
+assert_output patch 0.3.998 0.3.999
+
+# The pubspec keeps its file mode (mktemp makes files that only the owner reads).
+make_fixture 0.2.1
+chmod 644 "$FIXTURE"
+bash "$SUBJECT" "$FIXTURE" patch >/dev/null
+MODE="$(ls -l "$FIXTURE" | cut -c1-10)"
+if [ "$MODE" = '-rw-r--r--' ]; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  printf 'FAIL file mode after a bump: %s (expected -rw-r--r--)\n' "$MODE"
+fi
+rm -f "$FIXTURE"
+
+# No temporary file stays, neither after a bump nor after a failed awk. The fake
+# mktemp puts the file in a known folder: on macOS, mktemp ignores TMPDIR.
+assert_no_leftover() {
+  local name="$1" awk_line="$2" box left
+  box="$(mktemp -d)"
+  mkdir "$box/bin" "$box/tmp"
+  printf '#!/bin/sh\nexec %s "%s/tmp/t.XXXXXX"\n' "$(command -v mktemp)" "$box" >"$box/bin/mktemp"
+  printf '#!/bin/sh\n%s\n' "$awk_line" >"$box/bin/awk"
+  chmod +x "$box/bin/mktemp" "$box/bin/awk"
+  make_fixture 0.2.1
+  PATH="$box/bin:$PATH" bash "$SUBJECT" "$FIXTURE" patch >/dev/null 2>&1
+  left="$(ls "$box/tmp" | wc -l | tr -d ' ')"
+  if [ "$left" -eq 0 ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    printf 'FAIL leftover %s: %s temporary file(s)\n' "$name" "$left"
+  fi
+  rm -rf "$box" "$FIXTURE"
+}
+
+assert_no_leftover 'after a bump' "exec $(command -v awk) \"\$@\""
+assert_no_leftover 'after a failed awk' 'exit 1'
+
 # A pubspec without a version: line must fail with the friendly die() message
 # (set -e must not abort on the empty grep pipeline before die runs).
 NO_VERSION_FIXTURE="$(mktemp -t pubspec.noversion.XXXXXX)"
