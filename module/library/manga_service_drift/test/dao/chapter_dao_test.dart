@@ -936,6 +936,29 @@ void main() {
       expect(await neighbours('v10v2', next, 1), ['v11']);
       expect(await neighbours('v10v2', previous, 1), ['v9']);
     });
+
+    test('chapters without a number are never neighbours (#362)', () async {
+      await seed(
+        const [
+          ('p0', '0', 'en', 'A'),
+          ('p0.5', '0.5', 'en', 'A'),
+          ('p1', '1', 'en', 'A'),
+          ('p7', ' 7', 'en', 'A'),
+          ('e1', '', 'en', 'A'),
+          ('e2', 'Prologue', 'en', 'A'),
+          ('e3', 'Vol 3', 'en', 'A'),
+        ],
+        mangaId: 'manga_id_new',
+      );
+
+      expect(await neighbours('p1', previous, 5), ['p0.5', 'p0']);
+      expect(await neighbours('p1', next, 5), ['p7']);
+      expect(await neighbours('e2', next, 1), ['p0.5']);
+    });
+
+    test('a missing chapter has no neighbours (#362)', () async {
+      expect(await neighbours('gone', next, 1), isEmpty);
+    });
   });
 
   group('Downloaded chapters (#321)', () {
