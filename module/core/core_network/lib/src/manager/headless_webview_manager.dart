@@ -324,6 +324,9 @@ const String scriptPageReadyProbe =
 /// loads.
 const Duration _domReadyPollInterval = Duration(milliseconds: 200);
 
+/// How long a loaded page may take to answer [cloudflareCheckProbe].
+const Duration _checkPageTimeout = Duration(seconds: 3);
+
 /// Whether a main-frame load error of [type] does not mean that the page is
 /// broken: the load was cancelled or handed over (redirect, new navigation,
 /// navigation policy), so the page can still arrive. iOS and macOS report the
@@ -590,14 +593,11 @@ class HeadlessWebviewManager
               rendererLost: rendererLost,
             );
             webview = loaded;
-            final controller = loaded.webViewController;
-            final title = await controller?.getTitle().timeout(
+            final title = await loaded.webViewController?.getTitle().timeout(
               effectiveTimeout,
             );
-            final isCheckPage = await controller
-                ?.evaluateJavascript(source: cloudflareCheckProbe)
-                .timeout(effectiveTimeout);
-            return (isCheckPage == true ? cloudflareCheckMarker : '', title);
+            final isCheckPage = await _isCheckPage(loaded, rendererLost);
+            return (isCheckPage ? cloudflareCheckMarker : '', title);
           } on _RendererGoneException {
             throw SourceScriptException(
               function: function,
@@ -985,6 +985,31 @@ class HeadlessWebviewManager
       return html;
     } finally {
       _loadWaiters.remove(rendererLost);
+    }
+  }
+
+  /// Whether [cloudflareCheckProbe] finds a check page in [page]. A page that
+  /// does not answer counts as a normal one: the script call that follows then
+  /// times out and, on Android, frees the blocked renderer. Ends at once with
+  /// a [_RendererGoneException] when [rendererLost] completes.
+  Future<bool> _isCheckPage(
+    HeadlessInAppWebView page,
+    Completer<void> rendererLost,
+  ) async {
+    final controller = page.webViewController;
+    if (controller == null) return false;
+    try {
+      final answer = await Future.any<Object?>([
+        controller.evaluateJavascript(source: cloudflareCheckProbe),
+        rendererLost.future.then<Object?>(
+          (_) => throw const _RendererGoneException(),
+        ),
+      ]).timeout(_checkPageTimeout);
+      return answer == true;
+    } on _RendererGoneException {
+      rethrow;
+    } catch (_) {
+      return false;
     }
   }
 

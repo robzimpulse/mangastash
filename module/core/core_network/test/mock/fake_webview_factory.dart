@@ -99,6 +99,10 @@ class FakeWebviewFactory {
   /// per construction (same index as [created]); false past its end.
   List<bool> checkPages = [];
 
+  /// The page never answers [cloudflareCheckProbe], as when a script of the
+  /// site blocks it.
+  bool checkProbeHangs = false;
+
   /// What the DOM-ready probe ([scriptPageReadyProbe]) evaluates to.
   bool domReady = false;
 
@@ -199,6 +203,7 @@ class FakeWebviewFactory {
         return domReady;
       }
       if (source == cloudflareCheckProbe) {
+        if (checkProbeHangs) await Completer<void>().future;
         return checkPages.elementAtOrNull(index) ?? false;
       }
       final callId = RegExp(r'var callId = "([^"]+)"').firstMatch(source);

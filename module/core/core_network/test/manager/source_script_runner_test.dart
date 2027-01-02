@@ -1364,6 +1364,64 @@ void main() {
         );
       });
 
+      testInFakeTime('a page that blocks itself after the load is terminated '
+          '(#360)', () async {
+        factory.checkProbeHangs = true;
+
+        await expectLater(
+          manager.runOnPage(
+            url: 'https://x/p',
+            code: 'const source = {};',
+            function: 'search',
+            baseUrl: 'https://x',
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(
+            isA<SourceScriptException>().having(
+              (e) => e.loadFailed,
+              'loadFailed',
+              isFalse,
+            ),
+          ),
+        );
+
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
+      });
+
+      testInFakeTime('a renderer that dies before the script starts fails the '
+          'run at once (#360)', () async {
+        factory.checkProbeHangs = true;
+        final stopwatch = clock.stopwatch()..start();
+        final run = manager
+            .runOnPage(
+              url: 'https://x/p',
+              code: 'const source = {};',
+              function: 'search',
+              baseUrl: 'https://x',
+            )
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final callbacks = factory.renderProcess.single;
+        callbacks.gone!(
+          callbacks.controller,
+          RenderProcessGoneDetail(didCrash: false),
+        );
+
+        expect(
+          await run,
+          isA<SourceScriptException>().having(
+            (e) => e.loadFailed,
+            'loadFailed',
+            isTrue,
+          ),
+        );
+        expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
+        expect(factory.callIds, isEmpty);
+      });
+
       testInFakeTime('a slow page load never terminates the renderer (heavy pages)',
           () async {
         factory.loadHangs = true;
