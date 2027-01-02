@@ -1,5 +1,6 @@
 // Tests for RecrawlUseCase: it opens the URL in the visible webview and evicts
-// the cached script results of the URL only after the session closed.
+// the cached script results of the URL only after the session closed. An error
+// of either step is only logged (#371).
 //
 // Run with: fvm flutter test test/use_case/recrawl/recrawl_use_case_test.dart
 import 'dart:async';
@@ -54,4 +55,32 @@ void main() {
 
     verify(() => runner.evict(url: 'https://x/p')).called(1);
   });
+
+  for (final step in ['webview', 'cache']) {
+    testWidgets('an error of the $step is only logged (#371)', (
+      tester,
+    ) async {
+      final context = await pumpContext(tester);
+      final error = StateError('$step failed');
+      final storage = analytics.Storage(
+        liveDataStorage: analytics.MemoryStorage(),
+      );
+      final logBox = MockLogBox();
+      when(() => logBox.storage).thenReturn(storage);
+      when(() => runner.evict(url: any(named: 'url'))).thenAnswer(
+        (_) async => throw error,
+      );
+      final useCase = RecrawlUseCase(
+        logBox: logBox,
+        runner: runner,
+        openWebview: (_, _) async => step == 'webview' ? throw error : null,
+      );
+
+      await useCase.execute(context: context, url: 'https://x/p');
+
+      final entry =
+          storage.liveStorage.data.single as analytics.LogEntryModel;
+      expect(entry.error, contains('$step failed'));
+    });
+  }
 }

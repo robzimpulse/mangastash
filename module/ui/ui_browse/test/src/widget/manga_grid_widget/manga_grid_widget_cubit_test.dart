@@ -165,6 +165,53 @@ void main() {
     expect(verification.captured[1], 'https://www.mangadex.org/');
   });
 
+  test('recrawl loads nothing after a close (#371)', () async {
+    final visit = Completer<void>();
+    final recrawlUseCase = MockRecrawlUseCase();
+    when(
+      () => recrawlUseCase.execute(
+        context: any(named: 'context'),
+        url: any(named: 'url'),
+      ),
+    ).thenAnswer((_) => visit.future);
+    final searchMangaUseCase = MockSearchMangaUseCase();
+    when(
+      () => searchMangaUseCase.clear(parameter: any(named: 'parameter')),
+    ).thenAnswer((_) async {});
+    when(
+      () => searchMangaUseCase.execute(
+        parameter: any(named: 'parameter'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Error<Pagination<Manga>>(Exception('offline')));
+
+    final cubit = MangaGridWidgetCubit(
+      initialState: MangaGridWidgetState(source: MangaDexSourceExternal()),
+      parentCubit: mockSearchMangaScreenCubit(),
+      listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+      listenPrefetchMangaUseCase: mockListenPrefetchUseCase(),
+      searchMangaUseCase: searchMangaUseCase,
+      recrawlUseCase: recrawlUseCase,
+      prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+      prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
+      removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+      addToLibraryUseCase: MockAddToLibraryUseCase(),
+    );
+    addTearDown(cubit.close);
+
+    final recrawl = cubit.recrawl(
+      context: _FakeBuildContext(),
+      url: 'https://host/page',
+    );
+    await cubit.close();
+    visit.complete();
+    await recrawl;
+
+    verifyZeroInteractions(searchMangaUseCase);
+  });
+
   test('recrawl opens the url for a scraped source', () async {
     final recrawlUseCase = MockRecrawlUseCase();
     final searchMangaUseCase = MockSearchMangaUseCase();

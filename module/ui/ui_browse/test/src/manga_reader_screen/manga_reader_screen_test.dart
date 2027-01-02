@@ -3,7 +3,8 @@
 // Issue #206: a chapter whose source moved away from its stored host fails
 // with SourceMovedException. Nothing can be recovered from the dead host, so
 // the reader must offer no "Open Debug Browser" (nor Retry / Fix source) for
-// it, while any other load error keeps the debug-browser action.
+// it. The debug browser needs a page: an error without one offers "Retry"
+// (issue #368).
 //
 // Issue #324: the screen tells the cubit when a page image is shown, so that
 // only a chapter with a shown page counts as read.
@@ -120,13 +121,42 @@ void main() {
     expect(find.text('Fix source'), findsNothing);
   });
 
-  testWidgets('any other load error still offers the debug browser', (
-    tester,
-  ) async {
-    await pumpReader(tester, Exception('boom'));
+  testWidgets('a failed page offers the debug browser only', (tester) async {
+    await pumpReader(
+      tester,
+      CloudflareChallengeException('https://host/ch-1'),
+    );
 
     expect(find.text('Open Debug Browser'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
   });
+
+  for (final (name, error, chapter) in [
+    ('an error without a page', Exception('boom'), null),
+    (
+      'a script error without a page',
+      const SourceScriptException(
+        function: 'chapters',
+        message: 'no id',
+        source: 'Manhua Plus',
+      ),
+      null,
+    ),
+    ('a chapter without pages and address', null, const Chapter(id: 'c-1')),
+  ]) {
+    testWidgets('$name offers Retry, not the debug browser (#368)', (
+      tester,
+    ) async {
+      when(() => cubit.init(useCache: false)).thenAnswer((_) async {});
+
+      await pumpReader(tester, error, chapter: chapter);
+      expect(find.text('Open Debug Browser'), findsNothing);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump(const Duration(milliseconds: 200));
+      verify(() => cubit.init(useCache: false)).called(1);
+    });
+  }
 
   testWidgets(
     'an empty chapter offers Retry and Open Debug Browser, not Fix source (#247)',
@@ -139,7 +169,7 @@ void main() {
           context: any(named: 'context'),
           url: url,
         ),
-      ).thenReturn(null);
+      ).thenAnswer((_) async {});
 
       await pumpReader(tester, error);
 

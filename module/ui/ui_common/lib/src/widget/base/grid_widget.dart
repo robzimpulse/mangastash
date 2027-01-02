@@ -16,10 +16,10 @@
 import 'package:core_network/core_network.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
-import 'package:responsive_framework/responsive_framework.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
+import '../../util/window_size.dart';
 import 'absorber_offset_mixin.dart';
 import 'error_actions_widget.dart';
 import 'next_page_notification_widget.dart';
@@ -77,11 +77,12 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
   SliverOverlapAbsorberHandle? get absorber => widget.absorber;
 
   int _crossAxisCount(BuildContext context) {
-    final breakpoint = ResponsiveBreakpoints.of(context);
-    if (breakpoint.isMobile) return 3;
-    if (breakpoint.isTablet) return 5;
-    if (breakpoint.isDesktop) return 8;
-    return 12;
+    return switch (WindowSize.of(context)) {
+      WindowSize.phone => 3,
+      WindowSize.tablet => 5,
+      WindowSize.desktop => 8,
+      WindowSize.large => 12,
+    };
   }
 
   @override

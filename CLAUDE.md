@@ -549,3 +549,13 @@ The project follows a **Modular Clean Architecture** pattern with a sharded dire
   - **Location**: `test/extension/patrol_tester_extension.dart`, `module/library/manga_service_drift/test/dao/manga_dao_test.dart`
   - **Context**: `onSetupTest` runs before `locator.allReady()`, so `ThemeManager` and the other async services throw "not ready yet"; store the setting in `SharedPreferencesAsync` there. `testScreen` shows the app for some time before `onRunTest`: to check the first picture, pump a new `AppsScreen` with a `UniqueKey`. Separately, `file..writeAsBytes(...)` returns the file, not the future, so nothing waits for the write, and no lint reports it: the test failed only sometimes, in CI.
   - **Troubleshooting**: read the first error of a red test before you write the fix: the theme test was first red for the wrong reason. In a cascade use `writeAsBytesSync`.
+
+- **`ResponsiveBreakpoints` Is One Picture Late; Use `WindowSize` for a Layout (#391)**
+  - **Location**: `module/ui/ui_common/lib/src/util/window_size.dart`, `grid_widget.dart`, `lib/screen/main_screen.dart`
+  - **Context**: `responsive_framework` measures the window after a frame. So the first picture on a phone had the side menu and a grid of 12 columns, and the first picture after a rotation had the old menu. `WindowSize.of(context)` reads `MediaQuery`, which is right from the first picture, and has the same limits (450, 800, 1280).
+  - **Troubleshooting**: a test that calls `pumpAndSettle` or pumps twice does not see this: check directly after the first `pumpWidget`, and after one `pump()` that follows a change of `tester.view.physicalSize`. `ResponsiveBreakpoints` stays only for the "Current Resolution" row in Appearance.
+
+- **A Lower Loading Box Makes the Reader Load More Pages; a `FutureBuilder` Can Miss an Early Error (#370, #372)**
+  - **Location**: `module/ui/ui_common/lib/src/widget/base/image_info_widget.dart`, `module/ui/ui_more/lib/src/data_storage_screen/widgets/image_size_tile_widget.dart`
+  - **Context**: `ImageInfoWidget.loading` has no fixed height in the reader, so its own height decides how many pages are in the window and load at once. A change for small icons would have halved it from 64 to 32. Separately, a `Future` that is made in `setState` gets its listener only when `FutureBuilder` builds, in the next frame: an error before that is an uncaught error, although the row shows it.
+  - **Troubleshooting**: after a change to a loading or error widget, check its height in a list. Give a future that a `FutureBuilder` shows `..ignore()` when it is made; the builder still gets the error.

@@ -3,8 +3,8 @@
 // must open the url without touching the source; scraped sources likewise
 // just open the url (cached script results are evicted by RecrawlUseCase,
 // issue #115). Also covers the loading flags (#215), a late first load, a
-// failed neighbour prefetch (#268), and when close() marks the chapter as read
-// (#324).
+// failed neighbour prefetch (#268) or lookup (#368), and when close() marks the
+// chapter as read (#324).
 //
 // Run with: fvm flutter test test/src/manga_reader_screen/manga_reader_screen_cubit_test.dart
 import 'dart:async';
@@ -66,6 +66,61 @@ void main() {
     expect(verification.captured[1], 'https://www.mangadex.org/');
   });
 
+  test('recrawl loads nothing after a close (#371)', () async {
+    final visit = Completer<void>();
+    final recrawlUseCase = MockRecrawlUseCase();
+    when(
+      () => recrawlUseCase.execute(
+        context: any(named: 'context'),
+        url: any(named: 'url'),
+      ),
+    ).thenAnswer((_) => visit.future);
+    final getChapterUseCase = MockGetChapterUseCase();
+    when(
+      () => getChapterUseCase.execute(
+        chapterId: any(named: 'chapterId'),
+        mangaId: any(named: 'mangaId'),
+        source: any(named: 'source'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Success(const Chapter(id: 'c-1')));
+    final getNeighbourChapterUseCase = MockGetNeighbourChapterUseCase();
+    when(
+      () => getNeighbourChapterUseCase.execute(
+        chapterId: any(named: 'chapterId'),
+        count: any(named: 'count'),
+        direction: any(named: 'direction'),
+      ),
+    ).thenAnswer((_) async => const []);
+
+    final cubit = MangaReaderScreenCubit(
+      initialState: MangaReaderScreenState(
+        source: MangaDexSourceExternal(),
+        chapterId: 'c-1',
+        mangaId: 'm-1',
+      ),
+      getChapterUseCase: getChapterUseCase,
+      updateChapterUseCase: MockUpdateChapterUseCase(),
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+      recrawlUseCase: recrawlUseCase,
+      prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      getNeighbourChapterUseCase: getNeighbourChapterUseCase,
+      listenPrefetchChapterConfig: mockListenPrefetchChapterConfig(),
+      logBox: mockLogBox(),
+    );
+    addTearDown(cubit.close);
+
+    final recrawl = cubit.recrawl(
+      context: _FakeBuildContext(),
+      url: 'https://host/page',
+    );
+    await cubit.close();
+    visit.complete();
+    await recrawl;
+
+    verifyZeroInteractions(getChapterUseCase);
+  });
+
   test('recrawl opens the url for a scraped source', () async {
     final source = FakeScrapedSourceExternal();
     final recrawlUseCase = MockRecrawlUseCase();
@@ -106,12 +161,14 @@ void main() {
     late MockGetChapterUseCase getChapterUseCase;
     late MockUpdateChapterUseCase updateChapterUseCase;
     late MockGetNeighbourChapterUseCase getNeighbourChapterUseCase;
+    late MockLogBox logBox;
     late MangaReaderScreenCubit cubit;
 
     setUp(() {
       getChapterUseCase = MockGetChapterUseCase();
       updateChapterUseCase = MockUpdateChapterUseCase();
       getNeighbourChapterUseCase = MockGetNeighbourChapterUseCase();
+      logBox = mockLogBox();
       cubit = MangaReaderScreenCubit(
         initialState: MangaReaderScreenState(
           source: MangaDexSourceExternal(),
@@ -125,7 +182,7 @@ void main() {
         prefetchChapterUseCase: MockPrefetchChapterUseCase(),
         getNeighbourChapterUseCase: getNeighbourChapterUseCase,
         listenPrefetchChapterConfig: mockListenPrefetchChapterConfig(),
-        logBox: mockLogBox(),
+        logBox: logBox,
       );
     });
 
@@ -153,7 +210,7 @@ void main() {
       expect(cubit.state.error?.toString(), contains('get failed'));
     });
 
-    test('neighbour lookup throwing resets isLoadingNeighbourChapters (#215)', () async {
+    test('a failed neighbour lookup keeps the pages (#215, #368)', () async {
       when(
         () => getChapterUseCase.execute(
           chapterId: any(named: 'chapterId'),
@@ -170,13 +227,14 @@ void main() {
         ),
       ).thenAnswer((_) async => throw Exception('neighbour failed'));
 
-      // _prefetchNeighbourChapter shares the throwing lookup, but it is
-      // best-effort: it only logs, so init completes (#268).
+      // The prefetch uses the same lookup, so both of them log (#268).
       await cubit.init(useCache: true);
 
       expect(cubit.state.isLoading, isFalse);
       expect(cubit.state.isLoadingNeighbourChapters, isFalse);
-      expect(cubit.state.error?.toString(), contains('neighbour failed'));
+      expect(cubit.state.chapter?.id, 'c-1');
+      expect(cubit.state.error, isNull);
+      expect(logBox.storage.liveStorage.data, hasLength(2));
     });
 
     test('close() reaches super.close() when updateLastRead throws (#215)', () async {

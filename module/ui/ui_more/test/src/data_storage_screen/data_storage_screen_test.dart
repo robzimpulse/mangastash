@@ -1,7 +1,9 @@
 /// Widget tests for DataStorageScreen error surfacing: failed backup and
 /// restore actions must show a failure snackbar instead of crashing the
 /// handler or reporting success, and an in-flight restore must surface a
-/// blocking indicator while it runs.
+/// blocking indicator while it runs. The rows of the image cache and the image
+/// storage show a readable size. Their actions run one at a time and say when
+/// they failed (#372).
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -130,9 +132,13 @@ void main() {
     WidgetTester tester, {
     Future<bool?> Function()? onClearImageCacheConfirmation,
     Future<bool?> Function()? onClearImageStorageConfirmation,
+    Future<int> Function()? onReadSize,
   }) async {
-    when(() => getImageStorageSizeUseCase.execute()).thenAnswer((_) async => 0);
-    when(() => imageCacheManager.getSize()).thenAnswer((_) async => 0);
+    final readSize = onReadSize ?? () async => 0;
+    when(
+      () => getImageStorageSizeUseCase.execute(),
+    ).thenAnswer((_) => readSize());
+    when(() => imageCacheManager.getSize()).thenAnswer((_) => readSize());
 
     await tester.pumpWidget(
       MaterialApp(
@@ -665,5 +671,94 @@ void main() {
     await pumpFrames(tester);
 
     expect(tester.takeException(), isNull);
+  });
+
+  group('the image rows (#372)', () {
+    testWidgets('show that the size loads, then the size', (tester) async {
+      final size = Completer<int>();
+      await pumpScreen(tester, onReadSize: () => size.future);
+      expect(find.text('Calculating size…'), findsNWidgets(2));
+
+      size.complete(2048);
+      await pumpFrames(tester);
+      expect(find.text('Size: 2.00 Kb'), findsNWidgets(2));
+      expect(find.textContaining('null'), findsNothing);
+    });
+
+    testWidgets('say when the size is unknown', (tester) async {
+      await pumpScreen(
+        tester,
+        onReadSize: () async => throw Exception('no access'),
+      );
+
+      expect(find.text('Size unknown'), findsNWidgets(2));
+    });
+
+    const storage = ['Refresh image storage', 'Delete image storage'];
+    for (final (tooltip, row) in [
+      ('Clear image cache', ['Clear image cache']),
+      for (final tooltip in storage) (tooltip, storage),
+    ]) {
+      late int runs;
+      late int reads;
+
+      Future<void> pumpRows(
+        WidgetTester tester, {
+        required Future<void> Function() onRun,
+      }) {
+        runs = 0;
+        reads = 0;
+        Future<void> run(Invocation _) {
+          runs++;
+          return onRun();
+        }
+
+        when(() => imageCacheManager.emptyCache()).thenAnswer(run);
+        when(() => syncImageStorageUseCase.execute()).thenAnswer(run);
+        when(() => clearImageStorageUseCase.execute()).thenAnswer(run);
+        return pumpScreen(
+          tester,
+          onClearImageCacheConfirmation: () async => true,
+          onClearImageStorageConfirmation: () async => true,
+          onReadSize: () async {
+            reads++;
+            return 0;
+          },
+        );
+      }
+
+      testWidgets('$tooltip: one action at a time', (tester) async {
+        final done = Completer<void>();
+        await pumpRows(tester, onRun: () => done.future);
+        expect(reads, 2);
+
+        await tester.tap(find.byTooltip(tooltip));
+        await pumpFrames(tester);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        for (final other in row) {
+          await tester.tap(find.byTooltip(other));
+        }
+        await pumpFrames(tester);
+        expect(runs, 1);
+
+        done.complete();
+        await pumpFrames(tester);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        // Only the row of the action reads its size again.
+        expect(reads, 3);
+      });
+
+      testWidgets('$tooltip: a failure is shown', (tester) async {
+        await pumpRows(tester, onRun: () async => throw Exception('disk'));
+
+        await tester.tap(find.byTooltip(tooltip));
+        await pumpFrames(tester);
+        expect(find.text('Failed to ${tooltip.toLowerCase()}'), findsOneWidget);
+
+        await tester.tap(find.byTooltip(tooltip));
+        await pumpFrames(tester);
+        expect(runs, 2);
+      });
+    }
   });
 }

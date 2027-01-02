@@ -321,8 +321,12 @@ class BrowseMangaScreenCubit extends Cubit<BrowseMangaScreenState>
     emit(state.copyWith(prefetchedMangaIds: {...state.prefetchedMangaIds, id}));
   }
 
-  void recrawl({required BuildContext context, required String url}) async {
+  Future<void> recrawl({
+    required BuildContext context,
+    required String url,
+  }) async {
     await _recrawlUseCase.execute(context: context, url: url);
+    if (isClosed) return;
     await init(refresh: true);
   }
 }

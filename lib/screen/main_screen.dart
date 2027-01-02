@@ -41,9 +41,7 @@ class MainScreen extends StatelessWidget {
   }
 
   Widget _sideNavigationBar({required BuildContext context}) {
-    final isMobile = ResponsiveBreakpoints.of(context).isMobile;
-    final isPhone = ResponsiveBreakpoints.of(context).isPhone;
-    if (isMobile || isPhone) return child;
+    if (WindowSize.of(context) == WindowSize.phone) return child;
     final menus = _menus.entries.map(
       (e) => NavigationRailDestination(icon: Icon(e.value), label: Text(e.key)),
     );
@@ -63,9 +61,7 @@ class MainScreen extends StatelessWidget {
   }
 
   Widget? _bottomNavigationBar({required BuildContext context}) {
-    final isMobile = ResponsiveBreakpoints.of(context).isMobile;
-    final isPhone = ResponsiveBreakpoints.of(context).isPhone;
-    if (!(isMobile || isPhone)) return null;
+    if (WindowSize.of(context) != WindowSize.phone) return null;
     final menus = _menus.entries.map(
       (e) => BottomNavigationBarItem(icon: Icon(e.value), label: e.key),
     );

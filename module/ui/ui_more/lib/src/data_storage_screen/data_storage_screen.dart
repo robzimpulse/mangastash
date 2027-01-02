@@ -11,6 +11,7 @@ import 'package:ui_common/ui_common.dart';
 
 import 'data_storage_screen_cubit.dart';
 import 'data_storage_screen_state.dart';
+import 'widgets/image_size_tile_widget.dart';
 
 class DataStorageScreen extends StatelessWidget {
   const DataStorageScreen({
@@ -113,8 +114,8 @@ class DataStorageScreen extends StatelessWidget {
             children: [
               ListView(
                 children: [
-                  _buildImageCacheSize(context),
-                  _buildImageStorageSize(context),
+                  _buildImageCacheSize(),
+                  _buildImageStorageSize(),
                   _buildBackupRestoreSection(context),
                 ],
               ),
@@ -152,71 +153,38 @@ class DataStorageScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildImageCacheSize(BuildContext context) {
-    return StatefulBuilder(
-      builder: (context, setState) {
-        return ListTile(
-          title: const Text('Image Cache Size'),
-          subtitle: FutureBuilder(
-            future: imageCacheManager.getSize(),
-            builder: (context, snapshot) {
-              return Text('Size: ${snapshot.data?.formattedSize}');
-            },
-          ),
-          trailing: IconButton(
-            tooltip: 'Clear image cache',
-            onPressed: () async {
-              final confirm = await onClearImageCacheConfirmation?.call();
-              if (!context.mounted || confirm != true) return;
-              await imageCacheManager.emptyCache();
-              if (!context.mounted) return;
-              setState(() {});
-            },
-            icon: const Icon(Icons.delete),
-          ),
-        );
-      },
+  Widget _buildImageCacheSize() {
+    return ImageSizeTileWidget(
+      title: 'Image Cache Size',
+      onReadSize: imageCacheManager.getSize,
+      actions: [
+        ImageSizeAction(
+          tooltip: 'Clear image cache',
+          icon: Icons.delete,
+          onConfirm: () async => onClearImageCacheConfirmation?.call(),
+          onRun: imageCacheManager.emptyCache,
+        ),
+      ],
     );
   }
 
-  Widget _buildImageStorageSize(BuildContext context) {
-    return StatefulBuilder(
-      builder: (context, setState) {
-        return ListTile(
-          title: const Text('Image Storage Size'),
-          subtitle: FutureBuilder(
-            future: getImageStorageSizeUseCase.execute(),
-            builder: (context, snapshot) {
-              return Text('Size: ${snapshot.data?.formattedSize}');
-            },
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: 'Refresh image storage',
-                onPressed: () async {
-                  await syncImageStorageUseCase.execute();
-                  if (!context.mounted) return;
-                  setState(() {});
-                },
-                icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
-                tooltip: 'Delete image storage',
-                onPressed: () async {
-                  final confirm = await onClearImageStorageConfirmation?.call();
-                  if (!context.mounted || confirm != true) return;
-                  await clearImageStorageUseCase.execute();
-                  if (!context.mounted) return;
-                  setState(() {});
-                },
-                icon: const Icon(Icons.delete),
-              ),
-            ],
-          ),
-        );
-      },
+  Widget _buildImageStorageSize() {
+    return ImageSizeTileWidget(
+      title: 'Image Storage Size',
+      onReadSize: getImageStorageSizeUseCase.execute,
+      actions: [
+        ImageSizeAction(
+          tooltip: 'Refresh image storage',
+          icon: Icons.refresh,
+          onRun: syncImageStorageUseCase.execute,
+        ),
+        ImageSizeAction(
+          tooltip: 'Delete image storage',
+          icon: Icons.delete,
+          onConfirm: () async => onClearImageStorageConfirmation?.call(),
+          onRun: clearImageStorageUseCase.execute,
+        ),
+      ],
     );
   }
 

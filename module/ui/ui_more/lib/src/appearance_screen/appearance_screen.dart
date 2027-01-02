@@ -56,7 +56,7 @@ class AppearanceScreen extends StatelessWidget {
             buildWhen: (prev, curr) => prev.isDarkMode != curr.isDarkMode,
             builder: (_, state) {
               return SwitchListTile(
-                title: Text('${state.isDarkMode ? 'Lights' : 'Dark'} Mode'),
+                title: const Text('Dark Mode'),
                 value: state.isDarkMode,
                 onChanged: (value) => _cubit(context)?.changeDarkMode(value),
                 secondary: SizedBox(

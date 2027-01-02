@@ -299,7 +299,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                           ),
                           child: MangaDetailAppBarWidget(
                             progress: progress,
-                            background: _appBarBackground(),
+                            background: _appBarBackground(progress: progress),
                             leading: Container(
                               decoration: BoxDecoration(
                                 color: Colors.grey.withAlpha(
@@ -356,7 +356,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
     );
   }
 
-  Widget _appBarBackground() {
+  Widget _appBarBackground({required double progress}) {
     return _builder(
       buildWhen:
           (prev, curr) =>
@@ -433,26 +433,39 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
             ),
             // Error text (the ListWidget style) + Reload sit ABOVE the dim
             // overlay and gradient, or they would render behind it and
-            // never paint.
-            if (failed)
+            // never paint. The text scrolls, so Reload always stays in the
+            // header, and both are gone before the collapsed header is too
+            // low for them (#371).
+            if (failed && progress < 0.5)
               Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          state.errorManga.toString(),
-                          textAlign: TextAlign.center,
+                child: Opacity(
+                  opacity: 1 - 2 * progress,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Center(
+                      child: Padding(
+                        // Leaves the back button free.
+                        padding: const EdgeInsets.symmetric(horizontal: 56),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: SingleChildScrollView(
+                                child: Text(
+                                  state.errorManga.toString(),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              onPressed:
+                                  () => _cubit(context)?.init(useCache: false),
+                              child: const Text('Reload'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        OutlinedButton(
-                          onPressed:
-                              () => _cubit(context)?.init(useCache: false),
-                          child: const Text('Reload'),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -556,6 +569,11 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
         ].contains(true);
       },
       builder: (context, state) {
+        // An empty box would lie above the Reload button (#371).
+        if (!state.isLoadingManga && state.manga == null) {
+          return const SizedBox.shrink();
+        }
+
         final theme = Theme.of(context);
 
         return Container(

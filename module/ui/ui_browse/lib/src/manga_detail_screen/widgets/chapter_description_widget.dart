@@ -49,7 +49,9 @@ class ChapterDescriptionWidget extends StatelessWidget {
                       )
                     : Wrap(
                         spacing: 8,
-                        runSpacing: 8,
+                        // A button has 9 of free space above and below it, but
+                        // none at a large text size.
+                        runSpacing: isLoading ? 22 : 4,
                         children: [
                           if (isLoading) ...[
                             for (final _ in List.generate(8, (e) => e))
@@ -61,14 +63,16 @@ class ChapterDescriptionWidget extends StatelessWidget {
                               ),
                           ] else ...[
                             for (final tag in tags)
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 30,
+                              OutlinedButton(
+                                // 30 high, or more for a large text. The area
+                                // for the finger is 48 high (#371).
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(64, 30),
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                  visualDensity: VisualDensity.standard,
                                 ),
-                                child: OutlinedButton(
-                                  child: Text(tag.name ?? ''),
-                                  onPressed: () => onTapTag?.call(tag),
-                                ),
+                                child: Text(tag.name ?? ''),
+                                onPressed: () => onTapTag?.call(tag),
                               ),
                           ],
                         ],

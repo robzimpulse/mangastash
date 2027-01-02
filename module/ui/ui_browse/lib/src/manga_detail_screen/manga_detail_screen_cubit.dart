@@ -790,11 +790,15 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     );
   }
 
-  void recrawl({required BuildContext context, required String url}) async {
+  Future<void> recrawl({
+    required BuildContext context,
+    required String url,
+  }) async {
     // Await the re-crawl before refreshing: it evicts the cached script
     // results only after the webview closes, so starting the fetches early
     // serves the stale result (#130).
     await _recrawlUseCase.execute(context: context, url: url);
+    if (isClosed) return;
     await init(useCache: false);
   }
 }

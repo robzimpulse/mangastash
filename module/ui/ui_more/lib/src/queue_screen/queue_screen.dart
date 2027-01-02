@@ -1,6 +1,7 @@
 import 'package:core_environment/core_environment.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
+import 'package:entity_manga/entity_manga.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:ui_common/ui_common.dart';
 
@@ -73,6 +74,26 @@ class QueueScreen extends StatelessWidget {
           }
 
           final (jobs, ongoingJobId) = data;
+
+          if (jobs.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    EmojiAsciiEnum.crying.ascii,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.displayMedium,
+                  ),
+                  Text(
+                    'Empty Data',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+            );
+          }
 
           return ListView.builder(
             itemBuilder: (context, index) {

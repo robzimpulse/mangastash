@@ -93,6 +93,7 @@ class MangaHistoryScreen extends StatelessWidget {
                 lastReadAt: chapter.lastReadAt,
                 cacheManager: imagesCacheManager,
                 onTap: () => onTapChapter?.call(manga, chapter),
+                onTapCover: () => onTapManga?.call(manga),
               );
             },
             separatorBuilder: (context, _) => const SizedBox(height: 8),

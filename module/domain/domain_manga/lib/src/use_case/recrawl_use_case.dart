@@ -5,8 +5,10 @@
 // webview obtained. Nothing is written into any cache.
 //
 // Usage: `await recrawlUseCase.execute(context: context, url: url);` then
-// refresh the screen (callers re-run their use case with `useCache: false`).
-// `openWebview` replaces the visible webview call in tests.
+// refresh the screen (callers re-run their use case with `useCache: false`). An
+// error of the webview or of the cache is only logged: loading the page again
+// shows whether the visit helped (#371). `openWebview` replaces the visible
+// webview call in tests.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_network/core_network.dart';
 import 'package:flutter/material.dart';
@@ -28,8 +30,17 @@ class RecrawlUseCase {
   }) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
-    await (_openWebview?.call(context, uri) ??
-        _logBox.webview(context: context, uri: uri));
-    await _runner.evict(url: url);
+    try {
+      await (_openWebview?.call(context, uri) ??
+          _logBox.webview(context: context, uri: uri));
+      await _runner.evict(url: url);
+    } catch (e, st) {
+      _logBox.log(
+        'Failed to recrawl $url',
+        name: runtimeType.toString(),
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 }

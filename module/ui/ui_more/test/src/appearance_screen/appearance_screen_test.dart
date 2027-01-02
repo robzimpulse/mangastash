@@ -1,4 +1,5 @@
-// AppearanceScreen: the date settings are stored and shown (#120).
+// AppearanceScreen: the date settings are stored and shown (#120). The switch
+// of the theme has one name (#372).
 //
 // Run with:
 // fvm flutter test test/src/appearance_screen/appearance_screen_test.dart
@@ -15,10 +16,11 @@ import 'package:ui_more/src/appearance_screen/appearance_screen_cubit.dart';
 class _MockUpdateThemeUseCase extends Mock implements UpdateThemeUseCase {}
 
 class _FakeListenThemeUseCase implements ListenThemeUseCase {
+  _FakeListenThemeUseCase(ThemeData theme)
+    : themeDataStream = BehaviorSubject.seeded(theme);
+
   @override
-  final BehaviorSubject<ThemeData> themeDataStream = BehaviorSubject.seeded(
-    ThemeData.light(),
-  );
+  final BehaviorSubject<ThemeData> themeDataStream;
 }
 
 class _FakeDateDisplay
@@ -55,6 +57,7 @@ void main() {
     WidgetTester tester, {
     double textScale = 1,
     int frames = 5,
+    ThemeData? theme,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -72,7 +75,9 @@ void main() {
         home: BlocProvider(
           create: (_) => AppearanceScreenCubit(
             updateThemeUseCase: _MockUpdateThemeUseCase(),
-            listenThemeUseCase: _FakeListenThemeUseCase(),
+            listenThemeUseCase: _FakeListenThemeUseCase(
+              theme ?? ThemeData.light(),
+            ),
             updateDateDisplayUseCase: dateDisplay,
             listenDateDisplayUseCase: dateDisplay,
           ),
@@ -215,6 +220,22 @@ void main() {
         dateDisplay.dateDisplayStream.value.format,
         DateDisplayFormat.dayMonthYear,
       );
+    });
+  }
+
+  for (final isDark in [false, true]) {
+    testWidgets('the switch of the theme is "Dark Mode", dark: $isDark (#372)', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        theme: isDark ? ThemeData.dark() : ThemeData.light(),
+      );
+
+      final row = tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'Dark Mode'),
+      );
+      expect(row.value, isDark);
     });
   }
 }

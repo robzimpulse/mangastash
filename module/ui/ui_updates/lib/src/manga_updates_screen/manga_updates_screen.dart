@@ -122,6 +122,7 @@ class MangaUpdatesScreen extends StatelessWidget {
                 cacheManager: imagesCacheManager,
                 isPrefetching: state.prefetchedChapterIds.contains(chapter.id),
                 onTap: () => onTapChapter?.call(manga, chapter),
+                onTapCover: () => onTapManga?.call(manga),
               );
             },
             separatorBuilder: (context, _) => const SizedBox(height: 8),

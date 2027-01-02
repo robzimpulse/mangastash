@@ -1,9 +1,10 @@
 // MangaReaderScreen: chapter reader. A failed chapter load offers "Open Debug
-// Browser" and, for a scripted-source parse failure, "Fix source" (issue
-// #115, reported through `onTapFixSource`); a page that never loaded (the
-// script never ran) offers "Retry" instead of "Fix source". A chapter whose
-// source moved away from its host (SourceMovedException, issue #206) shows
-// only the message: no debug browser, Retry or Fix source.
+// Browser" when the error has a page to open and, for a scripted-source parse
+// failure, "Fix source" (issue #115, reported through `onTapFixSource`). A page
+// that never loaded (the script never ran) and an error without a page offer
+// "Retry". A chapter whose source moved away from its host
+// (SourceMovedException, issue #206) shows only the message: no debug browser,
+// Retry or Fix source.
 //
 // Usage: `MangaReaderScreen.create(locator: locator, source: name,
 // mangaId: id, chapterId: id, onTapShortcut: ..., onTapFixSource: ...)`.
@@ -132,52 +133,25 @@ class MangaReaderScreen extends StatelessWidget {
     required BuildContext context,
     required Exception error,
   }) {
+    // "Retry" is for an error that can go away, and for one that has no other
+    // way to load again. Nothing helps when the source has moved (issue #206).
+    final canRetry =
+        isTransientLoadError(error) ||
+        error is EmptyChapterException ||
+        (!isRecrawlableError(error) && error is! SourceMovedException);
     return Center(
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(error.toString(), textAlign: TextAlign.center),
-            // Issue #206: the source moved away from this chapter's host, so
-            // there is nothing to open or reload — no debug browser for it.
-            if (error is! SourceMovedException) ...[
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () {
-                  final recrawlUrl = recrawlUrlOf(error);
-                  if (recrawlUrl != null) {
-                    _onTapRecrawl(context: context, url: recrawlUrl);
-                  } else {
-                    _cubit(context)?.init();
-                  }
-                },
-                child: const Text('Open Debug Browser'),
-              ),
-            ],
-            // A page that never loaded (issue #115) or a chapter whose reader
-            // container has no images yet (issue #247) is transient: offer
-            // Retry, not Fix source.
-            if (isTransientLoadError(error) ||
-                error is EmptyChapterException) ...[
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () => _cubit(context)?.init(useCache: false),
-                child: const Text('Retry'),
-              ),
-            ],
-            if (fixSourceTargetOf(error) case final target?)
-              if (onTapFixSource != null) ...[
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () => onTapFixSource?.call(target),
-                  child: const Text('Fix source'),
-                ),
-              ],
-          ],
+        child: ErrorActionsWidget(
+          error: error,
+          onRetry: canRetry ? () => _retry(context) : null,
+          onTapRecrawl: (url) => _onTapRecrawl(context: context, url: url),
+          onTapFixSource: onTapFixSource,
         ),
       ),
     );
   }
+
+  void _retry(BuildContext context) => _cubit(context)?.init(useCache: false);
 
   Widget _indicator({required BuildContext context}) {
     return _builder(
@@ -233,16 +207,16 @@ class MangaReaderScreen extends StatelessWidget {
               children: [
                 const Text('Images Empty'),
                 const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: () {
-                    if (url != null) {
-                      _onTapRecrawl(context: context, url: url);
-                    } else {
-                      _cubit(context)?.init();
-                    }
-                  },
-                  child: const Text('Open Debug Browser'),
-                ),
+                if (url != null)
+                  OutlinedButton(
+                    onPressed: () => _onTapRecrawl(context: context, url: url),
+                    child: const Text('Open Debug Browser'),
+                  )
+                else
+                  OutlinedButton(
+                    onPressed: () => _retry(context),
+                    child: const Text('Retry'),
+                  ),
               ],
             ),
           );
