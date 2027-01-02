@@ -18,6 +18,7 @@ export 'src/extension/widget_extension.dart';
 export 'src/scaffold_screen.dart';
 export 'src/util/debounce.dart';
 export 'src/util/fix_source_target.dart';
+export 'src/util/window_size.dart';
 export 'src/widget/base/adaptive_physic_list_view.dart';
 export 'src/widget/base/confirmation_widget.dart';
 export 'src/widget/base/decorated_preferred_size_widget.dart';

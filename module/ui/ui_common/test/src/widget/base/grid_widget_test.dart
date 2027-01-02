@@ -1,7 +1,8 @@
 // Widget tests for GridWidget errors (issue #322): a failed next page keeps the
 // items and shows an error row under them; an error without items replaces the
 // list as before. A window that the items do not fill loads the next pages
-// without a gesture (issue #320).
+// without a gesture (issue #320). The first picture has the columns of the
+// window (issue #391).
 //
 // Run with: fvm flutter test test/src/widget/base/grid_widget_test.dart
 import 'package:core_network/core_network.dart';
@@ -42,12 +43,6 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) => ResponsiveBreakpoints.builder(
-          breakpoints: const [
-            Breakpoint(start: 0, end: double.infinity, name: MOBILE),
-          ],
-          child: child ?? const SizedBox.shrink(),
-        ),
         home: Scaffold(
           body: GridWidget<String>(
             itemBuilder: (context, item) => Text(item),
@@ -64,6 +59,33 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('the first picture has the columns of the window (#391)', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    for (final (width, columns) in [(400.0, 3), (800.0, 5), (1200.0, 8)]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: Scaffold(
+            body: GridWidget<String>(
+              itemBuilder: (context, item) => Text(item),
+              data: [for (var i = 0; i < 24; i++) '$i'],
+              isLoading: false,
+            ),
+          ),
+        ),
+      );
+
+      final top = tester.getTopLeft(find.text('0')).dy;
+      expect(tester.getTopLeft(find.text('${columns - 1}')).dy, top);
+      expect(tester.getTopLeft(find.text('$columns')).dy, greaterThan(top));
+    }
+  });
 
   testWidgets('a failed next page keeps the items', (tester) async {
     await pumpWidget(tester, error: Exception('boom'));
