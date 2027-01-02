@@ -273,6 +273,7 @@ class DomainMangaRegistrar extends Registrar {
         tagDao: locator(),
         logBox: locator(),
         registry: locator(),
+        runner: locator(),
         mangaService: locator(),
       ),
     );

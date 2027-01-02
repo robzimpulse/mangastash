@@ -94,6 +94,21 @@ void main() {
     expect(r.hasNextPage, true);
   });
 
+  // Without the field, a script with a mistake looked like "no results"
+  // (#375).
+  for (final json in <Map<String, dynamic>>[
+    {},
+    {'items': null},
+    {'results': []},
+  ]) {
+    test('SearchResultScrapped.fromJson requires items, not $json', () {
+      expect(
+        () => SearchResultScrapped.fromJson(json),
+        throwsA(formatErrorNaming('items')),
+      );
+    });
+  }
+
   test('SearchResultScrapped.fromJson bad shapes throw FormatException', () {
     expect(
       () => SearchResultScrapped.fromJson({'items': 'x'}),

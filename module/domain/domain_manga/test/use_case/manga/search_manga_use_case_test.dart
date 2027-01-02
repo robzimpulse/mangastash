@@ -159,6 +159,21 @@ void main() {
       verify(() => runner.evict(url: browseUrl)).called(1);
     });
 
+    // The script result can be there without a cached page, for example when
+    // saving the page failed.
+    test('evicts the script result without a cached page (#364)', () async {
+      when(() => cacheManager.keys).thenAnswer((_) async => {});
+
+      await useCase.clear(
+        parameter: const SourceSearchMangaParameter(
+          source: 'Asura Scans',
+          parameter: SearchMangaParameter(page: 1),
+        ),
+      );
+
+      verify(() => runner.evict(url: browseUrl)).called(1);
+    });
+
     test('a failing searchUrl script does not break clear', () async {
       final parameter = SourceSearchMangaParameter(
         source: 'Asura Scans',

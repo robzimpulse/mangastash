@@ -8,7 +8,8 @@ import 'manga_scrapped.dart';
 /// Build it from the JSON a source script returns with
 /// `SearchResultScrapped.fromJson(map)`; [items] is required (may be empty),
 /// [hasNextPage] is null when the source does not know. Unknown keys are
-/// ignored; a wrong type throws a [FormatException] naming the field.
+/// ignored; missing [items] or a wrong type throws a [FormatException] naming
+/// the field.
 class SearchResultScrapped extends Equatable {
   final List<MangaScrapped> items;
   final bool? hasNextPage;
@@ -17,8 +18,12 @@ class SearchResultScrapped extends Equatable {
 
   factory SearchResultScrapped.fromJson(Map<String, dynamic> json) {
     final items = optionalObjectList(json, 'items');
+    // Without this check a script with a mistake looks like "no results".
+    if (items == null) {
+      throw const FormatException('Field "items" is required');
+    }
     return SearchResultScrapped(
-      items: [for (final item in items ?? []) MangaScrapped.fromJson(item)],
+      items: [for (final item in items) MangaScrapped.fromJson(item)],
       hasNextPage: optionalBool(json, 'hasNextPage'),
     );
   }

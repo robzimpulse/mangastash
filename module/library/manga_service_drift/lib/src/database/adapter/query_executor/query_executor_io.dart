@@ -107,11 +107,15 @@ Future<void> _deleteIfPossible(File file) async {
 /// Opens the native database [name] on first use.
 ///
 /// When [ioOptions] names a directory, an interrupted restore is recovered
-/// first and [restoredDb], if given, then replaces the database file.
+/// first. The bytes of [restoredDb], if any, then replace the database file,
+/// and [onRestored] is called after that. [restoredDb] is read at the open, not
+/// before, so a restore that failed or was not reached stays pending for the
+/// next open (#376).
 QueryExecutor queryExecutor({
   required String name,
   required DriftNativeOptions ioOptions,
-  Uint8List? restoredDb,
+  Uint8List? Function()? restoredDb,
+  void Function()? onRestored,
 }) {
   return LazyDatabase(() async {
     // drift_flutter types the resolver as Future<Object> so the file also
@@ -123,12 +127,14 @@ QueryExecutor queryExecutor({
         directoryPath: directory.path,
         name: name,
       );
-      if (restoredDb != null) {
+      final data = restoredDb?.call();
+      if (data != null) {
         await seedRestoredDatabase(
-          data: restoredDb,
+          data: data,
           directoryPath: directory.path,
           name: name,
         );
+        onRestored?.call();
       }
     }
     return driftDatabase(name: name, native: ioOptions);

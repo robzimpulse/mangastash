@@ -56,9 +56,15 @@ class LibraryDao extends DatabaseAccessor<AppDatabase> with _$LibraryDaoMixin {
   /// Read and total chapters of each library title, updated on every change.
   ///
   /// Languages and groups of one chapter number count once; a chapter without
-  /// a number counts on its own.
+  /// a number, or with a blank one (#376), counts on its own.
   Stream<List<ChapterCountModel>> get chapterCounts {
-    final key = coalesce([chapterTables.chapter, chapterTables.id]);
+    final key = coalesce([
+      FunctionCallExpression<String>('NULLIF', [
+        chapterTables.chapter.trim(),
+        const Constant(''),
+      ]),
+      chapterTables.id,
+    ]);
     final total = key.count(distinct: true);
     final read = key.count(
       distinct: true,

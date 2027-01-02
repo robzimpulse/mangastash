@@ -198,6 +198,50 @@ void main() {
     });
   });
 
+  group('requireTagFields (#375)', () {
+    test('an empty list passes', () {
+      expect(
+        <TagScrapped>[].requireTagFields(source: _source, url: _url),
+        isEmpty,
+      );
+    });
+
+    test('drops and logs entries without an id or a name', () {
+      final storage = analytics.Storage(
+        liveDataStorage: analytics.MemoryStorage(),
+      );
+      final logBox = MockLogBox();
+      when(() => logBox.storage).thenReturn(storage);
+
+      final result = const [
+        TagScrapped(id: 'action', name: 'Action'),
+        TagScrapped(name: 'No id'),
+        TagScrapped(id: ' ', name: 'Blank id'),
+        TagScrapped(id: 'no-name'),
+        TagScrapped(id: 'blank-name', name: ''),
+      ].requireTagFields(source: _source, url: _url, logBox: logBox);
+
+      expect(result, const [TagScrapped(id: 'action', name: 'Action')]);
+      verify(() => logBox.storage).called(1);
+    });
+
+    test('entries that are all unusable are a parse failure', () {
+      expect(
+        () => const [
+          TagScrapped(name: 'Action'),
+          TagScrapped(id: 'drama'),
+        ].requireTagFields(source: _source, url: _url),
+        throwsA(
+          isA<FailedParsingHtmlException>()
+              .having((e) => e.url, 'url', _url)
+              .having((e) => e.source, 'source', _source)
+              .having((e) => e.parser, 'parser', 'tags')
+              .having((e) => e.missingFields, 'missingFields', ['id', 'name']),
+        ),
+      );
+    });
+  });
+
   group('validateOrEvict', () {
     test('evicts runner cache and rethrows on EmptyChapterException (#247)',
         () async {

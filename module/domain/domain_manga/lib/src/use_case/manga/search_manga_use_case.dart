@@ -105,11 +105,18 @@ class SearchMangaUseCase with SyncMangasMixin {
     );
   }
 
+  /// Removes the cached pages of the search [parameter], on every page number,
+  /// so that the next [execute] asks the source again.
+  ///
+  /// For a scraped source it also removes the script results of these pages.
+  /// The result of the requested page is always removed: it can exist without
+  /// a cached page, for example when saving the page failed (#364).
   Future<void> clear({required SourceSearchMangaParameter parameter}) async {
     final data = await _searchMangaCacheManager.keys;
     final source = _registry.fromName(parameter.source);
 
     final List<Future<void>> promises = [];
+    final searches = {parameter.parameter};
 
     for (final value in data) {
       final key = SourceSearchMangaParameter.fromJsonString(
@@ -128,13 +135,16 @@ class SearchMangaUseCase with SyncMangasMixin {
       // cached files here, and they must not be orphaned (review on #194;
       // SearchChapterUseCase.clear is the sibling shape).
       promises.add(_searchMangaCacheManager.removeFile(value));
-      // Built-in sources have no scraping hooks (they throw
-      // UnimplementedError by design) and never cache script results, so
-      // only scraped sources resolve a URL to evict from the runner cache.
-      if (source != null && !source.builtIn) {
+      searches.add(key.parameter);
+    }
+    // Built-in sources have no scraping hooks (they throw
+    // UnimplementedError by design) and never cache script results, so
+    // only scraped sources resolve a URL to evict from the runner cache.
+    if (source != null && !source.builtIn) {
+      for (final search in searches) {
         // A failing searchUrl script must not break the refresh that
         // follows; the fetch reports that error itself.
-        promises.add(_evictSearch(source: source, parameter: key.parameter));
+        promises.add(_evictSearch(source: source, parameter: search));
       }
     }
     await Future.wait(promises);

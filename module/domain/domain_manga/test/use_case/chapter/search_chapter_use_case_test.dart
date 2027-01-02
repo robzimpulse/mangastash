@@ -490,6 +490,46 @@ void main() {
     verifyNever(() => cacheManager.removeFile(keyOf('m2')));
   });
 
+  test('clear removes every order and language of a manga (#364)', () async {
+    SourceSearchChapterParameter parameterOf(
+      OrderDirections direction, {
+      String mangaId = 'm1',
+      List<LanguageCodes>? languages,
+    }) {
+      return SourceSearchChapterParameter(
+        source: 'Manga Katana',
+        parameter: SearchChapterParameter(
+          page: 1,
+          limit: 20,
+          orders: {ChapterOrders.chapter: direction},
+          translatedLanguage: languages,
+        ),
+        mangaId: mangaId,
+      );
+    }
+
+    const ascending = OrderDirections.ascending;
+    const descending = OrderDirections.descending;
+    final left = {
+      parameterOf(ascending).toJsonString(),
+      parameterOf(descending).toJsonString(),
+      parameterOf(
+        descending,
+        languages: [LanguageCodes.english],
+      ).toJsonString(),
+      parameterOf(ascending, mangaId: 'm2').toJsonString(),
+    };
+    expect(left, hasLength(4));
+    when(() => cacheManager.keys).thenAnswer((_) async => {...left});
+    when(() => cacheManager.removeFile(any())).thenAnswer((i) async {
+      left.remove(i.positionalArguments.single);
+    });
+
+    await useCase.clear(parameter: parameterOf(ascending));
+
+    expect(left, {parameterOf(ascending, mangaId: 'm2').toJsonString()});
+  });
+
   test('a failed database read returns Error (#267)', () async {
     when(
       () => mangaDao.search(ids: any(named: 'ids')),

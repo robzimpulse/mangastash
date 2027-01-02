@@ -1,12 +1,13 @@
 // Domain validators for scraped results (issue #114): use cases run them
 // between the source call and the DB sync/cache write, failing with a
 // FailedParsingHtmlException that names the source, the script function that
-// produced the data (`parser`: 'search', 'manga', 'chapters' or 'images' —
-// issue #115) and the missing fields.
+// produced the data (`parser`: 'search', 'manga', 'chapters', 'images' or
+// 'tags' — issue #115) and the missing fields.
 //
 // Usage: `cards.requireCardFields(source: s.name, url: url, logBox: log)`,
 // `detail.requireDetailFields(...)`, `rows.requireChapterFields(...)`,
-// `requireChapterImages(images, source: s.name, url: url)`; wrap them in
+// `requireChapterImages(images, source: s.name, url: url)`,
+// `tags.requireTagFields(...)`; wrap them in
 // `validateOrEvict(runner, url: url, validate: ...)` so a failure also drops
 // the runner's cached script result.
 import 'package:core_analytics/core_analytics.dart';
@@ -114,6 +115,41 @@ extension ChapterScrappedRowsValidation on List<ChapterScrapped> {
       parser: 'chapters',
       missingFields: const ['chapter rows'],
     );
+  }
+}
+
+extension TagScrappedListValidation on List<TagScrapped> {
+  /// Keeps only genres with a usable [TagScrapped.id] (the filter value) and
+  /// [TagScrapped.name] (its label); dropped ones are logged via [logBox].
+  ///
+  /// An empty list passes through: a source without a genre list returns it.
+  /// A non-empty list without one usable genre is a broken extraction and
+  /// throws [FailedParsingHtmlException] (issue #375).
+  List<TagScrapped> requireTagFields({
+    required String source,
+    required String url,
+    LogBox? logBox,
+  }) {
+    final valid =
+        where((tag) => _filled(tag.id) && _filled(tag.name)).toList();
+
+    if (isEmpty) return valid;
+    if (valid.isEmpty) {
+      throw FailedParsingHtmlException(
+        url,
+        source: source,
+        parser: 'tags',
+        missingFields: const ['id', 'name'],
+      );
+    }
+    if (valid.length != length) {
+      logBox?.log(
+        'Dropped ${length - valid.length} tags missing required fields',
+        extra: {'source': source, 'url': url},
+        name: 'ScrappedValidation',
+      );
+    }
+    return valid;
   }
 }
 

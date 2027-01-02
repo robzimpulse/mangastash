@@ -82,7 +82,8 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
   /// Inserts or updates [values], and returns one row for each entry.
   ///
   /// An entry matches a row of the same source by tag id, then by name. A
-  /// matched row keeps its id, and is not written when nothing changes.
+  /// matched row keeps its id, and is not written when nothing changes. Two
+  /// matched rows become one, see [_merge].
   Future<List<TagDrift>> adds({required List<TagTablesCompanion> values}) {
     return transaction(() async {
       final stored = await search(
@@ -93,17 +94,36 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
 
       final data = <TagDrift>[];
 
-      for (final entry in values) {
+      for (final (index, entry) in values.indexed) {
         final byTagId = entry.tagId.valueOrNull?.let(
           (id) => tags.values.firstWhereOrNull(
             (e) => e.tagId == id && e.source == entry.source.valueOrNull,
           ),
         );
-        final byName = entry.name.valueOrNull?.let(
+        var byName = entry.name.valueOrNull?.let(
           (name) => tags.values.firstWhereOrNull(
             (e) => e.name == name && e.source == entry.source.valueOrNull,
           ),
         );
+
+        if (byName != null && byName.id != byTagId?.id) {
+          if (_isRenamed(byName, values.skip(index + 1))) {
+            // Another genre, which gets its new name later in this list: free
+            // the name until then.
+            final parked = byName.copyWith(
+              name: '${byName.name} #${byName.id}',
+            );
+            await update(tagTables).replace(parked);
+            tags[parked.id] = parked;
+            byName = null;
+          } else if (byTagId != null) {
+            // The source renamed the genre to a name that another row has:
+            // both rows are this genre, and two rows cannot have the same
+            // name (#363).
+            await _merge(from: byName.id, into: byTagId.id);
+            tags.remove(byName.id);
+          }
+        }
 
         final tag = (byTagId ?? byName);
 
@@ -142,6 +162,32 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
 
       return data;
     });
+  }
+
+  /// Whether [entries] give the genre of [tag] another name.
+  bool _isRenamed(TagDrift tag, Iterable<TagTablesCompanion> entries) {
+    return tag.tagId != null &&
+        entries.any(
+          (e) =>
+              e.tagId.valueOrNull == tag.tagId &&
+              e.source.valueOrNull == tag.source &&
+              (e.name.valueOrNull ?? tag.name) != tag.name,
+        );
+  }
+
+  /// Moves the manga links of the tag [from] to the tag [into] and deletes
+  /// [from].
+  ///
+  /// A moved link keeps its row, so the genres of a manga keep their order. A
+  /// link that [into] already has is skipped and goes with [from] (cascade).
+  Future<void> _merge({required int from, required int into}) async {
+    await customUpdate(
+      'UPDATE OR IGNORE relationship_tables SET tag_id = ? WHERE tag_id = ?',
+      variables: [Variable(into), Variable(from)],
+      updates: {relationshipTables},
+      updateKind: UpdateKind.update,
+    );
+    await (delete(tagTables)..where((f) => f.id.equals(from))).go();
   }
 
   Future<List<TagDrift>> reattach({

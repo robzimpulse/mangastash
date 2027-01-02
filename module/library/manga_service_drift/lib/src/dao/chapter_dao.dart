@@ -412,8 +412,9 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
   /// if the open chapter has a group, chapters without one rank after all
   /// named groups. The number is the chapter text as SQLite casts it to a
   /// number (`10v2` is 10). An open chapter without a number counts as 0, but
-  /// the result never holds a chapter without a number. A chapter without a
-  /// manga has no neighbour.
+  /// the result never holds a chapter without a number: its text must start
+  /// with a digit, because SQLite casts '' and 'Prologue' to 0 too (#362). A
+  /// chapter that is not stored or has no manga has no neighbour.
   /// Usage: `await getNeighbourChapters(chapterId: id, count: 1)`.
   Future<List<ChapterModel>> getNeighbourChapters({
     required String chapterId,
@@ -421,10 +422,15 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
     NextChapterDirection direction = NextChapterDirection.next,
   }) async {
     final number = chapterTables.chapter.cast<double>();
+    final hasNumber = chapterTables.chapter
+        .trim()
+        .substr(1, 1)
+        .isBetweenValues('0', '9');
     // SQL reads the number of the open chapter too, so both sides agree.
     final a = select(chapterTables).addColumns([number])
       ..where(chapterTables.id.equals(chapterId));
-    final open = await a.getSingle();
+    final open = await a.getSingleOrNull();
+    if (open == null) return [];
     final current = open.readTable(chapterTables);
     final value = open.read(number) ?? 0;
     final mId = current.mangaId;
@@ -442,6 +448,7 @@ class ChapterDao extends DatabaseAccessor<AppDatabase> with _$ChapterDaoMixin {
               chapterTables.translatedLanguage.equalsNullable(
                 current.translatedLanguage,
               ) &
+              hasNumber &
               (isNext
                   ? number.isBiggerThanValue(from)
                   : number.isSmallerThanValue(from)),

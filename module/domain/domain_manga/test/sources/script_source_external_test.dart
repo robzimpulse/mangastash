@@ -184,6 +184,22 @@ void main() {
       },
     );
 
+    test('a result without items is not an empty search (#375)', () async {
+      stubPage('search', {'results': <Object>[]});
+
+      await expectLater(
+        source.search(url: 'https://p'),
+        throwsA(
+          isA<SourceScriptException>().having(
+            (e) => e.message,
+            'message',
+            'Invalid result: Field "items" is required',
+          ),
+        ),
+      );
+      verify(() => runner.evict(url: 'https://p')).called(1);
+    });
+
     test('a non-object result throws Invalid result', () {
       stubPage('search', ['not', 'a', 'map']);
 
