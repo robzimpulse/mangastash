@@ -4,7 +4,7 @@
 //   "name": "Manga Katana",
 //   "baseUrl": "https://mangakatana.com",
 //   "iconUrl": "https://mangakatana.com/favicon.ico",
-//   "version": 4,
+//   "version": 5,
 //   "contract": 1,
 //   "hosts": ["mangakatana.com", "mkcdn.mangakatana.com"],
 //   "timeouts": { "images": 30000 },
@@ -93,7 +93,7 @@ const source = {
   },
 
   // Both card templates (`.d-cell` and `.media`) share the shape
-  // div.item[data-id] -> h3.title a + img + optional div.status.ongoing. Scope
+  // div.item[data-id] -> h3.title a + img + optional div.status. Scope
   // to #book_list: on the homepage the #hot_book sidebar repeats its own
   // .item cards on every page. data-genre is deliberately ignored (see header).
   // A title search with one match redirects to the series page: it is returned
@@ -120,7 +120,7 @@ const source = {
         title: link.textContent.trim(),
         coverUrl: ctx.absUrl(source.firstFilled(img)),
         webUrl: ctx.absUrl(link.getAttribute('href')),
-        status: item.querySelector('div.status.ongoing')?.textContent.trim() ?? null,
+        status: item.querySelector('div.status')?.textContent.trim() ?? null,
       });
     }
     // Browse and search both render a ul.uk-pagination whose final entry is an
