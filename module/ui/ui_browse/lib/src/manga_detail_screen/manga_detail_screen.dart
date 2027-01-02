@@ -681,6 +681,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               prev.filtered != curr.filtered,
               prev.totalChapter != curr.totalChapter,
               prev.hasNextPageChapter != curr.hasNextPageChapter,
+              prev.showsStoredChapters != curr.showsStoredChapters,
               prev.prefetchedChapterIds != curr.prefetchedChapterIds,
               prev.downloadingChapterIds != curr.downloadingChapterIds,
               prev.downloadedChapters != curr.downloadedChapters,
@@ -703,6 +704,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
             // source does not matter for them (#329).
             final showsDownloads = state.showsDownloads;
             final downloadedChapterIds = state.downloadedChapterIds;
+            // The source could not be reached: the list is the stored one, and
+            // Retry loads it from the source again (#385).
+            final showsStored = state.showsStoredChapters && !showsDownloads;
             return ListWidget(
               itemBuilder: (context, data) {
                 return ChapterTileWidget.chapter(
@@ -724,14 +728,21 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               },
               pageStorageKey: PageStorageKey('chapter-list-${state.mangaId}'),
               absorber: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-              header: movedHost == null
-                  ? null
-                  : SourceMovedBannerWidget(
+              header: movedHost != null
+                  ? SourceMovedBannerWidget(
                       sourceName: state.source?.name ?? '',
                       host: movedHost,
-                    ),
+                    )
+                  : showsStored
+                  ? StoredChaptersBannerWidget(
+                      sourceName: state.source?.name ?? '',
+                      onRetry: () => _cubit(context)?.initChapter(),
+                    )
+                  : null,
               onLoadNextPage: showsDownloads
                   ? null
+                  : showsStored
+                  ? () => _cubit(context)?.initChapter()
                   : () => _cubit(context)?.nextChapter(),
               onRefresh: () async {
                 await _cubit(context)?.initChapter(refresh: true);
@@ -750,7 +761,8 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
               isLoading: showsDownloads
                   ? state.downloadedChapters == null
                   : state.isLoadingChapters || state.isLoadingManga,
-              hasNext: !showsDownloads && state.hasNextPageChapter,
+              hasNext:
+                  !showsDownloads && (state.hasNextPageChapter || showsStored),
               data: state.filtered,
               total: showsDownloads
                   ? downloadedChapterIds.length

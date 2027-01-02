@@ -391,6 +391,105 @@ void main() {
     });
   });
 
+  group('stored chapters without a connection (#385)', () {
+    late MockSearchChapterUseCase searchChapterUseCase;
+
+    MangaDetailScreenState offline({
+      bool showsStoredChapters = true,
+      bool isFiltered = false,
+      String webUrl = 'https://mangadex.org/title/m-1',
+    }) {
+      return MangaDetailScreenState(
+        mangaId: 'm-1',
+        manga: manga.copyWith(webUrl: webUrl),
+        source: MangaDexSourceExternal(),
+        config: ChapterConfig(downloaded: isFiltered, unread: false),
+        chapters: chapters,
+        totalChapter: 2,
+        downloadedChapters: const [Chapter(id: 'c-1', chapter: '1')],
+        errorChapters: Exception('no network'),
+        showsStoredChapters: showsStoredChapters,
+      );
+    }
+
+    setUp(() {
+      searchChapterUseCase = MockSearchChapterUseCase();
+      when(
+        () => searchChapterUseCase.execute(
+          parameter: any(named: 'parameter'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async {
+        return Success(
+          Pagination(data: chapters, total: 2, hasNextPage: false),
+        );
+      });
+    });
+
+    testWidgets('the chapters show under a banner that asks again', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: offline(),
+        searchChapterUseCase: searchChapterUseCase,
+      );
+      await pumpScreen(tester);
+
+      // Inside the list: see the banner of a moved source (#206).
+      final banner = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(StoredChaptersBannerWidget),
+      );
+      expect(banner, findsOneWidget);
+      expect(find.text('2 Chapters'), findsOneWidget);
+      expect(find.text('Chapter 1'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(of: banner, matching: find.text('Retry')),
+      );
+      await pumpFrames(tester);
+
+      expect(find.byType(StoredChaptersBannerWidget), findsNothing);
+      expect(find.textContaining('no network'), findsNothing);
+      expect(find.text('Chapter 1'), findsOneWidget);
+    });
+
+    testWidgets('the error at the end of the list asks again too', (
+      tester,
+    ) async {
+      cubit = buildCubit(
+        initialState: offline(),
+        searchChapterUseCase: searchChapterUseCase,
+      );
+      await pumpScreen(tester);
+
+      final retry = find.descendant(
+        of: find.byType(ErrorActionsWidget),
+        matching: find.text('Retry'),
+      );
+      await tester.ensureVisible(retry);
+      await pumpFrames(tester);
+      await tester.tap(retry);
+      await pumpFrames(tester);
+
+      expect(find.byType(StoredChaptersBannerWidget), findsNothing);
+      expect(find.byType(ErrorActionsWidget), findsNothing);
+    });
+
+    for (final (name, state) in [
+      ('another error', offline(showsStoredChapters: false)),
+      ('the Downloaded filter', offline(isFiltered: true)),
+    ]) {
+      testWidgets('$name shows no banner', (tester) async {
+        cubit = buildCubit(initialState: state);
+        await pumpScreen(tester);
+
+        expect(find.byType(StoredChaptersBannerWidget), findsNothing);
+        expect(find.text('Chapter 1'), findsOneWidget);
+      });
+    }
+  });
+
   group('download menu (#119)', () {
     // Spec §4: "Chapter-list fetch fails -> abort + snackbar, enqueue
     // nothing". download() has no catch, so without a handler here the error
