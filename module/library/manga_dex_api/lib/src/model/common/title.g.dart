@@ -14,6 +14,7 @@ Title _$TitleFromJson(Map<String, dynamic> json) => Title(
   json['ja-ro'] as String?,
   json['ru'] as String?,
   json['zh-ro'] as String?,
+  _firstText(json, 'first') as String?,
 );
 
 Map<String, dynamic> _$TitleToJson(Title instance) => <String, dynamic>{
