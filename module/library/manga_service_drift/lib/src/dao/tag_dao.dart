@@ -105,6 +105,13 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
           ),
         );
 
+        // The source renamed the genre to a name that another row has: both
+        // rows are this genre, and two rows cannot have the same name (#363).
+        if (byTagId != null && byName != null && byTagId.id != byName.id) {
+          await _merge(from: byName.id, into: byTagId.id);
+          tags.remove(byName.id);
+        }
+
         final tag = (byTagId ?? byName);
 
         if (tag != null) {
@@ -142,6 +149,21 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
 
       return data;
     });
+  }
+
+  /// Moves the manga links of the tag [from] to the tag [into] and deletes
+  /// [from].
+  ///
+  /// A moved link keeps its row, so the genres of a manga keep their order. A
+  /// link that [into] already has is skipped and goes with [from] (cascade).
+  Future<void> _merge({required int from, required int into}) async {
+    await customUpdate(
+      'UPDATE OR IGNORE relationship_tables SET tag_id = ? WHERE tag_id = ?',
+      variables: [Variable(into), Variable(from)],
+      updates: {relationshipTables},
+      updateKind: UpdateKind.update,
+    );
+    await (delete(tagTables)..where((f) => f.id.equals(from))).go();
   }
 
   Future<List<TagDrift>> reattach({

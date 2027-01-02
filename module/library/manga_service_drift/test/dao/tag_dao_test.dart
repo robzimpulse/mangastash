@@ -250,6 +250,67 @@ void main() {
       });
     });
 
+    // A title page gives names only, so a source can have a row with the id and
+    // the old name, and a second row with the new name.
+    group('Renamed Genre (#363)', () {
+      late MangaDao mangaDao;
+
+      setUp(() => mangaDao = MangaDao(db));
+
+      Future<void> addManga(String id, List<String> genres) {
+        return mangaDao.adds(
+          values: {
+            MangaTablesCompanion(
+              id: Value(id),
+              title: Value(id),
+              webUrl: Value('https://s.com/$id'),
+              source: const Value('S'),
+            ): genres,
+          },
+        );
+      }
+
+      Future<List<String>> genresOf(String id) async {
+        final manga = (await mangaDao.search(ids: [id])).single;
+        return [...manga.tags.map((e) => e.name)];
+      }
+
+      test('a genre renamed to a stored name becomes one row', () async {
+        await addManga('both', ['Action', 'Sci-fi', 'Drama', 'Sci fi']);
+        await addManga('old', ['Action', 'Sci fi', 'Drama']);
+        await addManga('name', ['Action', 'Sci-fi', 'Drama']);
+        final other = await dao.adds(
+          values: const [
+            TagTablesCompanion(name: Value('Sci-fi'), source: Value('T')),
+          ],
+        );
+        const genre = TagTablesCompanion(
+          tagId: Value('sci-fi'),
+          name: Value('Sci fi'),
+          source: Value('S'),
+        );
+        final stored = await dao.adds(values: const [genre]);
+
+        final renamed = await dao.adds(
+          values: [genre.copyWith(name: const Value('Sci-fi'))],
+        );
+
+        expect(renamed.single.id, stored.single.id);
+        final rows = await dao.search(names: ['Sci-fi', 'Sci fi']);
+        expect(
+          rows.map((e) => (e.id, e.tagId, e.name, e.source)),
+          unorderedEquals([
+            (stored.single.id, 'sci-fi', 'Sci-fi', 'S'),
+            (other.single.id, null, 'Sci-fi', 'T'),
+          ]),
+        );
+        // The order of the links is the order of the genres (#327).
+        expect(await genresOf('both'), ['Action', 'Drama', 'Sci-fi']);
+        expect(await genresOf('old'), ['Action', 'Sci-fi', 'Drama']);
+        expect(await genresOf('name'), ['Action', 'Sci-fi', 'Drama']);
+      });
+    });
+
     group('Unchanged Tag (#262)', () {
       for (final source in ['Asura Scans', null]) {
         test('an unchanged tag is not written, source $source', () async {
