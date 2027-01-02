@@ -517,3 +517,8 @@ The project follows a **Modular Clean Architecture** pattern with a sharded dire
   - **Location**: `module/ui/ui_more/test/src/appearance_screen/appearance_screen_test.dart`
   - **Context**: on a day where day and month are equal (1 January, 2 February, …), `dd/MM/yyyy` and `MM/dd/yyyy` give the same text, so `find.text(...).last` tapped the wrong date format. CI uses UTC, so it can be red while the same test passes on a computer in another time zone.
   - **Troubleshooting**: find a `DropdownMenuItem` by its `value`, not by its text. To repeat a failure that depends on the date, run the test with `TZ=UTC`.
+
+- **SQLite Casts Any Text to a Number, and Two Rows Can Be One Genre (#362, #363, #376)**
+  - **Location**: `module/library/manga_service_drift/lib/src/dao/{chapter,library,tag}_dao.dart`
+  - **Context**: `CAST('' AS REAL)` and `CAST('Prologue' AS REAL)` are 0, not null, so such chapters came before chapter 1. `COALESCE(chapter, id)` also keeps `''`, so all blank chapters counted as one. A source can have two rows for one genre: one with the id and the old name (genre list), and one with the new name only (title page). `TagDao.adds` merges them before it writes, because `(source, name)` is unique. But a row whose own id gets another name later in the same list is a different genre (two genres swap names): merging it mixes the genres of the stored titles.
+  - **Troubleshooting**: in a new query on `chapter_tables.chapter`, decide what a text without a number means, and test it with `''` and `'Prologue'`. To move links to another tag, update the rows of `relationship_tables`; do not delete and insert them, because their order is the order of the genres (#327).
