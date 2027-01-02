@@ -16,15 +16,29 @@ const List<String> _challengeTitles = [
   'ddos protection by',
 ];
 
+/// Stands for the page HTML when [cloudflareCheckProbe] found a check page.
+const String cloudflareCheckMarker = '/cdn-cgi/challenge-platform/';
+
 /// Markers that only occur on challenge pages, not on ordinary content that
 /// merely mentions Cloudflare.
 const List<String> _challengeHtmlMarkers = [
-  '/cdn-cgi/challenge-platform/',
+  cloudflareCheckMarker,
   'checking your browser before accessing',
   'cf-browser-verification',
   'cf_chl_opt',
   'ray id</', // challenge footer row; a plain link to cloudflare.com won't hit
 ];
+
+/// JavaScript that is true on a check page of Cloudflare, in any language: the
+/// page translates its title less than a second after it opens (#360).
+///
+/// It looks for the script that runs the check. Nothing else is reliable:
+/// normal pages load another script from `/cdn-cgi/challenge-platform/`, which
+/// also sets `_cf_chl_opt`, and the check page renames the fields of
+/// `_cf_chl_opt` when it starts.
+const String cloudflareCheckProbe =
+    "document.querySelector('script[src*=\"/cdn-cgi/challenge-platform/\"]"
+    "[src*=\"/orchestrate/\"]') !== null";
 
 /// Whether the loaded page [title]/[html] is a Cloudflare challenge or block
 /// page rather than real content.

@@ -16,6 +16,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:core_analytics/core_analytics.dart' as analytics;
+import 'package:core_network/src/exception/cloudflare_challenge_exception.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/script/source_script_exception.dart';
 import 'package:core_network/src/usecase/run_source_script_use_case.dart';
@@ -531,6 +532,54 @@ void main() {
       );
 
       expect(result.value, [1]);
+    });
+  });
+
+  group('runOnPage translated check page (issue #360)', () {
+    // Cloudflare shows the title of its check page in the language of the
+    // phone, so an English title is not enough to recognise it.
+    setUp(() {
+      when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
+      when(
+        () => cache.putFile(
+          any(),
+          any(),
+          fileExtension: any(named: 'fileExtension'),
+          maxAge: any(named: 'maxAge'),
+        ),
+      ).thenAnswer((_) async => MemoryCacheSystem().createFile('put.json'));
+      factory.reply =
+          () => (handler: 'sourceResult', payload: {'value': '[1]'});
+      factory.titles = ['Un instant…', 'Un instant…'];
+    });
+
+    Future<ScriptRunResult> run() => manager.runOnPage(
+      url: 'https://x/p',
+      code: 'const source = {};',
+      function: 'search',
+      baseUrl: 'https://x',
+    );
+
+    testInFakeTime('never runs the script on a check page', () async {
+      factory.checkPages = [true, true];
+
+      await expectLater(run(), throwsA(isA<CloudflareChallengeException>()));
+
+      expect(factory.calls, 2);
+      expect(factory.callIds, isEmpty);
+    });
+
+    testInFakeTime('runs the script when the retry gets the page', () async {
+      factory.checkPages = [true, false];
+
+      expect((await run()).value, [1]);
+      expect(factory.calls, 2);
+      expect(factory.callIds, hasLength(1));
+    });
+
+    testInFakeTime('runs the script on a page with such a title', () async {
+      expect((await run()).value, [1]);
+      expect(factory.calls, 1);
     });
   });
 

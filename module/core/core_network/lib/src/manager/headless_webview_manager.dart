@@ -567,9 +567,9 @@ class HeadlessWebviewManager
     final rendererLost = Completer<void>()..future.ignore();
     _loadWaiters.add(rendererLost);
     try {
-      // Same load stage and Cloudflare retry as page fetches; only the title
-      // decides whether the page is a challenge. A challenged page is
-      // disposed before the retry loads a fresh one.
+      // Same load stage and Cloudflare retry as page fetches; the title and
+      // [cloudflareCheckProbe] decide whether the page is a challenge. A
+      // challenged page is disposed before the retry loads a fresh one.
       await fetchWithCloudflareRetry(
         url: url,
         attemptCount: 2,
@@ -590,10 +590,14 @@ class HeadlessWebviewManager
               rendererLost: rendererLost,
             );
             webview = loaded;
-            final title = await loaded.webViewController?.getTitle().timeout(
+            final controller = loaded.webViewController;
+            final title = await controller?.getTitle().timeout(
               effectiveTimeout,
             );
-            return ('', title);
+            final isCheckPage = await controller
+                ?.evaluateJavascript(source: cloudflareCheckProbe)
+                .timeout(effectiveTimeout);
+            return (isCheckPage == true ? cloudflareCheckMarker : '', title);
           } on _RendererGoneException {
             throw SourceScriptException(
               function: function,
