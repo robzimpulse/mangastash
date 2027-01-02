@@ -10,6 +10,8 @@ import 'base/icon_with_text_widget.dart';
 import 'base/image_info_widget.dart';
 import 'date_display_scope.dart';
 
+/// A chapter in a list. With [onTapCover], the cover has its own tap, for
+/// example to open the title, and a placeholder stands in for a missing cover.
 class ChapterTileWidget extends StatelessWidget {
   const ChapterTileWidget({
     super.key,
@@ -28,6 +30,7 @@ class ChapterTileWidget extends StatelessWidget {
     this.mangaTitle,
     this.sourceIconUrl,
     this.coverUrl,
+    this.onTapCover,
   });
 
   factory ChapterTileWidget.chapter({
@@ -36,6 +39,7 @@ class ChapterTileWidget extends StatelessWidget {
     Key? key,
     VoidCallback? onTap,
     VoidCallback? onTapLongPress,
+    VoidCallback? onTapCover,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
     double opacity = 1,
     bool isPrefetching = false,
@@ -58,6 +62,7 @@ class ChapterTileWidget extends StatelessWidget {
       groups: chapter.scanlationGroup,
       onTap: onTap,
       onTapLongPress: onTapLongPress,
+      onTapCover: onTapCover,
       padding: padding,
       opacity: opacity,
       isPrefetching: isPrefetching,
@@ -69,6 +74,7 @@ class ChapterTileWidget extends StatelessWidget {
 
   final VoidCallback? onTap;
   final VoidCallback? onTapLongPress;
+  final VoidCallback? onTapCover;
   final EdgeInsetsGeometry padding;
   final String? title;
   final String? groups;
@@ -83,9 +89,43 @@ class ChapterTileWidget extends StatelessWidget {
   final String? coverUrl;
   final BaseCacheManager? cacheManager;
 
+  Widget _cover() {
+    final coverUrl = this.coverUrl;
+    final image =
+        coverUrl == null
+            ? const SizedBox(
+              width: 84,
+              height: 84,
+              child: Icon(Icons.broken_image_outlined),
+            )
+            : CachedNetworkImage(
+              fit: BoxFit.cover,
+              cacheManager: cacheManager,
+              imageUrl: coverUrl,
+              width: 84,
+              errorWidget: (context, url, error) {
+                return const Center(child: Icon(Icons.error));
+              },
+              progressIndicatorBuilder: (context, url, progress) {
+                return Center(
+                  child: CircularProgressIndicator(value: progress.progress),
+                );
+              },
+            );
+    if (onTapCover == null) return image;
+    return Semantics(
+      button: true,
+      label: 'Open ${mangaTitle ?? 'title'}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTapCover,
+        child: image,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final coverUrl = this.coverUrl;
     final mangaTitle = this.mangaTitle;
     final sourceIconUrl = this.sourceIconUrl;
     final uploadedAt = this.uploadedAt;
@@ -105,23 +145,8 @@ class ChapterTileWidget extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (coverUrl != null) ...[
-                  CachedNetworkImage(
-                    fit: BoxFit.cover,
-                    cacheManager: cacheManager,
-                    imageUrl: coverUrl,
-                    width: 84,
-                    errorWidget: (context, url, error) {
-                      return const Center(child: Icon(Icons.error));
-                    },
-                    progressIndicatorBuilder: (context, url, progress) {
-                      return Center(
-                        child: CircularProgressIndicator(
-                          value: progress.progress,
-                        ),
-                      );
-                    },
-                  ),
+                if (coverUrl != null || onTapCover != null) ...[
+                  _cover(),
                   SizedBox(width: 8),
                 ],
                 Expanded(
