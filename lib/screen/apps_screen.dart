@@ -92,6 +92,8 @@ class _AppsScreenState extends State<AppsScreen> {
   Widget build(BuildContext context) {
     return StreamBuilder<ThemeData>(
       stream: _listenThemeUseCase.themeDataStream,
+      // Else the first picture is light, also in dark mode (#374).
+      initialData: _listenThemeUseCase.themeDataStream.value,
       builder: (context, snapshot) {
         final isDarkMode = snapshot.data?.brightness == Brightness.dark;
         return MaterialApp.router(
