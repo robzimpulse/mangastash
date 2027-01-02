@@ -528,3 +528,23 @@ The project follows a **Modular Clean Architecture** pattern with a sharded dire
   - **Context**: the check page opens with the title `Just a moment...` and changes it to the language of the phone in less than a second (`Un instant…`). Measured in headless Chrome on 2027-01-02: `window._cf_chl_opt` is no good sign either, because the page renames all its fields when it starts, and the background script of normal pages (`/cdn-cgi/challenge-platform/scripts/jsd/main.js`) sets the same name, today inside a small frame. The text `/cdn-cgi/challenge-platform/` is in normal pages of Asura Scans, Weeb Central and Manhua Plus. Only the script `/cdn-cgi/challenge-platform/…/orchestrate/…` is there from the first moment to the end, and only on the check page.
   - **Pitfall — a question to a loaded page needs a short limit of its own**: on Android a page can block its renderer before the script starts. Only the timeout of the script call frees the renderer, so the question must not use up that time: `_isCheckPage` gives up after 3 s, and the script then runs and times out.
   - **Troubleshooting**: check a new sign over time, not once: read it every 100 ms for some seconds, on a real check page (a search on Toonily) in two languages and on the pages of all sources.
+
+- **The App Lock Asks Only After `start()`; "Yes" in the Exit Question Keeps the Process on Android (#366, #367)**
+  - **Location**: `module/core/core_environment/lib/src/manager/app_lock_manager.dart` (`start`, `dispose`), `lib/screen/{app_lock_gate,main_screen}.dart`
+  - **Context**: the manager used to ask in its constructor, so the question opened above the splash screen, and after a failed start it hid the error and its Retry button. Now only `AppLockGate` starts the questions. `exit(0)` was replaced by `SystemNavigator.pop()`: Android closes the page but keeps the process and its isolates, so the next start runs in the same process. This is safe for a restore, because the shared database isolate of drift ends when its last client isolate ends (3 ms in a test). Checked on an Android 15 emulator: close, open again, restore, close, open again, all in one process.
+  - **Troubleshooting**: a new page that can show before or instead of the router (splash, start error) gets no lock question, and must not show private data. Do not add a global or an isolate that expects a new process after "Yes". `stopAuthentication()` closes an open question on Android only; on an iPhone it always gives false.
+
+- **A Value Read in `createRoute` Is Frozen for the Life of the Route (#374)**
+  - **Location**: `module/core/core_route/lib/src/base/bottom_sheet_route.dart`
+  - **Context**: the sheet computed its `maxHeight` from `MediaQuery` in `createRoute`, which runs once. Opened in landscape and turned to portrait, it kept the landscape height. Flutter gives a sheet without `constraints` at most 640 of width, so `constraints` is set but empty, and `useSafeArea` keeps the sheet below the status bar.
+  - **Troubleshooting**: read sizes in the `builder`, or let the route do it. Test both directions of a rotation: portrait to landscape looked right, because the window itself limits the height.
+
+- **Crashlytics Keeps a Key Until It Is Set Again (#380)**
+  - **Location**: `module/core/core_analytics/lib/src/reporter/log_box_bridge.dart` (`_applyExtraKeys`)
+  - **Context**: an error without `extra` was reported with the `source` and `mangaId` of an earlier error, and so was a fatal one. Each report now sets all keys, and an absent one is empty. `markFatal` empties them before `reportFatal`.
+  - **Troubleshooting**: add a new context key to `_extraContextKeys` only, and never set it with `setKey` in another place. Do not trust `source`, `mangaId` and `chapterId` of reports up to v0.3.19.
+
+- **Tests of the Root App: Services Are Not Ready in `onSetupTest`, and a Cascade Hides a Missing `await` (#374, #390)**
+  - **Location**: `test/extension/patrol_tester_extension.dart`, `module/library/manga_service_drift/test/dao/manga_dao_test.dart`
+  - **Context**: `onSetupTest` runs before `locator.allReady()`, so `ThemeManager` and the other async services throw "not ready yet"; store the setting in `SharedPreferencesAsync` there. `testScreen` shows the app for some time before `onRunTest`: to check the first picture, pump a new `AppsScreen` with a `UniqueKey`. Separately, `file..writeAsBytes(...)` returns the file, not the future, so nothing waits for the write, and no lint reports it: the test failed only sometimes, in CI.
+  - **Troubleshooting**: read the first error of a red test before you write the fix: the theme test was first red for the wrong reason. In a cascade use `writeAsBytesSync`.
