@@ -148,6 +148,11 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
     );
   }
 
+  /// Removes every cached chapter list of the manga of [parameter], so that
+  /// the next [execute] asks the source again.
+  ///
+  /// The order, the language and the page do not matter: an old list in
+  /// another order came back when the user changed the order (#364).
   Future<void> clear({required SourceSearchChapterParameter parameter}) async {
     final raw = await _mangaDao.search(ids: [parameter.mangaId]);
     final result = Manga.fromDatabase(raw.firstOrNull);
@@ -161,12 +166,6 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
       if (key == null) continue;
       if (key.source != parameter.source) continue;
       if (key.mangaId != parameter.mangaId) continue;
-      final paramIgnorePagination = parameter.parameter.copyWith(
-        limit: key.parameter.limit,
-        offset: key.parameter.offset,
-        page: key.parameter.page,
-      );
-      if (paramIgnorePagination != key.parameter) continue;
       promises.add(_searchChapterCacheManager.removeFile(value));
     }
     if (url != null) {
