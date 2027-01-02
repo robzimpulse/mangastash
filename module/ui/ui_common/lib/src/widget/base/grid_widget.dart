@@ -11,6 +11,9 @@
 // the items do not fill the window (issue #320, `NextPageNotificationWidget`).
 // Neither happens while an error shows.
 //
+// The columns follow the width of the grid, so a menu next to it gives fewer
+// ones, and a large text gives wider items (issue #396).
+//
 // Usage: `GridWidget<T>(itemBuilder: ..., data: ..., error: ...,
 // onTapRecrawl: ..., onTapFixSource: ...)`.
 import 'package:core_network/core_network.dart';
@@ -19,7 +22,6 @@ import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 
 import '../../util/fix_source_target.dart';
-import '../../util/window_size.dart';
 import 'absorber_offset_mixin.dart';
 import 'error_actions_widget.dart';
 import 'next_page_notification_widget.dart';
@@ -67,6 +69,10 @@ class GridWidget<T> extends StatefulWidget {
   /// Shown when there are no items and no error.
   final String emptyText;
 
+  /// The text size up to which the items grow. The text of an item must not grow
+  /// more, or its words do not fit: `textScaler.clamp(maxScaleFactor: ...)`.
+  static const maxTextScale = 1.6;
+
   @override
   State<GridWidget<T>> createState() => _GridWidgetState<T>();
 }
@@ -76,13 +82,23 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
   @override
   SliverOverlapAbsorberHandle? get absorber => widget.absorber;
 
-  int _crossAxisCount(BuildContext context) {
-    return switch (WindowSize.of(context)) {
-      WindowSize.phone => 3,
-      WindowSize.tablet => 5,
-      WindowSize.desktop => 8,
-      WindowSize.large => 12,
-    };
+  /// An item is at most 145 wide, times the text size. With 140, a grid of 800
+  /// gets a sixth column.
+  SliverGridDelegate _gridDelegate(BuildContext context) {
+    // Android makes a large font size grow less than a small one, so this asks
+    // for the size of a name and not for the width.
+    const fontSize = 14.0;
+    final textScale =
+        MediaQuery.textScalerOf(context)
+            .clamp(minScaleFactor: 1, maxScaleFactor: GridWidget.maxTextScale)
+            .scale(fontSize) /
+        fontSize;
+    return SliverGridDelegateWithMaxCrossAxisExtent(
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      maxCrossAxisExtent: 145 * textScale,
+      childAspectRatio: 100 / 140,
+    );
   }
 
   @override
@@ -105,12 +121,7 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
             children: [
               if (widget.isLoading)
                 SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    crossAxisCount: _crossAxisCount(context),
-                    childAspectRatio: 100 / 140,
-                  ),
+                  gridDelegate: _gridDelegate(context),
                   itemCount: 20,
                   itemBuilder: (context, index) {
                     return LayoutBuilder(
@@ -172,12 +183,7 @@ class _GridWidgetState<T> extends State<GridWidget<T>>
                 )
               else ...[
                 SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    crossAxisCount: _crossAxisCount(context),
-                    childAspectRatio: 100 / 140,
-                  ),
+                  gridDelegate: _gridDelegate(context),
                   itemCount: widget.data.length,
                   itemBuilder: (context, index) {
                     final value = widget.data.elementAtOrNull(index);

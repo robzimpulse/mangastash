@@ -3,6 +3,7 @@
 // serves shows the `source-moved-badge` icon; current-host and MangaDex
 // manga show none. Sources resolve through the static facade, so each test
 // binds a registry double first (same pattern as ui_browse's bindSources).
+// Names and labels stay readable with a large text (issue #396).
 //
 // Usage: run with `fvm flutter test test/src/widget/manga_item_widget_test.dart`
 // from module/ui/ui_common.
@@ -10,6 +11,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:ui_common/ui_common.dart';
@@ -113,14 +115,22 @@ void main() {
     ).thenAnswer((_) => Future.error(Exception('no cache in widget tests')));
   });
 
-  Future<void> pumpItem(WidgetTester tester, {required Manga manga}) async {
+  Future<void> pumpItem(
+    WidgetTester tester, {
+    required Manga manga,
+    bool isOnLibrary = false,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
             width: 200,
             height: 300,
-            child: MangaItemWidget(manga: manga, cacheManager: cacheManager),
+            child: MangaItemWidget(
+              manga: manga,
+              cacheManager: cacheManager,
+              isOnLibrary: isOnLibrary,
+            ),
           ),
         ),
       ),
@@ -177,5 +187,59 @@ void main() {
     );
 
     expect(find.byKey(const Key('source-moved-badge')), findsNothing);
+  });
+
+  testWidgets('a cut name ends with three dots (#396)', (tester) async {
+    const title = 'A very long name that does not fit in two lines of a card';
+    await pumpItem(tester, manga: const Manga(id: 'm-1', title: title));
+
+    final name = tester.renderObject<RenderParagraph>(find.text(title));
+    expect(name.didExceedMaxLines, true);
+    expect(name.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('the text grows up to 1.6 times (#396)', (tester) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    for (final (scale, expected) in [(1.0, 1.0), (1.35, 1.35), (3.12, 1.6)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await pumpItem(
+        tester,
+        manga: const Manga(id: 'm-1', title: 'T'),
+        isOnLibrary: true,
+      );
+
+      for (final text in ['T', 'In Library']) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+        expect(
+          paragraph.textScaler.scale(10),
+          moreOrLessEquals(expected * 10),
+          reason: '$text at $scale',
+        );
+      }
+    }
+  });
+
+  testWidgets('the labels do not overlap with a large text (#396)', (
+    tester,
+  ) async {
+    bindSources([FakeScrapedSourceExternal(name: 'Scraped Example')]);
+    tester.platformDispatcher.textScaleFactorTestValue = 3.12;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pumpItem(
+      tester,
+      manga: const Manga(
+        id: 'm-1',
+        source: 'Scraped Example',
+        title: 'T',
+        webUrl: 'https://old.example/t',
+      ),
+      isOnLibrary: true,
+    );
+
+    final label = tester.getRect(find.text('In Library'));
+    final badge = tester.getRect(find.byKey(const Key('source-moved-badge')));
+    expect(badge.top, greaterThan(label.bottom));
   });
 }

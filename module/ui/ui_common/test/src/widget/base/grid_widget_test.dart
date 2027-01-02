@@ -2,10 +2,12 @@
 // items and shows an error row under them; an error without items replaces the
 // list as before. A window that the items do not fill loads the next pages
 // without a gesture (issue #320). The first picture has the columns of the
-// window (issue #391).
+// window (issue #391). The columns follow the width of the grid and the text
+// size (issue #396).
 //
 // Run with: fvm flutter test test/src/widget/base/grid_widget_test.dart
 import 'package:core_network/core_network.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_common/ui_common.dart';
 
@@ -20,6 +22,17 @@ Widget _paged(PagedHostState host) {
     error: host.error,
     onLoadNextPage: host.next,
   );
+}
+
+/// Doubles a small font size and leaves a large one, as Android 14 does.
+class _AndroidTextScaler extends TextScaler {
+  const _AndroidTextScaler();
+
+  @override
+  double scale(double fontSize) => fontSize < 30 ? fontSize * 2 : fontSize;
+
+  @override
+  double get textScaleFactor => 2;
 }
 
 void main() {
@@ -85,6 +98,91 @@ void main() {
       expect(tester.getTopLeft(find.text('${columns - 1}')).dy, top);
       expect(tester.getTopLeft(find.text('$columns')).dy, greaterThan(top));
     }
+  });
+
+  testWidgets('the columns follow the free width and the text size (#396)', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    for (final isLoading in [false, true]) {
+      for (final (width, side, scale, columns) in [
+        // An iPhone: normal, smaller, larger and the largest text.
+        (402.0, 0.0, 1.0, 3),
+        (402.0, 0.0, 0.82, 3),
+        (402.0, 0.0, 1.35, 2),
+        (402.0, 0.0, 3.12, 2),
+        // In landscape, the menu and the safe areas take 205 points.
+        (874.0, 205.0, 1.0, 5),
+        (874.0, 205.0, 3.12, 3),
+        // One point more must not make the cards much smaller.
+        (1280.0, 82.0, 1.0, 8),
+        (1281.0, 82.0, 1.0, 8),
+      ]) {
+        tester.view.physicalSize = Size(width, 900);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(width: side),
+                  Expanded(
+                    child: GridWidget<String>(
+                      itemBuilder: (context, item) => const SizedBox.expand(),
+                      data: [for (var i = 0; i < 24; i++) '$i'],
+                      isLoading: isLoading,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        final grid = tester.renderObject<RenderSliverGrid>(
+          find.byType(SliverGrid),
+        );
+        final layout = grid.gridDelegate.getLayout(grid.constraints);
+        expect(
+          (layout as SliverGridRegularTileLayout).crossAxisCount,
+          columns,
+          reason: 'width $width, menu $side, text $scale, loading $isLoading',
+        );
+      }
+    }
+  });
+
+  testWidgets('the columns follow the text size of Android (#396)', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(402, 900);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const _AndroidTextScaler()),
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: Scaffold(
+          body: GridWidget<String>(
+            itemBuilder: (context, item) => const SizedBox.expand(),
+            data: const ['a', 'b', 'c'],
+          ),
+        ),
+      ),
+    );
+
+    final grid = tester.renderObject<RenderSliverGrid>(find.byType(SliverGrid));
+    final layout = grid.gridDelegate.getLayout(grid.constraints);
+    expect((layout as SliverGridRegularTileLayout).crossAxisCount, 2);
   });
 
   testWidgets('a failed next page keeps the items', (tester) async {
@@ -156,9 +254,9 @@ void main() {
 
   testFillsWindow(
     _paged,
-    wide: const Size(1440, 900),
+    wide: const Size(2560, 1000),
     wideCalls: 3,
-    onePage: const Size(1440, 500),
+    onePage: const Size(2560, 600),
   );
 
   group('a scroll while an error shows, on a phone', () {
