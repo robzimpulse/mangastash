@@ -1,6 +1,8 @@
 // GetTagsUseCase: a source's genre list, served from TagDao when it holds a
 // genre list (rows with tag ids), else fetched — MangaDex via MangaService,
 // scripted sources via `SourceExternal.tagsUrl()` + `tags(url:)` (issue #115).
+// Entries of a script without an id or a name are dropped; a list without a
+// usable entry is an error (`requireTagFields`, issue #375).
 //
 // Usage: `await useCase.execute(source: s, useCache: false)`.
 //
@@ -16,6 +18,7 @@ import 'package:manga_dex_api/manga_dex_api.dart';
 
 import '../../extension/data_scrapped_extension.dart';
 import '../../extension/map_network_error.dart';
+import '../../extension/scrapped_validation_extension.dart';
 import '../../manager/source_registry.dart';
 import '../../mixin/sync_tags_mixin.dart';
 
@@ -24,12 +27,14 @@ class GetTagsUseCase with SyncTagsMixin {
   final TagDao _tagDao;
   final LogBox _logBox;
   final SourceRegistry _registry;
+  final RunSourceScriptUseCase _runner;
 
   const GetTagsUseCase({
     required this._mangaService,
     required this._tagDao,
     required this._logBox,
     required this._registry,
+    required this._runner,
   });
 
   Future<List<Tag>> _mangadex() async {
@@ -53,7 +58,16 @@ class GetTagsUseCase with SyncTagsMixin {
     // tagsUrl (WeebCentral: the checkboxes are only on /search, not the
     // /search/data fragment).
     final url = await source.tagsUrl();
-    final tags = await source.tags(url: url, useCache: useCache);
+    final result = await source.tags(url: url, useCache: useCache);
+    final tags = await validateOrEvict(
+      _runner,
+      url: url,
+      validate: () => result.requireTagFields(
+        source: source.name,
+        url: url,
+        logBox: _logBox,
+      ),
+    );
 
     return [...tags.map((e) => e.convert())];
   }

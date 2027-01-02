@@ -546,6 +546,23 @@ void main() {
     );
   });
 
+  testWidgets('a genre list without ids fails (#375)', (tester) async {
+    stubPage(
+      value: [
+        {'name': 'Action'},
+      ],
+    );
+    await pumpScreen(
+      tester,
+      function: 'tags',
+      url: 'https://asurascans.com/browse',
+    );
+
+    await tapText(tester, 'Test');
+
+    expect(find.text('Validation failed: missing id, name'), findsOneWidget);
+  });
+
   testWidgets('copy fix prompt re-runs Test after the code changed', (
     tester,
   ) async {

@@ -21,6 +21,7 @@ export 'src/extension/scrapped_validation_extension.dart'
         ChapterScrappedRowsValidation,
         MangaScrappedCardsValidation,
         MangaScrappedDetailValidation,
+        TagScrappedListValidation,
         requireChapterImages;
 export 'src/extension/source_moved_extension.dart';
 export 'src/extension/uri_source_extension.dart';

@@ -2,8 +2,9 @@
 // the page the source's tagsUrl() resolves to (WeebCentral's checkboxes live
 // only on /search, issue #163; the searchUrl(page: 1) fallback for scripts
 // without tagsUrl is pinned in script_source_external_test.dart), and a
-// cached genre list (rows with tag ids) is served without scraping. The
-// source is a mocked SourceExternal (issue #115).
+// cached genre list (rows with tag ids) is served without scraping. Entries
+// without an id or a name are not saved (#375). The source is a mocked
+// SourceExternal (issue #115).
 //
 // Run with: fvm flutter test test/use_case/tags/get_tags_use_case_test.dart
 import 'package:core_analytics/core_analytics.dart' as analytics;
@@ -30,6 +31,7 @@ void main() {
   late MockSourceExternal source;
   late MockSourceRegistry registry;
   late MockTagDao tagDao;
+  late MockRunSourceScriptUseCase runner;
   late GetTagsUseCase useCase;
 
   setUpAll(() {
@@ -40,6 +42,7 @@ void main() {
     source = mockScrapedSource(name: 'Weeb Central');
     registry = mockRegistry([source]);
     tagDao = MockTagDao();
+    runner = mockRunner();
     // LogBox.log is an extension method, so mocktail cannot intercept it —
     // the real body runs and needs a real Storage behind the mock's field.
     final logBox = MockLogBox();
@@ -51,6 +54,7 @@ void main() {
       tagDao: tagDao,
       logBox: logBox,
       registry: registry,
+      runner: runner,
     );
 
     when(() => source.tagsUrl()).thenAnswer((_) async => _tagsUrl);
@@ -97,6 +101,56 @@ void main() {
         useCache: any(named: 'useCache'),
       ),
     );
+  });
+
+  group('checks the list of the script (#375)', () {
+    void stubTags(List<TagScrapped> tags) {
+      when(
+        () => source.tags(
+          url: any(named: 'url'),
+          useCache: any(named: 'useCache'),
+        ),
+      ).thenAnswer((_) async => tags);
+    }
+
+    test('saves only the entries with an id and a name', () async {
+      stubTags(const [
+        TagScrapped(id: 'action', name: 'Action'),
+        TagScrapped(name: 'Drama'),
+      ]);
+
+      await useCase.execute(source: source);
+
+      final values =
+          verify(
+                () => tagDao.adds(values: captureAny(named: 'values')),
+              ).captured.single
+              as List<TagTablesCompanion>;
+      expect(values.map((e) => e.name.value), ['Action']);
+      verifyNever(() => runner.evict(url: any(named: 'url')));
+    });
+
+    test('a list without a usable entry is an error and not cached', () async {
+      stubTags(const [TagScrapped(name: 'Drama'), TagScrapped(id: 'action')]);
+
+      final result = await useCase.execute(source: source);
+
+      expect(
+        (result as Error<List<Tag>>).error,
+        isA<FailedParsingHtmlException>(),
+      );
+      verify(() => runner.evict(url: _tagsUrl)).called(1);
+      verifyNever(() => tagDao.adds(values: any(named: 'values')));
+    });
+
+    test('an empty list is not an error', () async {
+      stubTags(const []);
+
+      final result = await useCase.execute(source: source);
+
+      expect((result as Success<List<Tag>>).data, isEmpty);
+      verifyNever(() => runner.evict(url: any(named: 'url')));
+    });
   });
 
   group('cache', () {

@@ -353,7 +353,8 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
         default:
           url = isUrl ? input : await source.tagsUrl();
           final tags = await source.tags(url: url, useCache: false);
-          return result(summary: _count(tags.length, 'tag'));
+          final valid = tags.requireTagFields(source: name, url: url);
+          return result(summary: _count(valid.length, 'tag'));
       }
     } on SourceScriptFormatException catch (e) {
       return result(error: e.message);
