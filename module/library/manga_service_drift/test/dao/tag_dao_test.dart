@@ -309,6 +309,45 @@ void main() {
         expect(await genresOf('old'), ['Action', 'Sci-fi', 'Drama']);
         expect(await genresOf('name'), ['Action', 'Sci-fi', 'Drama']);
       });
+
+      // The row with the new name is another genre that gets its own new name
+      // later in the same list.
+      for (final (title, names) in const [
+        ('swap their names', ['Mature', 'Adult']),
+        ('pass a name on', ['Mature', 'Explicit']),
+      ]) {
+        for (final order in const [
+          [0, 1],
+          [1, 0],
+        ]) {
+          test('two genres that $title stay two genres, $order', () async {
+            const ids = ['adult', 'mature'];
+            TagTablesCompanion genre(int index, String name) {
+              return TagTablesCompanion(
+                tagId: Value(ids[index]),
+                name: Value(name),
+                source: const Value('S'),
+              );
+            }
+
+            await dao.adds(values: [genre(0, 'Adult'), genre(1, 'Mature')]);
+            await addManga('both', ['Adult', 'Mature']);
+            await addManga('second', ['Mature']);
+
+            await dao.adds(
+              values: [for (final i in order) genre(i, names[i])],
+            );
+
+            expect(await genresOf('both'), names);
+            expect(await genresOf('second'), [names[1]]);
+            final rows = await dao.search(sources: ['S']);
+            expect(
+              rows.map((e) => (e.tagId, e.name)),
+              unorderedEquals([('adult', names[0]), ('mature', names[1])]),
+            );
+          });
+        }
+      }
     });
 
     group('Unchanged Tag (#262)', () {
