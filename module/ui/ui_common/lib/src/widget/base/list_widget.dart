@@ -126,17 +126,26 @@ class _ListWidgetState<T> extends State<ListWidget<T>>
                   ),
                   child: Row(
                     children: [
-                      ShimmerLoading.multiline(
-                        isLoading: widget.isLoading,
-                        width: 50,
-                        height: 15,
-                        lines: 1,
-                        child: Text(
-                          '${widget.total} Chapters',
-                          style: Theme.of(context).textTheme.titleMedium,
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ShimmerLoading.multiline(
+                            isLoading: widget.isLoading,
+                            width: 50,
+                            height: 15,
+                            lines: 1,
+                            // Large text gets smaller until it fits beside the
+                            // buttons (issue #393).
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${widget.total} Chapters',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       ShimmerLoading.multiline(
                         isLoading: widget.isLoading,
                         width: 56,

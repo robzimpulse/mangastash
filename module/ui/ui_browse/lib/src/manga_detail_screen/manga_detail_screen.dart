@@ -337,11 +337,21 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> {
                       decoration: BoxDecoration(
                         color: Theme.of(context).scaffoldBackgroundColor,
                       ),
-                      child: const TabBar(
+                      child: TabBar(
                         tabs: [
-                          Tab(text: 'Chapter'),
-                          Tab(text: 'Description'),
-                          Tab(text: 'Similar'),
+                          for (final name in const [
+                            'Chapter',
+                            'Description',
+                            'Similar',
+                          ])
+                            // A tab has a fixed size and cuts large text
+                            // (issue #393).
+                            Tab(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(name),
+                              ),
+                            ),
                         ],
                       ),
                     ),

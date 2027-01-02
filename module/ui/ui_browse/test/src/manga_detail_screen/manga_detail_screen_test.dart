@@ -6,8 +6,8 @@
 // (which menu item reaches which cubit method, and which snackbar appears).
 // Also covers the origin that the share sheet needs on an iPad (issue #268), and
 // that sharing does not lock the app (issue #301), a tap on a genre
-// (issue #325), Prefetch in the manga long-press menu (issue #328), and a long
-// error in the header (issue #371).
+// (issue #325), Prefetch in the manga long-press menu (issue #328), a long
+// error in the header (issue #371), and large text (issue #393).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -17,6 +17,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:entity_manga_external/entity_manga_external.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:safe_bloc/safe_bloc.dart';
@@ -909,6 +910,109 @@ void main() {
 
       expect(find.byType(CircularProgressIndicator), findsWidgets);
       expect(find.text('Reload'), findsNothing);
+    });
+  });
+
+  group('large text and a long title (#393)', () {
+    for (final viewport in const [
+      Size(393, 852),
+      Size(852, 393),
+      Size(320, 568),
+    ]) {
+      for (final textScale in const [1.0, 2.0, 3.12]) {
+        testWidgets('everything is in reach: $viewport x$textScale', (
+          tester,
+        ) async {
+          tester.platformDispatcher.textScaleFactorTestValue = textScale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          cubit = buildCubit(
+            initialState: MangaDetailScreenState(
+              mangaId: 'm-1',
+              manga: Manga(
+                id: 'm-1',
+                source: 'Manga Dex',
+                author: 'An Author',
+                title: List.filled(20, 'long title').join(' '),
+                webUrl: 'https://mangadex.org/title/m-1',
+              ),
+              source: MangaDexSourceExternal(),
+              chapters: chapters,
+              totalChapter: 200,
+              similarManga: const [],
+            ),
+          );
+          await pumpScreen(tester, viewport: viewport);
+          expect(tester.takeException(), isNull);
+
+          // The title box is above the buttons in the stack.
+          void expectButtons() {
+            expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+            for (final icon in [
+              Icons.favorite_outline,
+              Icons.web,
+              Icons.share,
+            ]) {
+              expect(find.byIcon(icon).hitTestable(), findsOneWidget);
+            }
+          }
+
+          expectButtons();
+          expect(find.byIcon(Icons.filter_list).hitTestable(), findsOneWidget);
+
+          for (final name in [
+            'Chapter',
+            'Description',
+            'Similar',
+            '200 Chapters',
+          ]) {
+            final text = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.text(name),
+                matching: find.byType(RichText),
+              ),
+            );
+            final reason = '"$name" is cut';
+            expect(
+              text.size.width,
+              greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity)),
+              reason: reason,
+            );
+            expect(
+              text.size.height,
+              greaterThanOrEqualTo(text.getMaxIntrinsicHeight(text.size.width)),
+              reason: reason,
+            );
+          }
+          // A tab is a third of the window, and 46 high.
+          final shown = tester.getRect(find.text('Description'));
+          expect(shown.width, lessThanOrEqualTo(viewport.width / 3));
+          expect(shown.height, lessThanOrEqualTo(46));
+
+          // The title moves between the buttons while the header gets smaller.
+          final controller = tester
+              .widget<NestedScrollView>(find.byType(NestedScrollView))
+              .controller!;
+          for (var offset = 20.0; offset <= 400; offset += 20) {
+            controller.jumpTo(offset);
+            await tester.pump();
+            expect(tester.takeException(), isNull, reason: 'offset $offset');
+            expectButtons();
+          }
+          final title = tester.getRect(find.textContaining('long title'));
+          expect(title.height, lessThanOrEqualTo(kToolbarHeight));
+          expectButtons();
+        });
+      }
+    }
+
+    testWidgets('the title grows to 1.34 times', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 3.12;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      cubit = buildCubit();
+      await pumpScreen(tester, viewport: const Size(393, 852));
+
+      final context = tester.element(find.text('Solo Leveling'));
+      expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13.4, 0.001));
     });
   });
 
