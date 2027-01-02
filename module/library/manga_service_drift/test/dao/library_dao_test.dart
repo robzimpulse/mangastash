@@ -207,6 +207,17 @@ void main() {
       ]);
     });
 
+    test('counts each chapter with a blank number on its own (#376)', () async {
+      await addChapter('a', number: '', isRead: true);
+      await addChapter('b', number: '');
+      await addChapter('c', number: '  ');
+      await addChapter('d', number: '1');
+
+      expect(await libraryDao.chapterCounts.first, const [
+        ChapterCountModel(mangaId: 'manga_0', read: 1, total: 4),
+      ]);
+    });
+
     test('keeps a title without chapters', () async {
       expect(await libraryDao.chapterCounts.first, const [
         ChapterCountModel(mangaId: 'manga_0', read: 0, total: 0),

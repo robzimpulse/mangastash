@@ -61,7 +61,7 @@ void main() {
   }) async {
     final executor = queryExecutor(
       name: 'testdb',
-      restoredDb: restoredDb,
+      restoredDb: () => restoredDb,
       ioOptions: DriftNativeOptions(
         databaseDirectory: () async => Directory(tempDir.path),
         tempDirectoryPath: () async => tempDir.path,
