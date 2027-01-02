@@ -8,6 +8,8 @@ import 'package:core_environment/core_environment.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../extension/package_info_extension.dart';
+
 /// The page behind More → About and Settings → About.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({
@@ -80,13 +82,7 @@ class AboutScreen extends StatelessWidget {
       body: FutureBuilder(
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
-          final info = snapshot.data;
-          // Empty on web.
-          final build = info?.buildNumber ?? '';
-          final version = [
-            info?.version ?? '',
-            if (build.isNotEmpty) '($build)',
-          ].join(' ');
+          final version = snapshot.data?.versionText ?? '';
           return AdaptivePhysicListView(
             children: [
               const SizedBox(height: 24),

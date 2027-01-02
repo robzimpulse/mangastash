@@ -3,6 +3,7 @@ import 'package:safe_bloc/safe_bloc.dart';
 import 'package:service_locator/service_locator.dart';
 import 'package:ui_common/ui_common.dart';
 
+import '../extension/package_info_extension.dart';
 import 'more_screen_cubit.dart';
 import 'more_screen_state.dart';
 
@@ -83,10 +84,7 @@ class MoreScreen extends StatelessWidget {
                     future: PackageInfo.fromPlatform(),
                     builder: (context, snapshot) {
                       return Text(
-                        [
-                          snapshot.data?.version,
-                          '(${snapshot.data?.buildNumber})',
-                        ].join(' '),
+                        snapshot.data?.versionText ?? '',
                         textAlign: TextAlign.center,
                       );
                     },
