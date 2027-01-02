@@ -2,10 +2,11 @@
 // fingerprint, face or phone passcode at the start and at each return (#301).
 // It keeps the setting of the user in the shared preferences.
 //
-// Usage: `await AppLockManager.create(...)` locks and asks at once when the
-// lock is on; use it through ListenAppLockUseCase, UpdateAppLockUseCase,
-// UnlockAppUseCase and RunOwnWindowUseCase, and call [AppLockManager.dispose]
-// when its owner is torn down.
+// Usage: `await AppLockManager.create(...)` locks at once when the lock is on,
+// and the lock page calls [AppLockManager.start] to open the first question;
+// use it through ListenAppLockUseCase, UpdateAppLockUseCase, UnlockAppUseCase
+// and RunOwnWindowUseCase, and call [AppLockManager.dispose] when its owner is
+// torn down.
 import 'package:core_analytics/core_analytics.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter/foundation.dart';
@@ -35,6 +36,9 @@ class AppLockManager
   final BehaviorSubject<AppLock> _appLock;
 
   AppLifecycleState? _state = WidgetsBinding.instance.lifecycleState;
+
+  /// Whether the lock page is there, see [start].
+  bool _isStarted = false;
 
   /// Whether the question of the system is open.
   bool _isAsking = false;
@@ -69,7 +73,6 @@ class AppLockManager
        ) {
     WidgetsBinding.instance.addObserver(this);
     _updatePreview();
-    if (_state == AppLifecycleState.resumed) _askOnce();
   }
 
   /// Loads the setting. With the lock on, the app is locked from the start.
@@ -89,10 +92,23 @@ class AppLockManager
     );
   }
 
-  /// Stops locking. An answer that arrives later changes nothing.
+  /// Stops locking and closes an open question. An answer that arrives later
+  /// changes nothing.
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
+    _isStarted = false;
+    if (_isAsking) await _closeQuestion();
     await _appLock.close();
+  }
+
+  /// Else Android refuses the first question after a restart of the app (#366).
+  /// Does nothing on an iPhone.
+  Future<void> _closeQuestion() async {
+    try {
+      await _authentication.stopAuthentication();
+    } catch (error) {
+      _logFailure('$error');
+    }
   }
 
   @override
@@ -181,6 +197,12 @@ class AppLockManager
   }
 
   @override
+  void start() {
+    _isStarted = true;
+    if (_state == AppLifecycleState.resumed) _askOnce();
+  }
+
+  @override
   Future<void> unlockApp() async {
     if (_isAsking || !_appLock.value.isLocked) return;
     _hasAsked = true;
@@ -212,7 +234,7 @@ class AppLockManager
 
   /// Asks when this start or return did not ask yet.
   void _askOnce() {
-    if (!_hasAsked) unlockApp();
+    if (_isStarted && !_hasAsked) unlockApp();
   }
 
   /// Opens the question of the system. Gives null after a success.

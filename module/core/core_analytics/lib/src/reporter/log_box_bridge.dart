@@ -47,7 +47,7 @@ class LogBoxBridge {
   /// Resolves the session-wide context keys, awaited once in [start].
   final Future<Map<String, String>> Function() _contextKeys;
 
-  /// Entry `extra` keys attached as crash-report keys when present.
+  /// Entry `extra` keys attached as crash-report keys, empty when absent.
   static const List<String> _extraContextKeys = [
     'source',
     'mangaId',
@@ -84,8 +84,10 @@ class LogBoxBridge {
 
   /// Marks [error] and [stack] as already reported through the fatal path so
   /// the matching LogBox entry is skipped instead of double-reported as a
-  /// non-fatal. Call it wherever `reportFatal` is invoked.
+  /// non-fatal. Call it wherever `reportFatal` is invoked, and before it: it
+  /// also clears the keys of an earlier entry, which say nothing about [error].
   void markFatal(Object error, StackTrace stack) {
+    _applyExtraKeys(null);
     final identity = _fatalIdentity(error.toString(), stack.toString());
     _fatalIdentities.add(identity);
     while (_fatalIdentities.length > _maxFatalIdentities) {
@@ -212,21 +214,21 @@ class LogBoxBridge {
     _reporter.logBreadcrumb('${entry.display()}: ${entry.id}');
   }
 
-  /// Applies the session-wide context keys and the keys the entry's `extra`
-  /// actually carries onto the next crash report.
+  /// Applies the session-wide context keys and the keys of the entry's `extra`
+  /// onto the next crash report.
   void _applyContextKeys(LogEntryModel entry) {
     for (final contextKey in _contextKeyCache.entries) {
       _reporter.setKey(contextKey.key, contextKey.value);
     }
-    final extra = entry.extra;
-    if (extra == null) {
-      return;
-    }
+    _applyExtraKeys(entry.extra);
+  }
+
+  /// Sets each of [_extraContextKeys]. The reporter keeps a key until it is set
+  /// again, so an absent one becomes empty (#380).
+  void _applyExtraKeys(Map<String, dynamic>? extra) {
     for (final name in _extraContextKeys) {
-      final value = extra[name];
-      if (value is String) {
-        _reporter.setKey(name, value);
-      }
+      final value = extra?[name];
+      _reporter.setKey(name, value is String ? value : '');
     }
   }
 

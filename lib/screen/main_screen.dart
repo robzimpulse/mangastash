@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:ui_common/ui_common.dart';
-import 'package:universal_io/io.dart';
 
 class MainScreen extends StatelessWidget {
   final Widget child;
@@ -27,7 +27,7 @@ class MainScreen extends StatelessWidget {
   void _onPopInvoked(BuildContext context, bool didPop) async {
     if (didPop) return;
     final result = await onTapClosedApps?.call();
-    if (context.mounted && result == true) exit(0);
+    if (context.mounted && result == true) await SystemNavigator.pop();
   }
 
   @override

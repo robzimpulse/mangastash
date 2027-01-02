@@ -27,9 +27,6 @@ class BottomSheetRoute<T> extends Page<T> {
 
   @override
   Route<T> createRoute(BuildContext context) {
-    final statusBar = MediaQuery.of(context).viewPadding.top;
-    final maxHeight = MediaQuery.of(context).size.height - statusBar;
-
     return ModalBottomSheetRoute(
       settings: this,
       isScrollControlled: isScrollControlled,
@@ -39,7 +36,10 @@ class BottomSheetRoute<T> extends Page<T> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       elevation: elevation,
       showDragHandle: true,
-      constraints: BoxConstraints(maxHeight: maxHeight),
+      // Keeps the sheet below the status bar, also after a rotation (#374).
+      useSafeArea: true,
+      // Without constraints a sheet is at most 640 wide.
+      constraints: const BoxConstraints(),
       builder: (context) => SafeArea(
         child: isScrollControlled
             ? DraggableScrollableSheet(

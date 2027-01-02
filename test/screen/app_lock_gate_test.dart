@@ -13,10 +13,14 @@ import 'package:ui_common/ui_common.dart';
 
 class _FakeAppLock implements ListenAppLockUseCase, UnlockAppUseCase {
   final subject = BehaviorSubject.seeded(const AppLock(isEnabled: true));
+  int starts = 0;
   int unlocks = 0;
 
   @override
   ValueStream<AppLock> get appLockStream => subject.stream;
+
+  @override
+  void start() => starts++;
 
   @override
   Future<void> unlockApp() async => unlocks++;
@@ -123,6 +127,16 @@ void main() {
     expect(find.text('First page'), findsNothing);
     expect(find.bySemanticsLabel('First page'), findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('it starts the questions once (#366)', (tester) async {
+    await pumpApp(tester, value: locked);
+    await pumpApp(tester, value: locked, themeMode: ThemeMode.dark);
+    await change(tester, unlocked);
+    await change(tester, locked);
+
+    expect(appLock.starts, 1);
+    expect(appLock.unlocks, 0);
   });
 
   testWidgets('without a lock the page is there', (tester) async {

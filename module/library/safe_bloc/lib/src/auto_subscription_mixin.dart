@@ -13,9 +13,13 @@ mixin AutoSubscriptionMixin<S> on BlocBase<S> {
   @override
   Future<void> close() async {
     _closing = true;
-    await Future.wait(_subscriptions.map((e) => e.cancel()));
-    _subscriptions.clear();
-    await super.close();
+    try {
+      await Future.wait(_subscriptions.map((e) => e.cancel()));
+    } finally {
+      // A cancel that fails must not leave the bloc open (#380).
+      _subscriptions.clear();
+      await super.close();
+    }
   }
 
   /// Tracks [subscription], or cancels it at once when the bloc is closing or

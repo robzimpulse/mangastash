@@ -30,5 +30,20 @@ void main() {
 
       expect(controller.hasListener, isFalse);
     });
+
+    test('a cancel that fails still closes the cubit (#380)', () async {
+      final cubit = _Cubit();
+      final broken = StreamController<int>(
+        onCancel: () => throw StateError('no cancel'),
+      );
+      final other = StreamController<int>();
+      cubit.addSubscription(broken.stream.listen((_) {}));
+      cubit.addSubscription(other.stream.listen((_) {}));
+
+      await expectLater(cubit.close(), throwsStateError);
+
+      expect(cubit.isClosed, isTrue);
+      expect(other.hasListener, isFalse);
+    });
   });
 }

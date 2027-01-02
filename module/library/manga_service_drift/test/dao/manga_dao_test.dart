@@ -117,11 +117,11 @@ void main() {
     final source = await supportDir.createTemp('src');
     await fileDao.addFromFile(
       webUrl: 'image_url_a',
-      file: source.childFile('a.bin')..writeAsBytes(utf8.encode('a')),
+      file: source.childFile('a.bin')..writeAsBytesSync(utf8.encode('a')),
     );
     await fileDao.addFromFile(
       webUrl: 'image_url_other',
-      file: source.childFile('other.bin')..writeAsBytes(utf8.encode('other')),
+      file: source.childFile('other.bin')..writeAsBytesSync(utf8.encode('other')),
     );
 
     await dao.remove(ids: [manga.id.value]);

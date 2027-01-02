@@ -9,7 +9,8 @@ import '../app_theme.dart';
 ///
 /// Use it as the outermost widget in the `builder` of `MaterialApp.router`:
 /// there it is above every page and dialog, and it hears the back button
-/// before the router does. [child] keeps its state.
+/// before the router does. [child] keeps its state. It starts the questions of
+/// the app lock, so no question opens where this widget is missing (#366).
 class AppLockGate extends StatefulWidget {
   const AppLockGate({
     super.key,
@@ -33,6 +34,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.unlockAppUseCase.start();
   }
 
   @override

@@ -196,6 +196,50 @@ void main() {
       await bridge.close();
     });
 
+    test('a report has no title of an earlier one (#380)', () async {
+      final bridge = await startBridge();
+      Map<String, String> lastKeys() => {
+        for (final (:key, :value) in reporter.keys) key: value,
+      };
+      logBox.log(
+        'chapter failed',
+        error: StateError('one'),
+        extra: {'source': 'mangadex', 'mangaId': 'm-1', 'chapterId': 'c-9'},
+      );
+      await pumpEventQueue();
+
+      logBox.log(
+        'search failed',
+        error: StateError('two'),
+        extra: {'source': 'asura'},
+      );
+      await pumpEventQueue();
+      expect(lastKeys(), {'source': 'asura', 'mangaId': '', 'chapterId': ''});
+
+      logBox.log('backup failed', error: StateError('three'));
+      await pumpEventQueue();
+      expect(lastKeys(), {'source': '', 'mangaId': '', 'chapterId': ''});
+      await bridge.close();
+    });
+
+    test('a fatal report has no title of an earlier one (#380)', () async {
+      final bridge = await startBridge(contextKeys: {'appVersion': '1.2.3'});
+      logBox.log(
+        'chapter failed',
+        error: StateError('one'),
+        extra: {'source': 'mangadex', 'mangaId': 'm-1'},
+      );
+      await pumpEventQueue();
+
+      bridge.markFatal(StateError('two'), StackTrace.empty);
+
+      expect(
+        {for (final (:key, :value) in reporter.keys) key: value},
+        {'appVersion': '1.2.3', 'source': '', 'mangaId': '', 'chapterId': ''},
+      );
+      await bridge.close();
+    });
+
     test('production order (log, then markFatal) does not double-report',
         () async {
       final bridge = await startBridge();
