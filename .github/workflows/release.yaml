@@ -51,7 +51,7 @@ jobs:
           # otherwise checkout and git ops fail later with generic auth errors.
           [ -n "${RELEASE_PAT:-}" ] || { echo "::error::RELEASE_PAT secret is not set — see the pipeline header comment / PR description for setup."; exit 1; }
       - name: 'Git Checkout'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.ref }}

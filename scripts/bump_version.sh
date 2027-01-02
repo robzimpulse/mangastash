@@ -6,7 +6,8 @@
 # It supports exactly major / minor / patch bumps of a plain X.Y.Z version
 # (no pre-release or +build suffixes) and rewrites only the `version:` line,
 # leaving every other line of the pubspec untouched. The next version is
-# printed to stdout so callers can build the `v` tag from it.
+# printed to stdout so callers can build the `v` tag from it. A next version
+# that build_number.sh refuses is an error, and the pubspec stays as it was.
 #
 # Usage: bash scripts/bump_version.sh <pubspec_path> <major|minor|patch>
 # Exit code: 0 on success (next version on stdout), 1 on any invalid input
@@ -43,10 +44,14 @@ case "$LEVEL" in
 esac
 
 TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
 awk -v replacement="version: $NEXT" '
   !replaced && /^version: / { print replacement; replaced = 1; next }
   { print }
 ' "$PUBSPEC" >"$TMP"
-mv "$TMP" "$PUBSPEC"
+# Before the tag: the Android and macOS pipelines would refuse it after the push.
+bash "$(dirname "${BASH_SOURCE[0]}")/build_number.sh" "$TMP" >/dev/null
+# Not mv: the pubspec would get the 0600 mode of the temporary file.
+cat "$TMP" >"$PUBSPEC"
 
 printf '%s\n' "$NEXT"
