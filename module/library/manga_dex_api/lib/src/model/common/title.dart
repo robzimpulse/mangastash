@@ -15,6 +15,11 @@ class Title {
   @JsonKey(name: 'zh-ro')
   final String? zhRo;
 
+  /// The first text that is not blank, in any language. Many titles have a
+  /// name or a description in their own language only (#378).
+  @JsonKey(readValue: _firstText, includeToJson: false)
+  final String? first;
+
   const Title(
     this.en,
     this.fr,
@@ -23,6 +28,7 @@ class Title {
     this.jaRo,
     this.ru,
     this.zhRo,
+    this.first,
   );
 
   factory Title.fromJson(Map<String, dynamic> json) => _$TitleFromJson(json);
@@ -37,6 +43,7 @@ class Title {
     String? jaRo,
     String? ru,
     String? zhRo,
+    String? first,
   }) {
     return Title(
       en ?? this.en,
@@ -46,8 +53,17 @@ class Title {
       jaRo ?? this.jaRo,
       ru ?? this.ru,
       zhRo ?? this.zhRo,
+      first ?? this.first,
     );
   }
+}
+
+/// Reads [Title.first] from all languages of [json].
+Object? _firstText(Map<dynamic, dynamic> json, String _) {
+  return json.values
+      .whereType<String>()
+      .where((text) => text.trim().isNotEmpty)
+      .firstOrNull;
 }
 
 /// Parses a localized text. MangaDex sends an empty list instead of an empty
@@ -73,6 +89,7 @@ extension TitleExtension on Iterable<Title> {
         jaRo: value.jaRo ?? data.jaRo,
         ru: value.ru ?? data.ru,
         zhRo: value.zhRo ?? data.zhRo,
+        first: value.first ?? data.first,
       );
     }
 

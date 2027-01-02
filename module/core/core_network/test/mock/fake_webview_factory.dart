@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:ui' show Size;
 
+import 'package:core_network/src/manager/cloudflare_detector.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:mocktail/mocktail.dart';
@@ -93,6 +94,14 @@ class FakeWebviewFactory {
   /// Page title per construction (same index as [created]); `'Page'` for
   /// constructions past its end.
   List<String> titles = [];
+
+  /// Whether the page is a check page of Cloudflare ([cloudflareCheckProbe]),
+  /// per construction (same index as [created]); false past its end.
+  List<bool> checkPages = [];
+
+  /// The page never answers [cloudflareCheckProbe], as when a script of the
+  /// site blocks it.
+  bool checkProbeHangs = false;
 
   /// What the DOM-ready probe ([scriptPageReadyProbe]) evaluates to.
   bool domReady = false;
@@ -192,6 +201,10 @@ class FakeWebviewFactory {
       if (source == scriptPageReadyProbe) {
         domProbes++;
         return domReady;
+      }
+      if (source == cloudflareCheckProbe) {
+        if (checkProbeHangs) await Completer<void>().future;
+        return checkPages.elementAtOrNull(index) ?? false;
       }
       final callId = RegExp(r'var callId = "([^"]+)"').firstMatch(source);
       final message = reply?.call();

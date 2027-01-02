@@ -167,6 +167,7 @@ class Manga extends Equatable {
 
     final titles = [data.attributes?.title, ...?data.attributes?.altTitles];
     final title = titles.nonNulls.filled;
+    final description = data.attributes?.description;
 
     // Author and artist relationships share the same attribute shape and
     // both parse as Relationship<AuthorDataAttributes>; the `type` field
@@ -189,8 +190,8 @@ class Manga extends Equatable {
 
     return Manga(
       id: data.id,
-      title: title?.en ?? title?.jaRo ?? title?.zhRo,
-      description: data.attributes?.description?.en,
+      title: title?.en ?? title?.jaRo ?? title?.zhRo ?? title?.first,
+      description: description?.en ?? description?.first,
       coverUrl: filename?.let(
         (filename) => data.id?.let(
           (id) => 'https://uploads.mangadex.org/covers/$id/$filename',

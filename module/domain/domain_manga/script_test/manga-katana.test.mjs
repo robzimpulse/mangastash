@@ -31,7 +31,7 @@ describe('identity', () => {
     assert.equal(meta.name, 'Manga Katana');
     assert.equal(meta.baseUrl, 'https://mangakatana.com');
     assert.equal(meta.iconUrl, 'https://mangakatana.com/favicon.ico');
-    assert.equal(meta.version, 4);
+    assert.equal(meta.version, 5);
     assert.equal(meta.contract, 1);
     assert.deepEqual(meta.hosts, ['mangakatana.com', 'mkcdn.mangakatana.com']);
     assert.deepEqual(meta.timeouts, { images: 30000 });
@@ -263,6 +263,15 @@ describe('search', () => {
     assert.equal(items[0].title, 'Murim Login');
     assert.equal(items[0].coverUrl, 'https://mangakatana.com/imgs/cover/09c/19/e5874.jpg');
     assert.equal(hasNextPage, true);
+  });
+
+  // Cards cut from the live lists of 2027-01-02.
+  test('reads every status, not only Ongoing (issue #365)', async () => {
+    const { items } = await page('search', 'status');
+    assert.deepEqual(
+      items.map((item) => item.status),
+      ['Completed', 'Cancelled', 'Ongoing'],
+    );
   });
 
   test('a title search with one match gives the series page as one card', async () => {

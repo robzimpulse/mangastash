@@ -16,6 +16,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:core_analytics/core_analytics.dart' as analytics;
+import 'package:core_network/src/exception/cloudflare_challenge_exception.dart';
 import 'package:core_network/src/manager/headless_webview_manager.dart';
 import 'package:core_network/src/script/source_script_exception.dart';
 import 'package:core_network/src/usecase/run_source_script_use_case.dart';
@@ -534,6 +535,54 @@ void main() {
     });
   });
 
+  group('runOnPage translated check page (issue #360)', () {
+    // Cloudflare shows the title of its check page in the language of the
+    // phone, so an English title is not enough to recognise it.
+    setUp(() {
+      when(() => cache.getFileFromCache(any())).thenAnswer((_) async => null);
+      when(
+        () => cache.putFile(
+          any(),
+          any(),
+          fileExtension: any(named: 'fileExtension'),
+          maxAge: any(named: 'maxAge'),
+        ),
+      ).thenAnswer((_) async => MemoryCacheSystem().createFile('put.json'));
+      factory.reply =
+          () => (handler: 'sourceResult', payload: {'value': '[1]'});
+      factory.titles = ['Un instant…', 'Un instant…'];
+    });
+
+    Future<ScriptRunResult> run() => manager.runOnPage(
+      url: 'https://x/p',
+      code: 'const source = {};',
+      function: 'search',
+      baseUrl: 'https://x',
+    );
+
+    testInFakeTime('never runs the script on a check page', () async {
+      factory.checkPages = [true, true];
+
+      await expectLater(run(), throwsA(isA<CloudflareChallengeException>()));
+
+      expect(factory.calls, 2);
+      expect(factory.callIds, isEmpty);
+    });
+
+    testInFakeTime('runs the script when the retry gets the page', () async {
+      factory.checkPages = [true, false];
+
+      expect((await run()).value, [1]);
+      expect(factory.calls, 2);
+      expect(factory.callIds, hasLength(1));
+    });
+
+    testInFakeTime('runs the script on a page with such a title', () async {
+      expect((await run()).value, [1]);
+      expect(factory.calls, 1);
+    });
+  });
+
   group('runOnPage load errors (issue #242)', () {
     // Chromium reports an error for EVERY failed resource. Manhua Plus's
     // <head> stylesheet `fonts.googleapis.com/css2?family&ver=6.9.1` fails
@@ -792,6 +841,37 @@ void main() {
 
       await expectLater(run(), throwsA(isA<SourceScriptException>()));
       expect(factory.calls, 2);
+    });
+
+    testInFakeTime('a load error of the blank page fails at once and is not '
+        'a script fault (issue #379)', () async {
+      factory.loadErrors = [true];
+      factory.loadStopNever = true;
+      final stopwatch = clock.stopwatch()..start();
+
+      final error = await manager
+          .runOnBlank(
+            code: 'const source = {};',
+            function: 'searchUrl',
+            baseUrl: 'https://x',
+          )
+          .then<Object?>((_) => null, onError: (Object e) => e);
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(
+        error,
+        isA<SourceScriptException>()
+            .having((e) => e.loadFailed, 'loadFailed', isTrue)
+            .having((e) => e.timedOut, 'timedOut', isFalse)
+            .having(
+              (e) => e.message,
+              'message',
+              'searchUrl could not start the script runner '
+                  '(net::ERR_BLOCKED_BY_ORB)',
+            ),
+      );
+      expect(factory.callIds, isEmpty);
+      verify(() => factory.created.single.dispose()).called(1);
     });
 
     testInFakeTime('rebuilds the blank webview after every call, throw or not', () async {
@@ -1282,6 +1362,64 @@ void main() {
           factory.events,
           ['terminate', 'gone', 'release:wv0', 'dispose:0'],
         );
+      });
+
+      testInFakeTime('a page that blocks itself after the load is terminated '
+          '(#360)', () async {
+        factory.checkProbeHangs = true;
+
+        await expectLater(
+          manager.runOnPage(
+            url: 'https://x/p',
+            code: 'const source = {};',
+            function: 'search',
+            baseUrl: 'https://x',
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(
+            isA<SourceScriptException>().having(
+              (e) => e.loadFailed,
+              'loadFailed',
+              isFalse,
+            ),
+          ),
+        );
+
+        expect(
+          factory.events,
+          ['terminate', 'gone', 'release:wv0', 'dispose:0'],
+        );
+      });
+
+      testInFakeTime('a renderer that dies before the script starts fails the '
+          'run at once (#360)', () async {
+        factory.checkProbeHangs = true;
+        final stopwatch = clock.stopwatch()..start();
+        final run = manager
+            .runOnPage(
+              url: 'https://x/p',
+              code: 'const source = {};',
+              function: 'search',
+              baseUrl: 'https://x',
+            )
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final callbacks = factory.renderProcess.single;
+        callbacks.gone!(
+          callbacks.controller,
+          RenderProcessGoneDetail(didCrash: false),
+        );
+
+        expect(
+          await run,
+          isA<SourceScriptException>().having(
+            (e) => e.loadFailed,
+            'loadFailed',
+            isTrue,
+          ),
+        );
+        expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
+        expect(factory.callIds, isEmpty);
       });
 
       testInFakeTime('a slow page load never terminates the renderer (heavy pages)',

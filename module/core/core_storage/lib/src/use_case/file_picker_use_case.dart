@@ -1,4 +1,6 @@
 
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
@@ -49,8 +51,12 @@ class FilePickerUseCase {
         file?.name,
       );
     }
-    final bytes = await file?.readStream?.toList();
-    if (bytes == null) return null;
-    return Uint8List.fromList([...bytes.expand((e) => e)]);
+    final stream = file?.readStream;
+    if (stream == null) return null;
+    // Not one list of all bytes first: that takes 20 times the size of the
+    // file, and a backup can be large (#377).
+    final bytes = BytesBuilder(copy: false);
+    await stream.forEach(bytes.add);
+    return bytes.takeBytes();
   }
 }

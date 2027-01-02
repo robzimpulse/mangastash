@@ -48,12 +48,32 @@ class RequestQueue {
 
   final Map<String, Mutex> _running = {};
 
+  /// Names before a country ending that belong to the ending: everybody can
+  /// have a site below `co.uk` (#379). Not the full public list, which is too
+  /// large for a source that a user adds.
+  static const _sharedEndings = {
+    'ac',
+    'co',
+    'com',
+    'edu',
+    'go',
+    'gov',
+    'ne',
+    'net',
+    'or',
+    'org',
+  };
+
   /// [host] without its subdomains: `i1.mangakatana.com` gives
-  /// `mangakatana.com`. An IP address or a single word stays as it is.
+  /// `mangakatana.com`, and `m.site.co.uk` gives `site.co.uk`. An IP address
+  /// or a single word stays as it is.
   static String domainOf(String host) {
     final labels = host.split('.');
     if (labels.length < 3 || int.tryParse(labels.last) != null) return host;
-    return labels.sublist(labels.length - 2).join('.');
+    final hasSharedEnding =
+        labels.last.length == 2 &&
+        _sharedEndings.contains(labels[labels.length - 2]);
+    return labels.sublist(labels.length - (hasSharedEnding ? 3 : 2)).join('.');
   }
 
   /// Waits until no other request of the same source runs. Call the result

@@ -59,6 +59,48 @@ void main() {
     expect(manga.artist, isNull);
   });
 
+  group('Manga.from with texts in other languages (#378)', () {
+    Manga from(
+      Map<String, String> title, {
+      List<Map<String, String>> altTitles = const [],
+      Object description = const <String, String>{},
+    }) => Manga.from(
+      data: MangaData.fromJson(<String, dynamic>{
+        'id': 'm1',
+        'type': 'manga',
+        'attributes': <String, dynamic>{
+          'title': title,
+          'altTitles': altTitles,
+          'description': description,
+        },
+      }),
+    );
+
+    test('takes the name of the title when it has no other', () {
+      expect(from({'pt-br': 'Two Ways'}).title, 'Two Ways');
+    });
+
+    test('an English or romanized name comes first', () {
+      const own = {'ko': 'K'};
+      expect(from(own, altTitles: [{'en': 'E'}]).title, 'E');
+      expect(from(own, altTitles: [{'ja-ro': 'J'}]).title, 'J');
+      expect(from(own, altTitles: [{'zh-ro': 'Z'}]).title, 'Z');
+      expect(from(own, altTitles: [{'es': 'S'}]).title, 'K');
+    });
+
+    test('takes another language for the description, English first', () {
+      Manga described(Object description) =>
+          from({'en': 'E'}, description: description);
+
+      expect(described({'pt-br': 'texto'}).description, 'texto');
+      expect(
+        described({'pt-br': 'texto', 'en': 'text'}).description,
+        'text',
+      );
+      expect(described(<String>[]).description, null);
+    });
+  });
+
   // Issue #195: a source script once saved a 1x1 placeholder as the cover.
   test('Manga.fromDrift reads a data: cover as no cover (#195)', () {
     MangaDrift row(String? coverUrl) => MangaDrift(

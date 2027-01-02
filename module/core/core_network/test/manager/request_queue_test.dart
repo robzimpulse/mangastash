@@ -167,4 +167,12 @@ void main() {
     expect(RequestQueue.domainOf('10.0.2.2'), '10.0.2.2');
     expect(RequestQueue.domainOf('localhost'), 'localhost');
   });
+
+  test('domainOf keeps the name before an ending of two parts (#379)', () {
+    expect(RequestQueue.domainOf('m.site-a.co.uk'), 'site-a.co.uk');
+    expect(RequestQueue.domainOf('img.cdn.site-a.co.uk'), 'site-a.co.uk');
+    expect(RequestQueue.domainOf('site-a.co.uk'), 'site-a.co.uk');
+    expect(RequestQueue.domainOf('www.site.com.br'), 'site.com.br');
+    expect(RequestQueue.domainOf('i1.site.to'), 'site.to');
+  });
 }
