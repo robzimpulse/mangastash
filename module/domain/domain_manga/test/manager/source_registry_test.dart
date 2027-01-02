@@ -142,6 +142,16 @@ void main() {
       expect(registry.refererOf('cdn.two.com'), 'https://one.com/');
     });
 
+    test('is null for another site with the same ending (#379)', () async {
+      final registry = await create();
+      await registry.save(
+        script(id: 'one', name: 'One', hosts: ['m.site-a.co.uk']),
+      );
+
+      expect(registry.refererOf('img.site-a.co.uk'), 'https://one.com/');
+      expect(registry.refererOf('img.site-b.co.uk'), isNull);
+    });
+
     test('has no path, also when the address of the source has one', () async {
       final registry = await create();
       await registry.save(

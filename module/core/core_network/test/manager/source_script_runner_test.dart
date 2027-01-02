@@ -843,6 +843,37 @@ void main() {
       expect(factory.calls, 2);
     });
 
+    testInFakeTime('a load error of the blank page fails at once and is not '
+        'a script fault (issue #379)', () async {
+      factory.loadErrors = [true];
+      factory.loadStopNever = true;
+      final stopwatch = clock.stopwatch()..start();
+
+      final error = await manager
+          .runOnBlank(
+            code: 'const source = {};',
+            function: 'searchUrl',
+            baseUrl: 'https://x',
+          )
+          .then<Object?>((_) => null, onError: (Object e) => e);
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(
+        error,
+        isA<SourceScriptException>()
+            .having((e) => e.loadFailed, 'loadFailed', isTrue)
+            .having((e) => e.timedOut, 'timedOut', isFalse)
+            .having(
+              (e) => e.message,
+              'message',
+              'searchUrl could not start the script runner '
+                  '(net::ERR_BLOCKED_BY_ORB)',
+            ),
+      );
+      expect(factory.callIds, isEmpty);
+      verify(() => factory.created.single.dispose()).called(1);
+    });
+
     testInFakeTime('rebuilds the blank webview after every call, throw or not', () async {
       Future<Object?> run() => manager.runOnBlank(
         code: 'const source = {};',

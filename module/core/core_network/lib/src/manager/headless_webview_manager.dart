@@ -1604,10 +1604,12 @@ class HeadlessWebviewManager
 
   /// Builds the warm blank webview for [runOnBlank] and waits (bounded by
   /// [timeout], the calling script's budget) for its page to load; disposed
-  /// on failure, rethrowing (a [TimeoutException] on a stuck load).
+  /// on failure, rethrowing (a [TimeoutException] on a stuck load, a
+  /// [PageLoadException] at once on a load error).
   Future<HeadlessInAppWebView> _warmBlankWebview(Duration timeout) async {
     final onLoadStopCompleter = Completer();
-    final onLoadErrorCompleter = Completer();
+    // Ignored: an error can arrive after the load already settled.
+    final onLoadErrorCompleter = Completer<void>()..future.ignore();
     final onGoneCompleter = Completer<void>();
 
     final owner = Object();
@@ -1620,7 +1622,9 @@ class HeadlessWebviewManager
       handlers: _scriptHandlers(owner),
       onLoadStart: () {},
       onLoadStop: () => onLoadStopCompleter.safeComplete(),
-      onLoadError: (_) => onLoadErrorCompleter.safeComplete(),
+      onLoadError: (error) => onLoadErrorCompleter.safeCompleteError(
+        PageLoadException('about:blank', error.description),
+      ),
       // Nothing legitimate runs on the blank page for long: an unresponsive
       // renderer here is a leftover runaway script's.
       terminateWhenUnresponsive: () => true,
@@ -1645,7 +1649,8 @@ class HeadlessWebviewManager
             (_) => throw const _RendererGoneException(),
           ),
         ]),
-      ]).timeout(timeout);
+        // Eager: a load error must not wait for the other futures.
+      ], eagerError: true).timeout(timeout);
     } catch (e) {
       // A blank page that never loads is typically a renderer wedged by an
       // earlier runaway script: kill it so the next call gets a fresh one.
@@ -1674,6 +1679,14 @@ class HeadlessWebviewManager
           message:
               '$function could not start the script runner (the WebView '
               'renderer process was terminated)',
+          loadFailed: true,
+        );
+      } on PageLoadException catch (e) {
+        throw SourceScriptException(
+          function: function,
+          message:
+              '$function could not start the script runner '
+              '(${e.description})',
           loadFailed: true,
         );
       } on TimeoutException {
