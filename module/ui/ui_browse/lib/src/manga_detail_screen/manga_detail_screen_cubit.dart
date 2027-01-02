@@ -182,6 +182,7 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
         // A new epoch reclaims the paging flag from any superseded
         // nextChapter — the flag is per-epoch (see BrowseMangaScreenCubit).
         isPagingNextPageChapter: false,
+        showsStoredChapters: false,
         errorChapters: () => null,
         config: config,
       ),
@@ -432,12 +433,13 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     final source = state.source;
     if (id == null || id.isEmpty || source == null) return;
 
+    final parameter = SourceSearchChapterParameter(
+      source: source.name,
+      parameter: state.chapterParameter,
+      mangaId: id,
+    );
     final result = await _searchChapterUseCase.execute(
-      parameter: SourceSearchChapterParameter(
-        source: source.name,
-        parameter: state.chapterParameter,
-        mangaId: id,
-      ),
+      parameter: parameter,
       useCache: useCache,
     );
 
@@ -471,7 +473,36 @@ class MangaDetailScreenCubit extends Cubit<MangaDetailScreenState>
     }
 
     if (result is Error<Pagination<Chapter>>) {
-      emit(state.copyWith(errorChapters: () => result.error));
+      final error = result.error;
+      var chapters = <Chapter>[];
+      if (isConnectionError(error)) {
+        try {
+          final stored = await _searchChapterUseCase.stored(
+            parameter: parameter,
+          );
+          chapters = stored.data ?? [];
+        } catch (_) {
+          // The page then shows [error], the reason why this was needed.
+        }
+        if (seq != _chapterSeq) return;
+      }
+
+      if (chapters.isEmpty) {
+        emit(state.copyWith(errorChapters: () => error));
+        return;
+      }
+
+      // The loaded pages are stored too, so this replaces them: to add the
+      // stored chapters would give doubles (issue #385).
+      emit(
+        state.copyWith(
+          chapters: chapters,
+          hasNextPageChapter: false,
+          totalChapter: chapters.length,
+          showsStoredChapters: true,
+          errorChapters: () => error,
+        ),
+      );
     }
   }
 

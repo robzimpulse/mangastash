@@ -1674,6 +1674,202 @@ void main() {
       expect(cubit.state.similarManga.map((e) => e.id), ['p1', 'p2']);
     });
 
+    group('stored chapters without a connection (#385)', () {
+      final offline = NetworkException(
+        cause: DioException(requestOptions: RequestOptions()),
+      );
+      late List<Result<Pagination<Chapter>>> answers;
+      late List<(int, bool)> requests;
+
+      Pagination<Chapter> page(
+        List<String> ids, {
+        int number = 1,
+        bool hasNextPage = false,
+      }) {
+        return Pagination(
+          data: [for (final id in ids) Chapter(id: id)],
+          page: number,
+          total: 4,
+          hasNextPage: hasNextPage,
+        );
+      }
+
+      void stubStored(List<String> ids) {
+        when(
+          () => searchChapterUseCase.stored(
+            parameter: any(named: 'parameter'),
+          ),
+        ).thenAnswer((_) async {
+          return Pagination(
+            data: [for (final id in ids) Chapter(id: id)],
+            total: ids.length,
+            hasNextPage: false,
+          );
+        });
+      }
+
+      setUp(() {
+        requests = [];
+        when(
+          () => searchChapterUseCase.clear(parameter: any(named: 'parameter')),
+        ).thenAnswer((_) async {});
+        when(
+          () => searchChapterUseCase.execute(
+            parameter: any(named: 'parameter'),
+            useCache: any(named: 'useCache'),
+          ),
+        ).thenAnswer((invocation) async {
+          final parameter =
+              invocation.namedArguments[#parameter]
+                  as SourceSearchChapterParameter;
+          requests.add((
+            parameter.parameter.page,
+            invocation.namedArguments[#useCache] as bool,
+          ));
+          return answers[requests.length - 1];
+        });
+        cubit = build();
+        addTearDown(() => cubit.close());
+      });
+
+      test('a failed first page shows them beside the error', () async {
+        answers = [Error(offline)];
+        stubStored(['c3', 'c2', 'c1']);
+
+        await cubit.initChapter();
+
+        expect(cubit.state.chapters.map((e) => e.id), ['c3', 'c2', 'c1']);
+        expect(cubit.state.totalChapter, 3);
+        expect(cubit.state.hasNextPageChapter, isFalse);
+        expect(cubit.state.showsStoredChapters, isTrue);
+        expect(cubit.state.errorChapters, offline);
+        expect(cubit.state.isLoadingChapters, isFalse);
+      });
+
+      test('a failed next page replaces the list, without doubles', () async {
+        answers = [
+          Success(page(['c4', 'c3'], hasNextPage: true)),
+          Error(offline),
+        ];
+        stubStored(['c4', 'c3', 'c2', 'c1']);
+
+        await cubit.initChapter();
+        await cubit.nextChapter();
+
+        expect(cubit.state.chapters.map((e) => e.id), ['c4', 'c3', 'c2', 'c1']);
+        expect(cubit.state.showsStoredChapters, isTrue);
+        expect(cubit.state.isPagingNextPageChapter, isFalse);
+      });
+
+      test('a failed refresh shows them too', () async {
+        answers = [Error(offline)];
+        stubStored(['c1']);
+
+        await cubit.initChapter(refresh: true);
+
+        expect(requests, [(1, false)]);
+        expect(cubit.state.chapters.map((e) => e.id), ['c1']);
+        expect(cubit.state.errorChapters, offline);
+      });
+
+      test('a new load ends them', () async {
+        answers = [Error(offline), Success(page(['c2', 'c1']))];
+        stubStored(['c1']);
+
+        await cubit.initChapter();
+        await cubit.initChapter();
+
+        expect(cubit.state.chapters.map((e) => e.id), ['c2', 'c1']);
+        expect(cubit.state.showsStoredChapters, isFalse);
+        expect(cubit.state.errorChapters, isNull);
+      });
+
+      test('without a stored chapter only the error shows', () async {
+        answers = [Error(offline)];
+        stubStored([]);
+
+        await cubit.initChapter();
+
+        expect(cubit.state.chapters, isEmpty);
+        expect(cubit.state.showsStoredChapters, isFalse);
+        expect(cubit.state.errorChapters, offline);
+      });
+
+      test('a failed read of them keeps the connection error', () async {
+        answers = [Error(offline)];
+        when(
+          () => searchChapterUseCase.stored(
+            parameter: any(named: 'parameter'),
+          ),
+        ).thenAnswer((_) async => throw Exception('database'));
+
+        await cubit.initChapter();
+
+        expect(cubit.state.errorChapters, offline);
+        expect(cubit.state.isLoadingChapters, isFalse);
+      });
+
+      test('without a stored chapter a failed next page can load again', () async {
+        answers = [Success(page(['c4'], hasNextPage: true)), Error(offline)];
+        stubStored([]);
+
+        await cubit.initChapter();
+        await cubit.nextChapter();
+
+        expect(cubit.state.chapters.map((e) => e.id), ['c4']);
+        expect(cubit.state.hasNextPageChapter, isTrue);
+      });
+
+      for (final (name, error) in <(String, Exception)>[
+        (
+          'an HTTP status',
+          HttpStatusException(
+            statusCode: 500,
+            cause: DioException(requestOptions: RequestOptions()),
+          ),
+        ),
+        (
+          'a script fault',
+          const SourceScriptException(function: 'chapters', message: 'boom'),
+        ),
+      ]) {
+        test('$name shows only the error', () async {
+          answers = [Error(error)];
+
+          await cubit.initChapter();
+
+          expect(cubit.state.chapters, isEmpty);
+          expect(cubit.state.showsStoredChapters, isFalse);
+          expect(cubit.state.errorChapters, error);
+          verifyNever(
+            () => searchChapterUseCase.stored(
+              parameter: any(named: 'parameter'),
+            ),
+          );
+        });
+      }
+
+      test('a late stored list does not replace a newer load', () async {
+        answers = [Error(offline), Success(page(['new']))];
+        final stored = Completer<Pagination<Chapter>>();
+        when(
+          () => searchChapterUseCase.stored(
+            parameter: any(named: 'parameter'),
+          ),
+        ).thenAnswer((_) => stored.future);
+
+        final first = cubit.initChapter();
+        await pumpEventQueue();
+        await cubit.initChapter();
+        stored.complete(page(['old']));
+        await first;
+
+        expect(cubit.state.chapters.map((e) => e.id), ['new']);
+        expect(cubit.state.showsStoredChapters, isFalse);
+        expect(cubit.state.errorChapters, isNull);
+      });
+    });
+
     test('a superseded similar page is dropped (#216)', () async {
       final gate = Completer<Result<Pagination<Manga>>>();
       var call = 0;

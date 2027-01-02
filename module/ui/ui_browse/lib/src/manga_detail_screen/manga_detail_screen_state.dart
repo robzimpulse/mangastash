@@ -21,6 +21,10 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
   final String? sourceUrlChapter;
   final bool hasNextPageChapter;
   final bool isPagingNextPageChapter;
+
+  /// True while [chapters] are the stored ones, because the source could not be
+  /// reached (issue #385). [errorChapters] then has the reason.
+  final bool showsStoredChapters;
   final ChapterConfig config;
   final SearchChapterParameter chapterParameter;
 
@@ -157,6 +161,7 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
     this.chapterParameter = const SearchChapterParameter(),
     this.hasNextPageChapter = false,
     this.isPagingNextPageChapter = false,
+    this.showsStoredChapters = false,
     this.sourceUrlChapter,
     this.histories = const {},
     this.errorSimilarManga,
@@ -187,6 +192,7 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
     chapterParameter,
     hasNextPageChapter,
     isPagingNextPageChapter,
+    showsStoredChapters,
     sourceUrlChapter,
     prefetchedChapterIds,
     downloadingChapterIds,
@@ -224,6 +230,7 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
     SearchChapterParameter? chapterParameter,
     bool? hasNextPageChapter,
     bool? isPagingNextPageChapter,
+    bool? showsStoredChapters,
     ValueGetter<String?>? sourceUrlChapter,
     Map<String, Chapter>? histories,
     int? totalChapter,
@@ -255,6 +262,7 @@ class MangaDetailScreenState extends Equatable with SortChaptersMixin {
       hasNextPageChapter: hasNextPageChapter ?? this.hasNextPageChapter,
       isPagingNextPageChapter:
           isPagingNextPageChapter ?? this.isPagingNextPageChapter,
+      showsStoredChapters: showsStoredChapters ?? this.showsStoredChapters,
       sourceUrlChapter:
           sourceUrlChapter != null ? sourceUrlChapter() : this.sourceUrlChapter,
       prefetchedChapterIds: prefetchedChapterIds ?? this.prefetchedChapterIds,

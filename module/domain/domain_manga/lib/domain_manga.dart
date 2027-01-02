@@ -15,6 +15,7 @@ export 'src/domain_manga_registrar.dart';
 export 'src/exception/restore_running_exception.dart';
 export 'src/exception/source_disabled_exception.dart';
 export 'src/exception/source_moved_exception.dart';
+export 'src/extension/connection_error.dart';
 export 'src/extension/language_code_converter.dart';
 export 'src/extension/scrapped_validation_extension.dart'
     show

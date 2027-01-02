@@ -5,6 +5,7 @@ import 'package:domain_manga/domain_manga.dart';
 import 'package:entity_manga/entity_manga.dart';
 import 'package:flutter/material.dart';
 
+import 'base/grid_widget.dart';
 import 'base/image_info_widget.dart';
 
 class MangaItemWidget extends StatelessWidget {
@@ -38,6 +39,10 @@ class MangaItemWidget extends StatelessWidget {
     // attach to it). Resolved through the Sources facade like the icon, so
     // the badge follows a saved script edit at once.
     final movedHost = source?.movedHostOf(manga.webUrl);
+    // The card has a fixed shape: larger text hides the cover (issue #396).
+    final textScaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: GridWidget.maxTextScale);
 
     return Material(
       color: theme.scaffoldBackgroundColor,
@@ -76,51 +81,54 @@ class MangaItemWidget extends StatelessWidget {
                   ),
                 ),
               ),
-              if (isOnLibrary) ...[
+              if (isOnLibrary)
                 Positioned.fill(
                   child: Container(color: Colors.black.withValues(alpha: 0.5)),
                 ),
-                Positioned(
-                  top: 4,
-                  left: 4,
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.all(Radius.circular(4)),
-                    ),
-                    child: Text(
-                      'In Library',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.black,
+              // One column, so that the two never overlap (issue #396), and
+              // away from the source icon (top-right).
+              Positioned(
+                top: 4,
+                left: 4,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    if (isOnLibrary)
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.all(Radius.circular(4)),
+                        ),
+                        child: Text(
+                          'In Library',
+                          textScaler: textScaler,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.black,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-              ],
-              // Issue #206: sits below the In-Library chip (top: 4) so the
-              // two never overlap, and away from the source icon (top-right).
-              if (movedHost != null)
-                Positioned(
-                  top: 28,
-                  left: 4,
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.all(Radius.circular(4)),
-                    ),
-                    child: Tooltip(
-                      message: 'Source moved',
-                      child: Icon(
-                        Icons.link_off,
-                        key: const Key('source-moved-badge'),
-                        size: 14,
-                        color: theme.colorScheme.error,
+                    if (movedHost != null)
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.all(Radius.circular(4)),
+                        ),
+                        child: Tooltip(
+                          message: 'Source moved',
+                          child: Icon(
+                            Icons.link_off,
+                            key: const Key('source-moved-badge'),
+                            size: 14,
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
+              ),
               if (title != null)
                 Positioned(
                   bottom: 0,
@@ -133,7 +141,9 @@ class MangaItemWidget extends StatelessWidget {
                     child: Text(
                       title,
                       maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
+                      textScaler: textScaler,
                     ),
                   ),
                 ),

@@ -651,6 +651,110 @@ void main() {
     });
   });
 
+  // Issue #385: the title page shows these when the source cannot be reached.
+  group('stored', () {
+    ChapterModel row(int number, String? language) {
+      return ChapterModel(
+        chapter: ChapterDrift(
+          id: '$language-$number',
+          mangaId: _mangaId,
+          chapter: '$number',
+          translatedLanguage: language,
+          webUrl: 'https://example.com/$language/$number',
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      );
+    }
+
+    Future<Pagination<Chapter>> stored(
+      String source, {
+      List<LanguageCodes>? languages,
+    }) {
+      return useCase.stored(
+        parameter: SourceSearchChapterParameter(
+          source: source,
+          parameter: SearchChapterParameter(
+            page: 2,
+            offset: 20,
+            limit: 20,
+            translatedLanguage: languages,
+            orders: const {ChapterOrders.chapter: OrderDirections.descending},
+          ),
+          mangaId: _mangaId,
+        ),
+      );
+    }
+
+    setUp(() {
+      when(() => chapterDao.search(mangaIds: [_mangaId])).thenAnswer(
+        (_) async => [
+          for (var i = 1; i <= 25; i++) row(i, 'en'),
+          row(26, 'fr'),
+          row(27, null),
+        ],
+      );
+    });
+
+    test('is one page with every chapter, in the order of the page', () async {
+      final page = await stored('Manga Katana');
+
+      expect(page.data?.map((e) => e.chapter), [
+        for (var i = 27; i >= 1; i--) '$i',
+      ]);
+      expect(page.total, 27);
+      expect(page.hasNextPage, isFalse);
+    });
+
+    test('Manga Dex shows only the languages of the page', () async {
+      final page = await stored(
+        'Manga Dex',
+        languages: const [LanguageCodes.english],
+      );
+
+      // A chapter without a language can be in any language.
+      expect(page.data?.map((e) => e.id).take(2), ['null-27', 'en-25']);
+      expect(page.total, 26);
+    });
+
+    test('Manga Dex without a language shows all', () async {
+      expect((await stored('Manga Dex')).total, 27);
+    });
+
+    test('a scraped source ignores the languages, as its list does', () async {
+      final page = await stored(
+        'Manga Katana',
+        languages: const [LanguageCodes.english],
+      );
+
+      expect(page.total, 27);
+    });
+
+    // Download and the library update also use execute: they must see the
+    // failed request.
+    test('execute still returns the connection error', () async {
+      stubChapters(
+        katana,
+        (_) async => throw const SourceScriptException(
+          function: 'chapters',
+          message: 'could not load the page',
+          loadFailed: true,
+        ),
+      );
+
+      final result = await useCase.execute(
+        parameter: const SourceSearchChapterParameter(
+          source: 'Manga Katana',
+          parameter: SearchChapterParameter(page: 1, limit: 20),
+          mangaId: _mangaId,
+        ),
+      );
+
+      expect(result, isA<Error<Pagination<Chapter>>>());
+      verifyNever(() => chapterDao.search(mangaIds: any(named: 'mangaIds')));
+    });
+  });
+
   group('script identity (issue #115)', () {
     final parameter = SourceSearchChapterParameter(
       source: 'Manga Katana',

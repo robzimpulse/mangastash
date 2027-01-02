@@ -16,6 +16,10 @@
 // scrapes — it returns the stored chapters of `parameter.mangaId` as a
 // single page (empty when none are stored, `hasNextPage: false`) before the
 // cache read, with no DB sync and no cache write.
+//
+// No connection (issue #385): execute() returns the error, also when chapters
+// are stored, because Download and the library update must see that the request
+// failed. The title page then asks for `stored(parameter: p)`.
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -202,6 +206,41 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
     await _runner.evict(url: evictUrl);
   }
 
+  /// The stored chapters of the manga of [parameter] as one page, in the order
+  /// of [parameter]. Asks no source and writes no cache.
+  ///
+  /// A built-in source keeps only the languages of [parameter], as its requests
+  /// do: chapters in more than one language can be stored.
+  Future<Pagination<Chapter>> stored({
+    required SourceSearchChapterParameter parameter,
+  }) async {
+    final isBuiltIn = _registry.fromName(parameter.source)?.builtIn ?? false;
+    final languages = {
+      if (isBuiltIn)
+        ...?parameter.parameter.translatedLanguage?.map((e) => e.rawValue),
+    };
+    final rows = await _chapterDao.search(mangaIds: [parameter.mangaId]);
+    final data = sortChapters(
+      chapters: [
+        for (final row in rows)
+          if (row.chapter case final chapter?)
+            if (languages.isEmpty ||
+                chapter.translatedLanguage == null ||
+                languages.contains(chapter.translatedLanguage))
+              Chapter.fromDrift(chapter, images: row.images),
+      ],
+      parameter: parameter.parameter,
+    );
+
+    return Pagination(
+      data: data,
+      page: parameter.parameter.page,
+      limit: parameter.parameter.limit,
+      total: data.length,
+      hasNextPage: false,
+    );
+  }
+
   Future<Result<Pagination<Chapter>>> execute({
     required SourceSearchChapterParameter parameter,
     bool useCache = true,
@@ -223,26 +262,8 @@ class SearchChapterUseCase with SyncChaptersMixin, SortChaptersMixin {
         final movedHost = source.movedHostOf(storedManga?.webUrl);
 
         if (movedHost != null) {
-          final rows = await _chapterDao.search(mangaIds: [parameter.mangaId]);
-          final data = sortChapters(
-            chapters: [
-              for (final row in rows)
-                if (row.chapter case final chapter?)
-                  Chapter.fromDrift(chapter, images: row.images),
-            ],
-            parameter: parameter.parameter,
-          );
-
-          return Success(
-            Pagination(
-              data: data,
-              page: parameter.parameter.page,
-              limit: parameter.parameter.limit,
-              total: data.length,
-              hasNextPage: false,
-              sourceUrl: storedManga?.webUrl,
-            ),
-          );
+          final data = await stored(parameter: parameter);
+          return Success(data.copyWith(sourceUrl: storedManga?.webUrl));
         }
       }
 

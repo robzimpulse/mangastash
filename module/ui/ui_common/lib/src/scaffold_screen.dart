@@ -40,10 +40,17 @@ class ScaffoldScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusBarColor = Theme.of(context).appBarTheme.backgroundColor;
+    // For a page without an app bar; an app bar has its own style. Without a
+    // brightness, the system keeps the one of the page before (issue #394).
+    final color = backgroundColor ?? Theme.of(context).scaffoldBackgroundColor;
+    final brightness = ThemeData.estimateBrightnessForColor(color);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        statusBarColor: backgroundColor ?? statusBarColor,
+        statusBarColor: color,
+        statusBarBrightness: brightness,
+        statusBarIconBrightness: brightness == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
       ),
       child: PopScope(
         canPop: canPop,

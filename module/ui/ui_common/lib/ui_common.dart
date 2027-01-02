@@ -41,4 +41,5 @@ export 'src/widget/manga_parameter_widget.dart';
 export 'src/widget/manga_tile_widget.dart';
 export 'src/widget/source_moved_banner_widget.dart';
 export 'src/widget/source_tile_widget.dart';
+export 'src/widget/stored_chapters_banner_widget.dart';
 export 'src/widget/wrapper_widget.dart';
