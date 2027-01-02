@@ -66,6 +66,61 @@ void main() {
     expect(verification.captured[1], 'https://www.mangadex.org/');
   });
 
+  test('recrawl loads nothing after a close (#371)', () async {
+    final visit = Completer<void>();
+    final recrawlUseCase = MockRecrawlUseCase();
+    when(
+      () => recrawlUseCase.execute(
+        context: any(named: 'context'),
+        url: any(named: 'url'),
+      ),
+    ).thenAnswer((_) => visit.future);
+    final getChapterUseCase = MockGetChapterUseCase();
+    when(
+      () => getChapterUseCase.execute(
+        chapterId: any(named: 'chapterId'),
+        mangaId: any(named: 'mangaId'),
+        source: any(named: 'source'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Success(const Chapter(id: 'c-1')));
+    final getNeighbourChapterUseCase = MockGetNeighbourChapterUseCase();
+    when(
+      () => getNeighbourChapterUseCase.execute(
+        chapterId: any(named: 'chapterId'),
+        count: any(named: 'count'),
+        direction: any(named: 'direction'),
+      ),
+    ).thenAnswer((_) async => const []);
+
+    final cubit = MangaReaderScreenCubit(
+      initialState: MangaReaderScreenState(
+        source: MangaDexSourceExternal(),
+        chapterId: 'c-1',
+        mangaId: 'm-1',
+      ),
+      getChapterUseCase: getChapterUseCase,
+      updateChapterUseCase: MockUpdateChapterUseCase(),
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+      recrawlUseCase: recrawlUseCase,
+      prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      getNeighbourChapterUseCase: getNeighbourChapterUseCase,
+      listenPrefetchChapterConfig: mockListenPrefetchChapterConfig(),
+      logBox: mockLogBox(),
+    );
+    addTearDown(cubit.close);
+
+    final recrawl = cubit.recrawl(
+      context: _FakeBuildContext(),
+      url: 'https://host/page',
+    );
+    await cubit.close();
+    visit.complete();
+    await recrawl;
+
+    verifyZeroInteractions(getChapterUseCase);
+  });
+
   test('recrawl opens the url for a scraped source', () async {
     final source = FakeScrapedSourceExternal();
     final recrawlUseCase = MockRecrawlUseCase();

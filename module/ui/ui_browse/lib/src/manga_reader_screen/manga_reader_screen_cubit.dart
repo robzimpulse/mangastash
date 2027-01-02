@@ -215,8 +215,12 @@ class MangaReaderScreenCubit extends Cubit<MangaReaderScreenState>
     }
   }
 
-  void recrawl({required BuildContext context, required String url}) async {
+  Future<void> recrawl({
+    required BuildContext context,
+    required String url,
+  }) async {
     await _recrawlUseCase.execute(context: context, url: url);
+    if (isClosed) return;
     await init(useCache: false);
   }
 

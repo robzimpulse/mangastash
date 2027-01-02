@@ -163,18 +163,13 @@ class SourceEditorScreenCubit extends Cubit<SourceEditorScreenState>
   }
 
   /// Opens [url] in the visible webview so the user can pass the check, then
-  /// runs [test] one time with the current text, also when the visit itself
-  /// reports an error. Nothing runs when the screen was closed during the
-  /// visit.
+  /// runs [test] one time with the current text. Nothing runs when the screen
+  /// was closed during the visit.
   Future<void> passCheck({
     required BuildContext context,
     required String url,
   }) async {
-    try {
-      await _recrawlUseCase.execute(context: context, url: url);
-    } catch (error) {
-      emit(state.copyWith(message: error.toString()));
-    }
+    await _recrawlUseCase.execute(context: context, url: url);
     if (isClosed) return;
     await test();
   }

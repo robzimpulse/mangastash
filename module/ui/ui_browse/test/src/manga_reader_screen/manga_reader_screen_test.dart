@@ -169,7 +169,7 @@ void main() {
           context: any(named: 'context'),
           url: url,
         ),
-      ).thenReturn(null);
+      ).thenAnswer((_) async {});
 
       await pumpReader(tester, error);
 

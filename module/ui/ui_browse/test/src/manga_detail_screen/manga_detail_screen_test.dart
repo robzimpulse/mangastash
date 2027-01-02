@@ -6,7 +6,8 @@
 // (which menu item reaches which cubit method, and which snackbar appears).
 // Also covers the origin that the share sheet needs on an iPad (issue #268), and
 // that sharing does not lock the app (issue #301), a tap on a genre
-// (issue #325), and Prefetch in the manga long-press menu (issue #328).
+// (issue #325), Prefetch in the manga long-press menu (issue #328), and a long
+// error in the header (issue #371).
 //
 // Run with: fvm flutter test test/src/manga_detail_screen/manga_detail_screen_test.dart
 import 'package:core_analytics/core_analytics.dart';
@@ -203,24 +204,13 @@ void main() {
     WidgetTester tester, {
     MangaMenu? onMangaMenu,
     ValueSetter<Tag>? onTapTag,
+    Size viewport = _viewport,
   }) async {
-    tester.view.physicalSize = _viewport;
+    tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        // The similar-manga grid sizes itself off ResponsiveBreakpoints; the
-        // app installs the same breakpoints in AppsScreen.builder.
-        builder:
-            (context, child) => ResponsiveBreakpoints.builder(
-              breakpoints: const [
-                Breakpoint(start: 0, end: 450, name: MOBILE),
-                Breakpoint(start: 451, end: 800, name: TABLET),
-                Breakpoint(start: 801, end: 1280, name: DESKTOP),
-                Breakpoint(start: 1281, end: double.infinity, name: '4K'),
-              ],
-              child: child ?? const SizedBox.shrink(),
-            ),
         home: BlocProvider.value(
           value: cubit,
           child: MangaDetailScreen(
@@ -826,6 +816,70 @@ void main() {
           useCache: false,
         ),
       ).called(1);
+    });
+
+    group('a long error (#371)', () {
+      final error = Exception(List.filled(60, 'no connection').join(' '));
+
+      Future<void> pumpError(
+        WidgetTester tester, {
+        required Size viewport,
+        double textScale = 1,
+      }) async {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        cubit = buildCubit(
+          getMangaUseCase: getMangaUseCase,
+          searchChapterUseCase: searchChapterUseCase,
+          searchMangaUseCase: searchMangaUseCase,
+          initialState: MangaDetailScreenState(
+            source: MangaDexSourceExternal(),
+            mangaId: 'm-1',
+            errorManga: error,
+            isLoadingManga: false,
+            // The row with the chapter count is too wide in the test font.
+            isLoadingChapters: true,
+            chapters: const [],
+            similarManga: const [],
+          ),
+        );
+        await pumpScreen(tester, viewport: viewport);
+      }
+
+      for (final viewport in [const Size(800, 360), const Size(390, 844)]) {
+        for (final textScale in [1.0, 2.0, 3.12]) {
+          testWidgets('keeps Reload in reach: $viewport x$textScale', (
+            tester,
+          ) async {
+            await pumpError(tester, viewport: viewport, textScale: textScale);
+            expect(tester.takeException(), isNull);
+
+            final header = tester.getRect(find.byType(FlexibleAppBarBuilder));
+            final button = tester.getRect(find.text('Reload'));
+            expect(button.bottom, lessThanOrEqualTo(header.bottom - 46));
+
+            await tester.tap(find.text('Reload'));
+            await tester.idle();
+            verify(
+              () => getMangaUseCase.execute(
+                mangaId: any(named: 'mangaId'),
+                source: any(named: 'source'),
+                useCache: false,
+              ),
+            ).called(1);
+          });
+        }
+      }
+
+      testWidgets('goes away with the header', (tester) async {
+        await pumpError(tester, viewport: const Size(390, 844), textScale: 3.12);
+
+        await tester.drag(find.byType(NestedScrollView), const Offset(0, -600));
+        await pumpFrames(tester);
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Reload'), findsNothing);
+      });
     });
 
     testWidgets('loaded without a cover shows the placeholder only (#216)', (

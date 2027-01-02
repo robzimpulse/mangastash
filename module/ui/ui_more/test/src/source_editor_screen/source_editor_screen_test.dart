@@ -1127,25 +1127,6 @@ void main() {
       expect(pageRuns(), 1);
     });
 
-    testWidgets('an error of the visit shows, and Test still runs', (
-      tester,
-    ) async {
-      when(
-        () => recrawl.execute(
-          context: any(named: 'context'),
-          url: any(named: 'url'),
-        ),
-      ).thenAnswer((_) async => throw StateError('cache is locked'));
-      stubPage(error: CloudflareChallengeException(blocked));
-      await pumpScreen(tester);
-      await tapText(tester, 'Test');
-
-      await tapText(tester, 'Open Debug Browser');
-
-      expect(find.textContaining('cache is locked'), findsOneWidget);
-      expect(pageRuns(), 2);
-    });
-
     testWidgets('the button is hidden while Test runs', (tester) async {
       stubPage(error: CloudflareChallengeException(blocked));
       await pumpScreen(tester);

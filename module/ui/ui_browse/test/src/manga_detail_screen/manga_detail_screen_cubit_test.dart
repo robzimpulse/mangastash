@@ -184,6 +184,66 @@ void main() {
     expect(verification.captured[1], 'https://www.mangadex.org/');
   });
 
+  test('recrawl loads nothing after a close (#371)', () async {
+    final visit = Completer<void>();
+    final recrawlUseCase = MockRecrawlUseCase();
+    when(
+      () => recrawlUseCase.execute(
+        context: any(named: 'context'),
+        url: any(named: 'url'),
+      ),
+    ).thenAnswer((_) => visit.future);
+    final getMangaUseCase = MockGetMangaUseCase();
+    when(
+      () => getMangaUseCase.execute(
+        mangaId: any(named: 'mangaId'),
+        source: any(named: 'source'),
+        useCache: any(named: 'useCache'),
+      ),
+    ).thenAnswer((_) async => Error<Manga>(Exception('offline')));
+    final listenDownloadedChapterUseCase =
+        MockListenDownloadedChapterUseCase();
+    when(
+      () => listenDownloadedChapterUseCase.execute(
+        mangaId: any(named: 'mangaId'),
+      ),
+    ).thenAnswer((_) => const Stream.empty());
+
+    final cubit = MangaDetailScreenCubit(
+      initialState: MangaDetailScreenState(
+        source: MangaDexSourceExternal(),
+        mangaId: 'm-1',
+      ),
+      getMangaUseCase: getMangaUseCase,
+      searchMangaUseCase: MockSearchMangaUseCase(),
+      searchChapterUseCase: MockSearchChapterUseCase(),
+      addToLibraryUseCase: MockAddToLibraryUseCase(),
+      removeFromLibraryUseCase: MockRemoveFromLibraryUseCase(),
+      listenMangaFromLibraryUseCase: mockListenMangaFromLibraryUseCase(),
+      listenPrefetchUseCase: mockListenPrefetchUseCase(),
+      prefetchMangaUseCase: MockPrefetchMangaUseCase(),
+      prefetchChapterUseCase: MockPrefetchChapterUseCase(),
+      downloadUseCase: mockDownloadUseCase(),
+      listenReadHistoryUseCase: mockListenReadHistoryUseCase(),
+      listenSearchParameterUseCase: mockListenSearchParameterUseCase(),
+      getAllChapterUseCase: MockGetAllChapterUseCase(),
+      recrawlUseCase: recrawlUseCase,
+      getTagsUseCase: MockGetTagsUseCase(),
+      listenDownloadedChapterUseCase: listenDownloadedChapterUseCase,
+    );
+    addTearDown(cubit.close);
+
+    final recrawl = cubit.recrawl(
+      context: _FakeBuildContext(),
+      url: 'https://host/page',
+    );
+    await cubit.close();
+    visit.complete();
+    await recrawl;
+
+    verifyZeroInteractions(getMangaUseCase);
+  });
+
   test('recrawl opens the url for a scraped source', () async {
     final source = FakeScrapedSourceExternal();
     final recrawlUseCase = MockRecrawlUseCase();
